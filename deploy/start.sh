@@ -1,6 +1,6 @@
 #!/bin/sh
 # Virtual display, then mGBA with the Lua server loaded, so no one has to click Tools > Scripting.
-# Second script: save/load states on :54322 (harness/savestate.lua).
+# Our scripts: save/load states on :54322 (harness/savestate.lua), text speed kept on Fast (harness/textspeed.lua).
 # Saves go to /data: next to a read-only ROM, mGBA blocks on a "failed to open save file" dialog.
 set -eu
 : "${ROM:?set ROM to the .gba path}"
@@ -10,7 +10,7 @@ Xvfb :99 -screen 0 720x480x24 -nolisten tcp &
 sleep 1
 # videoSync: with no sound card or real display the emulator is unpaced and ran at ~2.5x speed.
 mgba-qt -f -C videoSync=1 -C savegamePath=/data -C savestatePath=/data -C screenshotPath=/data \
-  --script "${SCRIPT:-/app/mGBA/mgba_server.lua}" --script /repo/harness/savestate.lua "$ROM" &
+  --script "${SCRIPT:-/app/mGBA/mgba_server.lua}" --script /repo/harness/savestate.lua --script /repo/harness/textspeed.lua "$ROM" &
 
 # The Scripting window opens on top of the game; a covered window captures as black.
 until xdotool search --name '^Scripting$' >/dev/null 2>&1; do sleep 0.5; done

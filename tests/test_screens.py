@@ -73,6 +73,13 @@ def test_bedroom_is_on_the_map(ai):
     assert obs.fix is not None
 
 
+def test_text_speed_is_kept_on_fast(ai):
+    load("bedroom")  # saved at the default, Mid
+    time.sleep(0.2)
+    sb2 = int.from_bytes(ai.client.peek(0x0300500C, 4), "little")
+    assert ai.client.peek(sb2 + 0x14, 1)[0] & 7 == 2
+
+
 def test_save_then_load_returns_to_same_position(ai):
     load("bedroom")
     before = ai.client.game_state()["player"]
