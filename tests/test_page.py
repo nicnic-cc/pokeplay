@@ -1,0 +1,79 @@
+"""The page's control endpoints (web/live.py on :8090): pause and resume reach the runner, save and load, the states list.
+
+No model turns: the runner stays paused (tests/conftest.py), so these are quick.
+"""
+
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+from conftest import runnerStatus
+
+PAGE = "http://127.0.0.1:8090"
+STATES = Path(__file__).parent / "states"
+
+pytestmark = pytest.mark.skipif(runnerStatus() is None, reason="no runner on :8091 (start the box with MODEL and OLLAMA_HOST)")
+
+
+def page(path: str, body: dict | None = None) -> tuple[int, dict]:
+    data = None if body is None else json.dumps(body).encode()
+    method = "GET" if body is None and path in ("/status", "/states") else "POST"
+    req = urllib.request.Request(PAGE + path, data=data, method=method,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=200) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, json.load(e)
+
+
+def test_pause_and_resume_reach_the_runner():
+    code, status = page("/pause")
+    assert code == 200 and status["paused"]
+    assert page("/status")[1]["paused"]
+    code, status = page("/resume")
+    assert code == 200 and not status["paused"]
+    assert page("/pause")[1]["paused"]
+
+
+def test_bad_state_names_are_refused():
+    for name in ["../etc/passwd", "a b", "", "x/y"]:
+        assert page("/save", {"name": name})[0] == 400, name
+        assert page("/load", {"name": name})[0] == 400, name
+    assert page("/load", {"name": "no_such_state_here"})[0] == 404
+
+
+def test_save_then_load_returns_to_the_same_tile():
+    if not (STATES / "bedroom.ss0").exists():
+        pytest.skip("no tests/states/bedroom.ss0: remake it with tests/make_states.py")
+    Path("/data/states").mkdir(parents=True, exist_ok=True)
+    (Path("/data/states") / "test_bedroom.ss0").write_bytes((STATES / "bedroom.ss0").read_bytes())
+    sys.path.insert(0, "/app/mGBA")
+    from mgba_client import MGBAClient
+    page("/pause")
+    assert page("/load", {"name": "test_bedroom"})[0] == 200
+    with MGBAClient() as client:
+        time.sleep(0.3)
+        before = client.position()
+        assert page("/save", {"name": "test_page"})[0] == 200
+        assert "test_page" in page("/states")[1]["states"]
+        for _ in range(3):
+            client.tap("DOWN")
+            time.sleep(0.4)
+        assert client.position() != before, "the walk should have moved the player"
+        code, status = page("/load", {"name": "test_page"})
+        assert code == 200 and status["paused"], "a load while paused stays paused"
+        assert "test_page" in status["notice"], "the model's next report should say a save was loaded"
+        time.sleep(0.3)
+        assert client.position() == before
+
+
+def test_request_reaches_the_runner():
+    code, status = page("/request", {"text": "Look around the room"})
+    assert code == 200 and status["request"] == "Look around the room"
+    assert page("/request", {"text": "  "})[0] == 400
+    page("/pause")

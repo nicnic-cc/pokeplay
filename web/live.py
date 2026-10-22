@@ -5,8 +5,13 @@ The page fetches one JPEG at a time: Safari shows a broken image for an MJPEG st
 
 import json
 import os
+import re
+import socket
 import subprocess
 import threading
+import time
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -18,6 +23,11 @@ FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",
 HERE = Path(__file__).resolve().parent
 LOG = Path(os.environ.get("LOG", "/data/run.jsonl"))
 MEMORIES = Path(os.environ.get("MEMORIES", "/data/memories.json"))
+STATES = Path(os.environ.get("STATES", "/data/states"))  # same variable and default as harness/savestate.lua
+RUNNER = "http://127.0.0.1:8091"
+SAVESTATE = ("127.0.0.1", 54322)
+NAME = re.compile(r"[A-Za-z0-9_-]+")
+SETTLE_SECONDS = 120  # a model turn in flight can take this long before a load may touch the emulator
 TURNS = 20
 TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll would grow with the run
 
@@ -67,6 +77,38 @@ def capture():
         proc.wait()
 
 
+def runner(method: str, path: str, body: bytes | None = None) -> tuple[int, dict]:
+    """Call the runner's control API; its error statuses come back as (code, json), an unreachable runner raises OSError."""
+    req = urllib.request.Request(RUNNER + path, data=body, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, json.load(e)
+
+
+def stateCommand(line: str) -> str:
+    """One line to the savestate server (harness/savestate.lua); it answers OK or ERR|why."""
+    with socket.create_connection(SAVESTATE, timeout=10) as s:
+        s.sendall(line.encode() + b"\n")
+        reply = b""
+        while not reply.endswith(b"\n"):
+            chunk = s.recv(1024)
+            if not chunk:
+                break
+            reply += chunk
+    return reply.decode("utf-8", "replace").strip()
+
+
+def stateNames() -> list:
+    """Saved states, newest first."""
+    try:
+        files = sorted(STATES.glob("*.ss0"), key=lambda f: f.stat().st_mtime, reverse=True)
+    except OSError:
+        return []
+    return [f.stem for f in files]
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # keep-alive: one connection carries every frame
 
@@ -77,6 +119,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, "application/json", json.dumps(lastTurns()).encode())
         elif self.path == "/memories":
             self.send(200, "application/json", json.dumps(memories()).encode())
+        elif self.path == "/status":
+            self.forward("GET", "/status")
+        elif self.path == "/states":
+            self.json(200, {"states": stateNames()})
         elif self.path.startswith("/frame.jpg"):
             with newFrame:
                 newFrame.wait(timeout=5)
@@ -84,6 +130,81 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, "image/jpeg", jpeg)
         else:
             self.send_error(404)
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path in ("/pause", "/resume"):
+            return self.forward("POST", self.path)
+        if self.path not in ("/request", "/save", "/load"):
+            return self.json(404, {"error": "not found"})
+        try:
+            body = json.loads(raw or b"{}")
+        except json.JSONDecodeError:
+            body = None
+        if not isinstance(body, dict):
+            return self.json(400, {"error": 'body must be a JSON object like {"name": ...}'})
+        if self.path == "/request":
+            return self.submit(raw)
+        name = body.get("name")
+        if not isinstance(name, str) or not NAME.fullmatch(name):
+            return self.json(400, {"error": "name must be letters, digits, _ or -"})
+        try:
+            if self.path == "/save":
+                return self.save(name)
+            self.load(name)
+        except (OSError, ValueError) as e:
+            self.json(502, {"error": f"{type(e).__name__}: {e}"})
+
+    def save(self, name: str):
+        reply = stateCommand(f"SAVE {name}")
+        if reply == "OK":
+            return self.json(200, {"ok": True, "name": name})
+        self.json(502, {"error": reply})
+
+    def load(self, name: str):
+        """Wait out the turn in flight, load, then put the runner back as it was."""
+        if name not in stateNames():
+            return self.json(404, {"error": f"no state named {name}"})
+        wasPaused = runner("GET", "/status")[1].get("paused", False)
+        runner("POST", "/pause")
+        try:
+            end = time.time() + SETTLE_SECONDS
+            while runner("GET", "/status")[1].get("busy") and time.time() < end:
+                time.sleep(0.3)
+            settled = not runner("GET", "/status")[1].get("busy")
+            reply = stateCommand(f"LOAD {name}") if settled else ""
+            if reply == "OK":
+                runner("POST", "/loaded", json.dumps({"name": name}).encode())
+        finally:
+            if not wasPaused:
+                runner("POST", "/resume")
+        if not settled:
+            return self.json(504, {"error": f"the turn in flight did not finish in {SETTLE_SECONDS} s"})
+        if reply != "OK":
+            return self.json(502, {"error": reply})
+        self.json(200, runner("GET", "/status")[1])
+
+    def submit(self, raw: bytes):
+        """Forward, then wait for the feasibility verdict: the runner only shows the request as active once judged."""
+        try:
+            code, data = runner("POST", "/request", raw)
+            end = time.time() + SETTLE_SECONDS
+            while code == 200 and data.get("verdict") is None and time.time() < end:
+                time.sleep(0.5)
+                data = runner("GET", "/status")[1]
+        except (OSError, ValueError) as e:
+            return self.json(502, {"error": f"runner unreachable: {e}"})
+        self.json(code, data)
+
+    def forward(self, method: str, path: str, body: bytes | None = None):
+        try:
+            code, data = runner(method, path, body)
+        except (OSError, ValueError) as e:
+            return self.json(502, {"error": f"runner unreachable: {e}"})
+        self.json(code, data)
+
+    def json(self, code: int, body: dict):
+        self.send(code, "application/json", json.dumps(body).encode())
 
     def send(self, code: int, kind: str, body: bytes):
         self.send_response(code)

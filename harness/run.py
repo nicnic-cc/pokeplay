@@ -51,13 +51,34 @@ class Runner:
             finally:
                 self.busy = False
         player.step = tracked
+        self.notice = None
+        observe = player.observe
+
+        def noticed(*a, **kw):  # the load notice rides in upstream's NOTE line, once
+            obs = observe(*a, **kw)
+            if self.notice:
+                obs.note = f"{self.notice} {obs.note}".strip()
+                self.notice = None
+            return obs
+        player.observe = noticed
         self.thread = threading.Thread(target=player.run, daemon=True)
+
+    def loaded(self, name: str):
+        """A state was loaded under the model: what it remembers of recent turns happened in another game."""
+        p = self.player
+        p.history.clear()
+        p._dialogStreak, p._dialogMarker, p._lastRam = 0, None, None
+        p._immobileStreak, p._stuckOverrideTurns, p._stuckNote = 0, 0, ""
+        p._pendingMove = p._pendingItem = p._pendingForget = None
+        p._clearPursuit()  # an unfinished goto from after the save; it lives in memories.json, which a load keeps
+        self.notice = (f"GAME LOADED FROM SAVE {name}: the game was put back to an earlier moment. "
+                       "Your recent moves no longer apply; look at where you are now.")
 
     def status(self) -> dict:
         req, verdict = self.inbox.request, self.inbox.verdict
         return {"running": self.thread.is_alive(), "paused": self.inbox.paused, "busy": self.busy,
                 "turn": self.player.turn, "request": req.text if req else None,
-                "verdict": verdict.__dict__ if verdict else None}
+                "verdict": verdict.__dict__ if verdict else None, "notice": self.notice}
 
 
 def handlerFor(runner: Runner):
@@ -77,15 +98,21 @@ def handlerFor(runner: Runner):
 
         def do_POST(self):
             inbox = runner.inbox
-            if self.path == "/request":
+            if self.path in ("/request", "/loaded"):
+                key = "text" if self.path == "/request" else "name"
                 try:
                     length = int(self.headers.get("Content-Length") or 0)
-                    text = json.loads(self.rfile.read(length) or b"{}").get("text") or ""
+                    text = json.loads(self.rfile.read(length) or b"{}").get(key) or ""
                 except (ValueError, AttributeError):
-                    return self._send(400, {"error": 'body must be JSON {"text": ...}'})
+                    return self._send(400, {"error": f'body must be JSON {{"{key}": ...}}'})
                 if not text.strip():
-                    return self._send(400, {"error": "empty request"})
-                inbox.submit(text)
+                    return self._send(400, {"error": f"empty {key}"})
+                if key == "text":
+                    inbox.submit(text)
+                elif runner.busy:  # only between turns: a turn in flight is reading what this clears
+                    return self._send(409, {"error": "a turn is in flight"})
+                else:
+                    runner.loaded(text)
             elif self.path in ("/pause", "/resume", "/stop", "/clear"):
                 getattr(inbox, self.path[1:])()
             else:

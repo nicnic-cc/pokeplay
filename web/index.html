@@ -22,6 +22,7 @@
   .think { margin: 4px 0; }
   .action { font-family: ui-monospace, monospace; color: var(--accent); }
   .result { color: var(--dim); }
+  .note { color: var(--dim); font-size: 12px; font-style: italic; }
   details { margin-top: 4px; }
   summary { cursor: pointer; color: var(--dim); font-size: 12px; }
   pre { white-space: pre-wrap; font-size: 12px; background: #0d0d0d; padding: 8px; border-radius: 6px; max-height: 320px; overflow: auto; }
@@ -31,6 +32,13 @@
   ul { margin: 0 0 10px; padding-left: 18px; }
   .empty { color: var(--dim); font-style: italic; }
   #mem h2 { margin-top: 14px; }
+  .row { display: flex; gap: 6px; margin-top: 8px; }
+  .row input, .row select { flex: 1; min-width: 0; }
+  input, select, button { font: inherit; color: var(--text); background: #0d0d0d; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  button { cursor: pointer; background: var(--line); }
+  button:disabled { opacity: .5; cursor: default; }
+  #msg { margin-top: 8px; min-height: 1.45em; color: var(--dim); font-size: 12px; }
+  #msg.err { color: var(--accent); }
 </style>
 <main>
   <div class="left">
@@ -38,6 +46,15 @@
     <section>
       <h2>Now</h2>
       <div id="now" class="empty">No turns yet.</div>
+    </section>
+    <section>
+      <h2>Controls</h2>
+      <div id="status" class="meta">Runner status unknown.</div>
+      <div class="row"><button id="pause">Pause</button><button id="resume">Resume</button></div>
+      <div class="row"><input id="save-name" placeholder="state name" maxlength="60"><button id="save">Save</button></div>
+      <div class="row"><select id="states"></select><button id="load">Load</button></div>
+      <div class="row"><input id="request-text" placeholder="ask the model to do something"><button id="send">Send</button></div>
+      <div id="msg"></div>
     </section>
   </div>
   <div class="right">
@@ -65,6 +82,11 @@ function thought(reply) {
   return m ? m[1].trim() : (reply || "").trim();
 }
 
+// The harness's warnings to the model (a load, a stuck streak) are NOTE lines in the report.
+function notes(report) {
+  return (report || "").split("\n").filter(l => l.startsWith("NOTE: "));
+}
+
 function where(t) {
   return t.map ? `${t.map}${t.tile ? ` (${t.tile.join(", ")})` : ""}` : "unknown place";
 }
@@ -86,6 +108,7 @@ function renderTurns(turns) {
     d.append(el("div", "think", thought(t.reply)));
     d.append(el("div", "action", t.action || "(no action)"));
     d.append(el("div", "result", t.result || ""));
+    for (const n of notes(t.report)) d.append(el("div", "note", n));
     const more = el("details");
     more.dataset.turn = `${t.turn}@${t.time}`;
     more.open = open.has(more.dataset.turn);
@@ -130,9 +153,83 @@ function renderMemories(m) {
   } else box.append(el("div", "empty", "None yet."));
 }
 
+// Controls. Each action shows its result or error in #msg; state names and requests are user input, so textContent only.
+function say(text, isError) {
+  const m = document.getElementById("msg");
+  m.textContent = text;
+  m.className = isError ? "err" : "";
+}
+
+function renderStatus(st) {
+  const bits = [st.paused ? "Paused" : "Running", `turn ${st.turn}`];
+  if (st.busy) bits.push("thinking");
+  if (st.request) bits.push(`request: ${st.request}`);
+  document.getElementById("status").textContent = bits.join(" · ");
+}
+
+async function act(path, body, label) {
+  document.querySelectorAll(".row button").forEach(b => { b.disabled = true; });
+  say(`${label}...`);
+  try {
+    const r = await fetch(path, {
+      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+    });
+    const data = await r.json();
+    if (!r.ok) { say(data.error || `${label} failed (${r.status})`, true); return null; }
+    if ("paused" in data) renderStatus(data);
+    return data;
+  } catch (e) {
+    say(`${label} failed: ${e.message}`, true);
+    return null;
+  } finally {
+    document.querySelectorAll(".row button").forEach(b => { b.disabled = false; });
+  }
+}
+
+async function refreshStates() {
+  try {
+    const { states } = await (await fetch("/states", { cache: "no-store" })).json();
+    const sel = document.getElementById("states");
+    const keep = sel.value;
+    sel.replaceChildren(...states.map(n => el("option", null, n)));
+    if (states.includes(keep)) sel.value = keep;
+  } catch {}
+}
+
+function setupControls() {
+  document.getElementById("pause").onclick = async () => { if (await act("/pause", null, "Pause")) say("Paused."); };
+  document.getElementById("resume").onclick = async () => { if (await act("/resume", null, "Resume")) say("Resumed."); };
+  document.getElementById("save").onclick = async () => {
+    const name = document.getElementById("save-name").value.trim();
+    if (!/^[A-Za-z0-9_-]+$/.test(name)) return say("Name: letters, digits, _ or - only.", true);
+    if (await act("/save", { name }, "Save")) { say(`Saved ${name}.`); refreshStates(); }
+  };
+  document.getElementById("load").onclick = async () => {
+    const name = document.getElementById("states").value;
+    if (!name) return say("No state to load.", true);
+    if (await act("/load", { name }, "Load (waits for the turn in flight)")) say(`Loaded ${name}.`);
+  };
+  document.getElementById("send").onclick = async () => {
+    const box = document.getElementById("request-text");
+    const text = box.value.trim();
+    if (!text) return say("Type a request first.", true);
+    const st = await act("/request", { text }, "Send (the model judges it first)");
+    if (!st) return;
+    const v = st.verdict;
+    if (v && !v.accepted) say(`Rejected: ${v.reason || "no reason given"}`, true);
+    else { say("Request accepted."); box.value = ""; }
+  };
+  refreshStates();
+}
+
 async function poll() {
   for (;;) {
     try {
+      fetch("/status", { cache: "no-store" }).then(r => r.json()).then(st => {
+        if ("paused" in st) renderStatus(st);
+        else document.getElementById("status").textContent = `Runner unreachable: ${st.error || "unknown"}`;
+      }).catch(() => {});
       const [turns, mem] = await Promise.all([
         fetch("/turns", { cache: "no-store" }).then(r => r.json()),
         fetch("/memories", { cache: "no-store" }).then(r => r.json()),
@@ -161,6 +258,6 @@ async function screen() {
   }
 }
 
-addEventListener("load", () => { screen(); poll(); });
+addEventListener("load", () => { setupControls(); screen(); poll(); });
 </script>
 </html>
