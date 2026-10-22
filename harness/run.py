@@ -156,6 +156,7 @@ class Runner:
         """A state was loaded under the model: what it remembers of recent turns happened in another game."""
         p = self.player
         p.history.clear()
+        p.actions.talk.reset()  # the pages it kept were said in another game
         p._dialogStreak, p._dialogMarker, p._lastRam = 0, None, None
         p._immobileStreak, p._stuckOverrideTurns, p._stuckNote = 0, 0, ""
         p._pendingMove = p._pendingItem = p._pendingForget = None

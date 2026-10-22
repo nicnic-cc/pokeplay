@@ -1,0 +1,162 @@
+"""Make the model read text boxes instead of only clearing them.
+
+Upstream reports a box as an obstacle ("press A until it is gone") and forgets the words once it closes.
+These hooks keep the words: in each press result, and in a block after the conversation ends.
+"""
+
+OLD_EXAMPLE = ("THINK: There is a text box on screen, so I need to advance it.\n"
+               "ACTION: press a")
+NEW_EXAMPLE = ("THINK: The clerk's box says the bridge north is closed until noon, so I will take the east road.\n"
+               "ACTION: press a")
+
+READ_IT = ("  Boxes often say where to go or what to do next. Read what it says: "
+           "it can change your plan.")
+
+PRESS_CAP = 200   # characters of the box in one press result
+TOLD_CAP = 400    # characters of the whole conversation in the block
+TOLD_TURNS = 5    # overworld reports that show the block
+SAYS = "a text box is up and says: "
+MOVED_ON = (" - the box moved on to part {part} of the same long message (its text is in the report). "
+            "Long speeches take many presses; that is normal, keep reading with A")
+
+
+def flat(text: str, cap: int) -> str:
+    out = " ".join((text or "").split())
+    return out if len(out) <= cap else out[:cap - 3] + "..."
+
+
+def withBoxExample(prompt: str) -> str:
+    """The system prompt with a box example that uses what was said; loud if upstream changed the old one."""
+    assert OLD_EXAMPLE in prompt, "upstream's text box example moved: update harness/dialog.py"
+    return prompt.replace(OLD_EXAMPLE, NEW_EXAMPLE)
+
+
+def lineCap(result: str) -> int:
+    """How much of a result the history keeps: a box's words need more room than upstream's 180."""
+    return 260 if SAYS in result else 180
+
+
+class Conversation:
+    """The pages said while one box run is open, and the block that shows them once it closes."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        """Forget everything; a load puts the game at a moment these pages do not belong to."""
+        self.pages, self.told, self.left = [], [], 0
+        self.running, self.lastRaw, self.doubted = False, None, False
+        self.beforeBox = self.lastHeard = None
+        self.part = 1
+
+    def add(self, text: str):
+        text = " ".join((text or "").split())
+        if text and text not in self.pages:
+            self.pages.append(text)
+
+    @staticmethod
+    def read(client) -> str:
+        try:
+            return client.screen().get("dialog_text") or ""
+        except (RuntimeError, OSError, ValueError):  # MGBAError is a RuntimeError; a refused read must not fail the press
+            return ""
+
+    def hear(self, text: str) -> str:
+        """Note a page; "new" for words not seen yet, "same" for the next page of one long message, "" for none."""
+        if not text.strip() or text == self.beforeBox:
+            return ""  # what the buffer held before this box opened: an earlier box's words
+        if text == self.lastHeard:
+            self.part += 1
+            return "same"
+        self.lastHeard, self.part = text, 1
+        self.add(text)
+        return "new"
+
+    def heard(self, client) -> str:
+        """The press result when a press opened a box: what it says. "" if the game cannot say, so upstream's answer stands."""
+        text = self.read(client)
+        kind = self.hear(text)
+        if kind == "same":
+            return MOVED_ON.format(part=self.part)
+        return f' - {SAYS}"{flat(text, PRESS_CAP)}"' if kind else ""
+
+    def press(self, actions, button: str, times: int, before):
+        """A press while a box is already up: tap A/B one at a time so no page is skipped unread.
+
+        None leaves the press to upstream: no box, a battle, or a yes/no menu (where up and down move the cursor).
+        """
+        obs = actions.observation
+        if before is None or not before["dialog"] or before["battle"] or (obs is not None and obs.choiceOpen):
+            return None
+        if button not in ("A", "B"):
+            actions._menuTap(button, times)
+            return (f"pressed {button}" + (f" x{times}" if times > 1 else "") +
+                    f" - the text box ignores {button}: only A and B do anything while it is up")
+        said, kind, taps, after = [], "", 0, before
+        for _ in range(times):
+            actions._menuTap(button, 1)
+            taps += 1
+            kind = self.hear(self.read(actions.client))
+            if kind == "new":
+                said.append(self.lastHeard)
+            after = actions._worldMark()
+            if after is None or not after["dialog"] or after["battle"]:
+                break
+        out = f"pressed {button}" + (f" x{taps}" if taps > 1 else "")
+        if said:
+            out += " - the box said: " + " / ".join(
+                f'"{flat(t, PRESS_CAP // len(said))}"' for t in said)
+        if after is not None and after["battle"]:
+            return out + " - a battle started"
+        if after is not None and not after["dialog"]:
+            return out + " - the text box is gone; you can walk again"
+        return out + (MOVED_ON.format(part=self.part) if kind == "same" and not said else " - the box is still up")
+
+    def update(self, obs):
+        """Called once per observation, after every override: mark a changed text, collect pages, close a run."""
+        raw = (obs.screen or {}).get("dialog_text") or ""
+        fresh = self.lastRaw is not None and raw != self.lastRaw
+        self.lastRaw = raw
+        obs.toldBlock = ""
+        if obs.inBattle or obs.namingOpen:
+            return  # not a conversation, and neither ends one
+        if obs.dialogDoubted:
+            self.doubted = True  # most likely scenery, so its "words" are an earlier box's
+            return
+        # A real box has gStringVar4 text that is not the harness's own wording (dialogTextLive is set for those).
+        real = obs.dialogOpen and bool(obs.dialogText) and not obs.dialogTextLive
+        if real:
+            obs.dialogFresh = fresh
+            if obs.dialogText != self.beforeBox:
+                self.add(obs.dialogText)
+            self.running = True
+            return
+        if self.running:
+            self.running = False
+            if self.pages and not self.doubted:
+                self.told, self.left = self.pages, TOLD_TURNS
+            # The model closed a box with A: "you pressed A and nothing answered" is wrong about that.
+            obs.noDialogNotice = False
+        self.pages, self.doubted, self.lastHeard, self.part = [], False, None, 1
+        if not obs.dialogOpen:
+            self.beforeBox = raw
+        if obs.dialogOpen or not self.told or self.left <= 0:
+            return
+        self.left -= 1
+        obs.toldBlock = toldBlock(self.told)
+
+
+def toldBlock(pages: list) -> str:
+    """The pages, oldest first, newest kept whole when the cap bites."""
+    kept, size = [], 0
+    for page in reversed(pages):
+        page = flat(page, TOLD_CAP)
+        if kept and size + len(page) > TOLD_CAP:
+            kept.append("...")
+            break
+        kept.append(page)
+        size += len(page) + 3
+    text = " / ".join(reversed(kept))
+    return "\n".join(["WHAT YOU WERE JUST TOLD  (in the text box you just closed)",
+                      f'  "{text}"',
+                      "  Use it: it may change where you go or what you do next."])
