@@ -16,5 +16,14 @@ mgba-qt -f -C videoSync=1 -C savegamePath=/data -C savestatePath=/data -C screen
 until xdotool search --name '^Scripting$' >/dev/null 2>&1; do sleep 0.5; done
 xdotool search --name '^Scripting$' windowmove %@ 3000 3000
 
+# The model plays on its own (harness/run.py, control API on 127.0.0.1:8091) when MODEL and OLLAMA_HOST are set.
+# Exit 0 means POST /stop, so it stays stopped; a crash, a kill or a lost model restarts it, waiting up to 60 s.
+if [ -n "${MODEL:-}" ] && [ -n "${OLLAMA_HOST:-}" ]; then
+  (cd /app; wait=5
+   until python3 -u /repo/harness/run.py --model "$MODEL" --ollama-host "$OLLAMA_HOST"; do
+     echo "runner exited, restarting in ${wait}s"; sleep "$wait"; wait=$((wait * 2 > 60 ? 60 : wait * 2))
+   done) &
+fi
+
 # Live view on :8090: mGBA fills the 720x480 screen (3x the GBA's 240x160).
 exec python3 /web/live.py
