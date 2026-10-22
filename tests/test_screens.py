@@ -1,0 +1,86 @@
+"""The real harness on real save states: what the model may do on each kind of screen, and save/load itself.
+
+Runs in the box against the live emulator: docker exec -w /repo pp pytest tests
+"""
+
+import shutil
+import socket
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, "/app")
+import naming_screen
+import offmap
+import player_ai
+
+STATES = Path(__file__).parent / "states"
+BOX_STATES = Path("/data/states")
+WALKING = {"move", "goto", "heal", "train", "catch", "collect"}
+
+
+def stateCommand(line: str) -> str:
+    with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
+        s.sendall(line.encode() + b"\n")
+        return s.recv(200).decode().strip()
+
+
+def load(name: str):
+    """Copy a test state where savestate.lua looks, load it, and let a few frames draw."""
+    if not (STATES / f"{name}.ss0").exists():
+        pytest.skip(f"no tests/states/{name}.ss0: remake it with tests/make_states.py")
+    BOX_STATES.mkdir(parents=True, exist_ok=True)
+    shutil.copy(STATES / f"{name}.ss0", BOX_STATES / f"test_{name}.ss0")
+    assert stateCommand(f"LOAD test_{name}") == "OK"
+    time.sleep(0.5)
+
+
+@pytest.fixture(scope="module")
+def ai(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("harness")
+    cfg = player_ai.Config()
+    cfg.memoriesPath = tmp / "memories.json"
+    cfg.screenshotPath = tmp / "screenshot.png"
+    return player_ai.PlayerAI(cfg)
+
+
+def test_intro_offers_no_walking(ai):
+    load("intro_oak")
+    obs = ai.observe()
+    assert not WALKING & obs.legalVerbs()
+    assert obs.fix is None and not obs.destinations
+    assert obs.objectiveText == ""
+
+
+def test_intro_keyboard_names_a_person_and_name_types_it(ai):
+    load("intro_naming")
+    obs = ai.observe()
+    assert obs.context == "naming"
+    assert offmap.namingBlock(obs.state, obs.namingSoFar), "intro keyboard should get the person-name block"
+    ai.actions.observation = obs
+    result = ai.actions.execute("name", ["red"])
+    assert "confirmed" in result, result
+    assert not naming_screen.isOpen(ai.client.screen())
+
+
+def test_bedroom_is_on_the_map(ai):
+    load("bedroom")
+    obs = ai.observe()
+    assert obs.context == "overworld"
+    assert "move" in obs.legalVerbs()
+    assert obs.fix is not None
+
+
+def test_save_then_load_returns_to_same_position(ai):
+    load("bedroom")
+    before = ai.client.game_state()["player"]
+    assert stateCommand("SAVE test_roundtrip") == "OK"
+    for _ in range(3):
+        ai.client.tap("DOWN")
+        time.sleep(0.4)
+    assert ai.client.game_state()["player"] != before, "the walk should have moved the player"
+    assert stateCommand("LOAD test_roundtrip") == "OK"
+    time.sleep(0.3)
+    assert ai.client.game_state()["player"] == before

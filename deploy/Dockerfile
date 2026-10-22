@@ -16,8 +16,11 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
  && cmake --install /src/mgba/build \
  && rm -rf /src/mgba /var/lib/apt/lists/*
 
-RUN python3 -m venv --system-site-packages /venv && /venv/bin/pip install --no-cache-dir ollama
-ENV PATH=/venv/bin:$PATH TMPDIR=/tmp DISPLAY=:99 QT_QPA_PLATFORM=xcb
+RUN python3 -m venv --system-site-packages /venv && /venv/bin/pip install --no-cache-dir ollama pytest
+ENV PATH=/venv/bin:$PATH TMPDIR=/tmp DISPLAY=:99 QT_QPA_PLATFORM=xcb PYTHONPATH=/repo/harness
+
+# The repo is mounted at /repo; these keep the short paths upstream's docs and our commands use.
+RUN ln -s /repo/vendor/aiPlaysPokemon /app && ln -s /repo/web /web
 
 COPY start.sh /usr/local/bin/start.sh
 WORKDIR /app
