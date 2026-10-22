@@ -62,5 +62,6 @@ def liveGame():
     api("/pause")
     pauseAndSettle()
     assert stateCommand("LOAD pretest") == "OK"
+    api("/loaded", {"name": "pretest"})  # else the model's next report names the last test save
     api("/clear")
     api("/resume")

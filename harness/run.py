@@ -28,6 +28,7 @@ def parseArgs(argv=None):
     p.add_argument("--memories", type=Path, default=Path("/data/memories.json"))
     p.add_argument("--screenshot", default="/data/screenshot.png")
     p.add_argument("--port", type=int, default=PORT)
+    p.add_argument("--request-turns", type=int, default=10, help="turns a request stays in the report")
     args = p.parse_args(argv)
     # The rest of what player_ai.buildConfig reads, at upstream's defaults.
     C = player_ai.Config
@@ -38,8 +39,9 @@ def parseArgs(argv=None):
 
 
 class Runner:
-    def __init__(self, player):
+    def __init__(self, player, requestTurns: int = 10):
         self.player, self.inbox = player, OperatorInbox()
+        self.requestTurns, self.requestSeen, self.requestShown = requestTurns, None, 0
         player.inbox = self.inbox
         self.busy = False
         step = player.step
@@ -55,13 +57,39 @@ class Runner:
         observe = player.observe
 
         def noticed(*a, **kw):  # the load notice rides in upstream's NOTE line, once
+            self.ageRequest()
             obs = observe(*a, **kw)
             if self.notice:
                 obs.note = f"{self.notice} {obs.note}".strip()
                 self.notice = None
             return obs
         player.observe = noticed
+        # Upstream's block reads like game text; say who asked and for how long.
+        player_ai.Observation._liveRequestBlock = lambda obs: self.requestBlock(obs.liveRequest)
         self.thread = threading.Thread(target=player.run, daemon=True)
+
+    def ageRequest(self):
+        """Count the turns the model has been shown the request; drop it after requestTurns (upstream never does)."""
+        req = self.inbox.request
+        if req is not self.requestSeen:
+            self.requestSeen, self.requestShown = req, 0
+        if req is None:
+            return
+        if self.requestShown >= self.requestTurns:
+            with self.inbox._lock:  # not clear(): that would also drop a newer request still being judged
+                if self.inbox._active is req:
+                    self.inbox._active = None
+            return
+        self.requestShown += 1
+
+    def requestBlock(self, text: str) -> str:
+        left = self.requestTurns - self.requestShown
+        return "\n".join([
+            "A REQUEST FROM THE PERSON WATCHING YOU PLAY (a human, not the game)",
+            f'  "{text}"',
+            ("  Work on it now, before the objective below. If it can't be done from here, "
+             "say why with `note` and go back to the objective."),
+            f"  It stays here for {left} more turn{'s' if left != 1 else ''}." if left else "  This is its last turn here."])
 
     def loaded(self, name: str):
         """A state was loaded under the model: what it remembers of recent turns happened in another game."""
@@ -78,7 +106,8 @@ class Runner:
         req, verdict = self.inbox.request, self.inbox.verdict
         return {"running": self.thread.is_alive(), "paused": self.inbox.paused, "busy": self.busy,
                 "turn": self.player.turn, "request": req.text if req else None,
-                "verdict": verdict.__dict__ if verdict else None, "notice": self.notice}
+                "verdict": verdict.__dict__ if verdict else None, "notice": self.notice,
+                "request_turns_left": self.requestTurns - self.requestShown if req else None}
 
 
 def handlerFor(runner: Runner):
@@ -135,7 +164,7 @@ def main(argv=None) -> int:
         return 1
     with player:
         player.brain.preload()
-        runner = Runner(player)
+        runner = Runner(player, args.request_turns)
         server = ThreadingHTTPServer(("127.0.0.1", args.port), handlerFor(runner))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         runner.thread.start()

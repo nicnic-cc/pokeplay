@@ -33,8 +33,26 @@
   .empty { color: var(--dim); font-style: italic; }
   #mem h2 { margin-top: 14px; }
   .row { display: flex; gap: 6px; margin-top: 8px; }
-  .row input, .row select { flex: 1; min-width: 0; }
-  input, select, button { font: inherit; color: var(--text); background: #0d0d0d; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  .row input { flex: 1; min-width: 0; }
+  h3 { margin: 14px 0 0; font-size: 12px; color: var(--dim); font-weight: 600; }
+  .statusline { display: flex; align-items: center; gap: 10px; }
+  .statusline button { margin-left: auto; min-width: 84px; }
+  .badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--line); }
+  .badge.on { background: #1f4d2b; color: #9be3ab; }
+  .badge.busy { background: #1d3a5c; color: #9cc8f5; }
+  .badge.paused { background: #5a4214; color: #f3c977; }
+  .badge.off { background: #5c1d1d; color: #f39c9c; }
+  .req { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; }
+  .req #req-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .req[hidden] { display: none; }
+  .saves { margin-top: 8px; max-height: 150px; overflow-y: auto; background: #0d0d0d; border: 1px solid var(--line); border-radius: 6px; }
+  .save { display: flex; gap: 8px; padding: 4px 8px; cursor: pointer; font-size: 13px; }
+  .save:hover { background: #222; }
+  .save[aria-selected="true"] { background: #3a2c12; color: #f3c977; }
+  .save .save-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .saves .empty { padding: 4px 8px; }
+  .row .meta { flex: 1; align-self: center; }
+  input, button { font: inherit; color: var(--text); background: #0d0d0d; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
   button { cursor: pointer; background: var(--line); }
   button:disabled { opacity: .5; cursor: default; }
   #msg { margin-top: 8px; min-height: 1.45em; color: var(--dim); font-size: 12px; }
@@ -49,11 +67,14 @@
     </section>
     <section>
       <h2>Controls</h2>
-      <div id="status" class="meta">Runner status unknown.</div>
-      <div class="row"><button id="pause">Pause</button><button id="resume">Resume</button></div>
-      <div class="row"><input id="save-name" placeholder="state name" maxlength="60"><button id="save">Save</button></div>
-      <div class="row"><select id="states"></select><button id="load">Load</button></div>
-      <div class="row"><input id="request-text" placeholder="ask the model to do something"><button id="send">Send</button></div>
+      <div class="statusline"><span id="badge" class="badge">…</span><span id="turninfo" class="meta"></span><button id="toggle" disabled>Pause</button></div>
+      <h3>Ask the model</h3>
+      <div class="row"><input id="request-text" placeholder="e.g. catch a Pidgey" maxlength="200"><button id="send">Send</button></div>
+      <div id="req" class="req" hidden><span id="req-text"></span><span id="req-meta" class="meta"></span><button id="clear">Clear</button></div>
+      <h3>Saves</h3>
+      <div class="row"><input id="save-name" placeholder="name (blank: place and time)" maxlength="60"><button id="save">Save</button></div>
+      <div id="saves" class="saves" role="listbox"></div>
+      <div class="row"><span id="picked" class="meta">Pick a save to load.</span><button id="load" disabled>Load</button></div>
       <div id="msg"></div>
     </section>
   </div>
@@ -117,6 +138,7 @@ function renderTurns(turns) {
     box.append(d);
   }
   const last = turns[turns.length - 1];
+  lastPlace = last.map || "";
   now.className = ""; now.replaceChildren(
     el("div", "meta", `Turn ${last.turn} · ${where(last)}`),
     el("div", "think", thought(last.reply)),
@@ -153,23 +175,52 @@ function renderMemories(m) {
   } else box.append(el("div", "empty", "None yet."));
 }
 
-// Controls. Each action shows its result or error in #msg; state names and requests are user input, so textContent only.
+// Controls. State names and requests are user input, so textContent only.
+let lastPlace = "";
+let sending = false;
+
 function say(text, isError) {
   const m = document.getElementById("msg");
   m.textContent = text;
   m.className = isError ? "err" : "";
 }
 
+function ago(seconds) {
+  const s = Date.now() / 1000 - seconds;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
+
 function renderStatus(st) {
-  const bits = [st.paused ? "Paused" : "Running", `turn ${st.turn}`];
-  if (st.busy) bits.push("thinking");
-  if (st.request) bits.push(`request: ${st.request}`);
-  document.getElementById("status").textContent = bits.join(" · ");
+  const badge = document.getElementById("badge");
+  const toggle = document.getElementById("toggle");
+  if (!st || !("paused" in st)) {
+    badge.textContent = "Offline"; badge.className = "badge off";
+    document.getElementById("turninfo").textContent = (st && st.error) || "runner unreachable";
+    toggle.disabled = true;
+    return;
+  }
+  const [label, cls] = st.paused ? (st.busy ? ["Pausing…", "paused"] : ["Paused", "paused"])
+    : st.busy ? ["Thinking", "busy"] : ["Playing", "on"];
+  badge.textContent = label; badge.className = `badge ${cls}`;
+  document.getElementById("turninfo").textContent = `turn ${st.turn}`;
+  toggle.textContent = st.paused ? "Resume" : "Pause";
+  toggle.dataset.action = st.paused ? "/resume" : "/pause";
+  toggle.disabled = false;
+
+  const req = document.getElementById("req");
+  req.hidden = !st.request;
+  if (st.request) {
+    document.getElementById("req-text").textContent = `"${st.request}"`;
+    const left = st.request_turns_left;
+    document.getElementById("req-meta").textContent = left == null ? "" : `${left} turn${left === 1 ? "" : "s"} left`;
+  }
 }
 
 async function act(path, body, label) {
-  document.querySelectorAll(".row button").forEach(b => { b.disabled = true; });
-  say(`${label}...`);
+  say(`${label}…`);
   try {
     const r = await fetch(path, {
       method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
@@ -182,54 +233,99 @@ async function act(path, body, label) {
   } catch (e) {
     say(`${label} failed: ${e.message}`, true);
     return null;
-  } finally {
-    document.querySelectorAll(".row button").forEach(b => { b.disabled = false; });
   }
+}
+
+// Saves made by tests/ are noise here.
+const TEST_SAVE = /^(test_|pretest$)/;
+
+let picked = "";
+
+function pick(name) {
+  picked = name;
+  for (const row of document.querySelectorAll("#saves .save")) row.setAttribute("aria-selected", String(row.dataset.name === name));
+  document.getElementById("picked").textContent = name ? `Load "${name}"` : "Pick a save to load.";
+  document.getElementById("load").disabled = !name;
+}
+
+async function loadPicked() {
+  if (!picked || !confirm(`Load "${picked}"? The game goes back to that moment.`)) return;
+  const load = document.getElementById("load");
+  load.disabled = true;
+  if (await act("/load", { name: picked }, `Loading ${picked} (waits for the turn in flight)`)) say(`Loaded ${picked}.`);
+  load.disabled = false;
 }
 
 async function refreshStates() {
   try {
-    const { states } = await (await fetch("/states", { cache: "no-store" })).json();
-    const sel = document.getElementById("states");
-    const keep = sel.value;
-    sel.replaceChildren(...states.map(n => el("option", null, n)));
-    if (states.includes(keep)) sel.value = keep;
+    const { states, saved } = await (await fetch("/states", { cache: "no-store" })).json();
+    const list = document.getElementById("saves");
+    const rows = [];
+    states.forEach((name, i) => {
+      if (TEST_SAVE.test(name)) return;
+      const row = el("div", "save");
+      row.setAttribute("role", "option");
+      row.dataset.name = name;
+      row.append(el("span", "save-name", name), el("span", "meta", saved ? ago(saved[i]) : ""));
+      row.onclick = () => pick(name);
+      row.ondblclick = () => { pick(name); loadPicked(); };
+      rows.push(row);
+    });
+    list.replaceChildren(...rows);
+    if (!rows.length) list.append(el("div", "empty", "No saves yet."));
+    pick(states.includes(picked) ? picked : "");
   } catch {}
 }
 
+function defaultSaveName() {
+  const t = new Date();
+  const place = (lastPlace || "").replace(/^\d+-\d+-/, "").replace(/[^A-Za-z0-9_-]/g, "") || "save";
+  return `${place}-${String(t.getHours()).padStart(2, "0")}${String(t.getMinutes()).padStart(2, "0")}`;
+}
+
 function setupControls() {
-  document.getElementById("pause").onclick = async () => { if (await act("/pause", null, "Pause")) say("Paused."); };
-  document.getElementById("resume").onclick = async () => { if (await act("/resume", null, "Resume")) say("Resumed."); };
+  const toggle = document.getElementById("toggle");
+  toggle.onclick = async () => {
+    toggle.disabled = true;
+    const path = toggle.dataset.action || "/pause";
+    if (await act(path, null, path === "/pause" ? "Pausing" : "Resuming")) say(path === "/pause" ? "Paused after the turn in flight." : "Resumed.");
+    toggle.disabled = false;
+  };
+
+  const nameBox = document.getElementById("save-name");
+  nameBox.onfocus = () => { if (!nameBox.value) nameBox.value = defaultSaveName(); };
   document.getElementById("save").onclick = async () => {
-    const name = document.getElementById("save-name").value.trim();
+    const name = nameBox.value.trim() || defaultSaveName();
     if (!/^[A-Za-z0-9_-]+$/.test(name)) return say("Name: letters, digits, _ or - only.", true);
-    if (await act("/save", { name }, "Save")) { say(`Saved ${name}.`); refreshStates(); }
+    if (await act("/save", { name }, "Saving")) { say(`Saved ${name}.`); nameBox.value = ""; refreshStates(); }
   };
-  document.getElementById("load").onclick = async () => {
-    const name = document.getElementById("states").value;
-    if (!name) return say("No state to load.", true);
-    if (await act("/load", { name }, "Load (waits for the turn in flight)")) say(`Loaded ${name}.`);
-  };
-  document.getElementById("send").onclick = async () => {
-    const box = document.getElementById("request-text");
+
+  const box = document.getElementById("request-text");
+  const send = document.getElementById("send");
+  const submit = async () => {
     const text = box.value.trim();
-    if (!text) return say("Type a request first.", true);
-    const st = await act("/request", { text }, "Send (the model judges it first)");
+    if (!text || sending) return text ? null : say("Type a request first.", true);
+    sending = true; send.disabled = true;
+    const st = await act("/request", { text }, "The referee is judging it (can take ~30 s)");
+    sending = false; send.disabled = false;
     if (!st) return;
     const v = st.verdict;
     if (v && !v.accepted) say(`Rejected: ${v.reason || "no reason given"}`, true);
-    else { say("Request accepted."); box.value = ""; }
+    else { say("Accepted: the model sees it from the next turn."); box.value = ""; }
   };
+  send.onclick = submit;
+  box.onkeydown = e => { if (e.key === "Enter") submit(); };
+  document.getElementById("load").onclick = loadPicked;
+  document.getElementById("clear").onclick = async () => { if (await act("/clear", null, "Clearing")) say("Request cleared."); };
+
   refreshStates();
+  setInterval(refreshStates, 30000);  // keeps the "min ago" labels true
 }
 
 async function poll() {
   for (;;) {
     try {
-      fetch("/status", { cache: "no-store" }).then(r => r.json()).then(st => {
-        if ("paused" in st) renderStatus(st);
-        else document.getElementById("status").textContent = `Runner unreachable: ${st.error || "unknown"}`;
-      }).catch(() => {});
+      fetch("/status", { cache: "no-store" }).then(r => r.json()).then(renderStatus).catch(() => renderStatus(null));
       const [turns, mem] = await Promise.all([
         fetch("/turns", { cache: "no-store" }).then(r => r.json()),
         fetch("/memories", { cache: "no-store" }).then(r => r.json()),

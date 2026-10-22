@@ -77,3 +77,26 @@ def test_request_reaches_the_runner():
     assert code == 200 and status["request"] == "Look around the room"
     assert page("/request", {"text": "  "})[0] == 400
     page("/pause")
+
+
+def test_clear_drops_the_request():
+    assert page("/request", {"text": "Look around the room"})[0] == 200
+    code, status = page("/clear")
+    assert code == 200 and status["request"] is None
+
+
+def test_request_drops_after_its_turns():
+    sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
+    from types import SimpleNamespace
+
+    from run import Runner
+    player = SimpleNamespace(step=lambda: None, observe=lambda: SimpleNamespace(note="", liveRequest=""),
+                             run=lambda: None, turn=0)
+    runner = Runner(player, requestTurns=2)
+    runner.inbox.submit("Look around the room")
+    runner.inbox.accept(runner.inbox.takePending())
+    shown = []
+    for _ in range(4):
+        player.observe()
+        shown.append(runner.status()["request_turns_left"])
+    assert shown == [1, 0, None, None], "shown for 2 turns, then dropped"

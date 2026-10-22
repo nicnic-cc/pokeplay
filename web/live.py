@@ -100,13 +100,17 @@ def stateCommand(line: str) -> str:
     return reply.decode("utf-8", "replace").strip()
 
 
-def stateNames() -> list:
-    """Saved states, newest first."""
+def savedStates() -> list:
+    """(name, mtime) of each saved state, newest first."""
     try:
-        files = sorted(STATES.glob("*.ss0"), key=lambda f: f.stat().st_mtime, reverse=True)
+        found = [(f.stem, f.stat().st_mtime) for f in STATES.glob("*.ss0")]
     except OSError:
         return []
-    return [f.stem for f in files]
+    return sorted(found, key=lambda s: s[1], reverse=True)
+
+
+def stateNames() -> list:
+    return [name for name, _ in savedStates()]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -122,7 +126,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/status":
             self.forward("GET", "/status")
         elif self.path == "/states":
-            self.json(200, {"states": stateNames()})
+            saved = savedStates()
+            self.json(200, {"states": [n for n, _ in saved], "saved": [t for _, t in saved]})
         elif self.path.startswith("/frame.jpg"):
             with newFrame:
                 newFrame.wait(timeout=5)
@@ -133,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if self.path in ("/pause", "/resume"):
+        if self.path in ("/pause", "/resume", "/clear"):
             return self.forward("POST", self.path)
         if self.path not in ("/request", "/save", "/load"):
             return self.json(404, {"error": "not found"})
