@@ -2,6 +2,7 @@
 __pycache__/
 .research/
 rom/
+.data/
 
 
 # aiPlaysPokemon writes these into its own folder at runtime

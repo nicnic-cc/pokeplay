@@ -4,7 +4,15 @@
 set -eu
 : "${ROM:?set ROM to the .gba path}"
 mkdir -p /data
-Xvfb :99 -screen 0 640x480x24 -nolisten tcp &
+rm -f /tmp/.X99-lock  # left behind when the box restarts, and Xvfb refuses to start
+Xvfb :99 -screen 0 720x480x24 -nolisten tcp &
 sleep 1
-exec mgba-qt -C savegamePath=/data -C savestatePath=/data -C screenshotPath=/data \
-  --script "${SCRIPT:-/app/mGBA/mgba_server.lua}" "$ROM"
+mgba-qt -f -C savegamePath=/data -C savestatePath=/data -C screenshotPath=/data \
+  --script "${SCRIPT:-/app/mGBA/mgba_server.lua}" "$ROM" &
+
+# The Scripting window opens on top of the game; a covered window captures as black.
+until xdotool search --name '^Scripting$' >/dev/null 2>&1; do sleep 0.5; done
+xdotool search --name '^Scripting$' windowmove %@ 3000 3000
+
+# Live view on :8090: mGBA fills the 720x480 screen (3x the GBA's 240x160).
+exec python3 /web/live.py

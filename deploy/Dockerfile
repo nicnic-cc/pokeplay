@@ -7,7 +7,7 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
  && apt-get update \
  && apt-get build-dep -y mgba \
  && apt-get install -y --no-install-recommends git ca-certificates liblua5.4-dev \
-      xvfb xauth python3 python3-venv python3-numpy python3-opencv \
+      xvfb xauth ffmpeg xdotool python3 python3-venv python3-numpy python3-opencv \
  && git clone https://github.com/mgba-emu/mgba /src/mgba \
  && git -C /src/mgba checkout "$MGBA_COMMIT" \
  && cmake -S /src/mgba -B /src/mgba/build -DCMAKE_BUILD_TYPE=Release \
