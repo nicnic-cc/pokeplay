@@ -8,7 +8,8 @@ mkdir -p /data
 rm -f /tmp/.X99-lock  # left behind when the box restarts, and Xvfb refuses to start
 Xvfb :99 -screen 0 720x480x24 -nolisten tcp &
 sleep 1
-mgba-qt -f -C savegamePath=/data -C savestatePath=/data -C screenshotPath=/data \
+# videoSync: with no sound card or real display the emulator is unpaced and ran at ~2.5x speed.
+mgba-qt -f -C videoSync=1 -C savegamePath=/data -C savestatePath=/data -C screenshotPath=/data \
   --script "${SCRIPT:-/app/mGBA/mgba_server.lua}" --script /repo/harness/savestate.lua "$ROM" &
 
 # The Scripting window opens on top of the game; a covered window captures as black.

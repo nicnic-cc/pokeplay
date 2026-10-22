@@ -22,6 +22,6 @@ ENV PATH=/venv/bin:$PATH TMPDIR=/tmp DISPLAY=:99 QT_QPA_PLATFORM=xcb PYTHONPATH=
 # The repo is mounted at /repo; these keep the short paths upstream's docs and our commands use.
 RUN ln -s /repo/vendor/aiPlaysPokemon /app && ln -s /repo/web /web
 
-COPY start.sh /usr/local/bin/start.sh
 WORKDIR /app
-CMD ["start.sh"]
+# Run from the mounted repo, so an edit takes effect on restart without a rebuild.
+CMD ["sh", "/repo/deploy/start.sh"]

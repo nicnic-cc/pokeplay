@@ -54,5 +54,7 @@ def namingBlock(state: dict, soFar: str) -> str:
              "  An on-screen keyboard is up. Do not press letters one at a time."]
     if soFar:
         lines.append(f'  Typed so far (it will be cleared first): "{soFar}"')
+    lines.append("  Make one up with some wit: a pun, a food, a tiny joke. Not the word PLAYER or RIVAL, "
+                 "not your role, and not a name from the Pokemon games.")
     lines.append("  Answer with `name <name>`, 1-7 letters, and the keyboard will be typed and confirmed for you.")
     return "\n".join(lines)
