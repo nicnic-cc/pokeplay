@@ -6,8 +6,11 @@ Exit code 0 only after POST /stop; deploy/start.sh restarts the runner on anythi
 
 import argparse
 import json
+import socket
 import sys
 import threading
+import time
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -17,6 +20,38 @@ from feasibility import FeasibilityWorker, Referee
 from operator_inbox import OperatorInbox
 
 PORT = 8091
+SAVESTATE = ("127.0.0.1", 54322)  # harness/savestate.lua
+
+
+def stateCommand(line: str, wait: float = 0) -> str:
+    """One line to the savestate server; it answers OK or ERR|why. wait: seconds to keep retrying a refused connection."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            s = socket.create_connection(SAVESTATE, timeout=10)
+            break
+        except OSError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(1)
+    with s:
+        s.sendall(line.encode() + b"\n")
+        reply = b""
+        while not reply.endswith(b"\n"):
+            chunk = s.recv(1024)
+            if not chunk:
+                break
+            reply += chunk
+    return reply.decode("utf-8", "replace").strip()
+
+
+def newestState(states: Path):
+    """Name of the newest saved state, leaving out the tests' own test_* fixtures; None if there is none."""
+    try:
+        found = [(f.stat().st_mtime, f.stem) for f in states.glob("*.ss0") if not f.stem.startswith("test_")]
+    except OSError:
+        return None
+    return max(found)[1] if found else None
 
 
 def parseArgs(argv=None):
@@ -29,6 +64,10 @@ def parseArgs(argv=None):
     p.add_argument("--screenshot", default="/data/screenshot.png")
     p.add_argument("--port", type=int, default=PORT)
     p.add_argument("--request-turns", type=int, default=10, help="turns a request stays in the report")
+    p.add_argument("--autosave-every", type=int, default=25, help="save every N turns; 0 turns autosave off")
+    p.add_argument("--autosave-keep", type=int, default=10, help="auto saves to keep")
+    p.add_argument("--states", type=Path, default=Path("/data/states"), help="where savestate.lua writes")
+    p.add_argument("--load-newest", action="store_true", help="load the newest saved state before the first turn")
     args = p.parse_args(argv)
     # The rest of what player_ai.buildConfig reads, at upstream's defaults.
     C = player_ai.Config
@@ -39,8 +78,11 @@ def parseArgs(argv=None):
 
 
 class Runner:
-    def __init__(self, player, requestTurns: int = 10):
+    def __init__(self, player, requestTurns: int = 10, autosaveEvery: int = 0, autosaveKeep: int = 10,
+                 states: Path = Path("/data/states")):
         self.player, self.inbox = player, OperatorInbox()
+        self.autosaveEvery, self.autosaveKeep, self.states = autosaveEvery, autosaveKeep, states
+        self.wasTrainer = False
         self.requestTurns, self.requestSeen, self.requestShown = requestTurns, None, 0
         player.inbox = self.inbox
         self.busy = False
@@ -62,11 +104,30 @@ class Runner:
             if self.notice:
                 obs.note = f"{self.notice} {obs.note}".strip()
                 self.notice = None
+            self.autosave(obs)
             return obs
         player.observe = noticed
         # Upstream's block reads like game text; say who asked and for how long.
         player_ai.Observation._liveRequestBlock = lambda obs: self.requestBlock(obs.liveRequest)
         self.thread = threading.Thread(target=player.run, daemon=True)
+
+    def autosave(self, obs):
+        """Save every autosaveEvery turns and on the first turn of a trainer battle; never fail the turn over it."""
+        if self.autosaveEvery <= 0:
+            return
+        trainer = bool(obs.inBattle and obs.trainerBattle)
+        first, self.wasTrainer = trainer and not self.wasTrainer, trainer
+        if not (first or self.player.turn % self.autosaveEvery == 0):
+            return
+        name = "auto-" + datetime.now().strftime("%Y%m%d-%H%M%S")
+        try:
+            reply = stateCommand(f"SAVE {name}")
+            if reply != "OK":
+                return print(f"autosave {name} failed: {reply}")
+            for old in sorted(self.states.glob("auto-*.ss0"), reverse=True)[self.autosaveKeep:]:
+                old.unlink(missing_ok=True)
+        except OSError as exc:
+            print(f"autosave {name} failed: {exc}")
 
     def ageRequest(self):
         """Count the turns the model has been shown the request; drop it after requestTurns (upstream never does)."""
@@ -154,6 +215,21 @@ def handlerFor(runner: Runner):
     return Handler
 
 
+def loadNewest(runner: Runner, states: Path):
+    """Box boot: mGBA starts the ROM fresh, so put the game back at the newest save. Plays on from the title if it can't."""
+    name = newestState(states)
+    if name is None:
+        return print(f"no saved state in {states}; playing from where the game is")
+    try:
+        reply = stateCommand(f"LOAD {name}", wait=30)  # savestate.lua may not be listening yet
+    except OSError as exc:
+        return print(f"could not load {name}: {exc}; playing from where the game is")
+    if reply != "OK":
+        return print(f"could not load {name}: {reply}; playing from where the game is")
+    runner.loaded(name)
+    print(f"loaded {name}")
+
+
 def main(argv=None) -> int:
     args = parseArgs(argv)
     cfg = player_ai.buildConfig(argparse.Namespace(**{**vars(args), "port": args.mgba_port}))
@@ -164,7 +240,9 @@ def main(argv=None) -> int:
         return 1
     with player:
         player.brain.preload()
-        runner = Runner(player, args.request_turns)
+        runner = Runner(player, args.request_turns, args.autosave_every, args.autosave_keep, args.states)
+        if args.load_newest:
+            loadNewest(runner, args.states)
         server = ThreadingHTTPServer(("127.0.0.1", args.port), handlerFor(runner))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         runner.thread.start()

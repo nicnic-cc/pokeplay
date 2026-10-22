@@ -18,10 +18,11 @@ xdotool search --name '^Scripting$' windowmove %@ 3000 3000
 
 # The model plays on its own (harness/run.py, control API on 127.0.0.1:8091) when MODEL and OLLAMA_HOST are set.
 # Exit 0 means POST /stop, so it stays stopped; a crash, a kill or a lost model restarts it, waiting up to 60 s.
+# Only the first start loads the newest saved state (the box just booted); a restart would roll the live game back.
 if [ -n "${MODEL:-}" ] && [ -n "${OLLAMA_HOST:-}" ]; then
-  (cd /app; wait=5
-   until python3 -u /repo/harness/run.py --model "$MODEL" --ollama-host "$OLLAMA_HOST"; do
-     echo "runner exited, restarting in ${wait}s"; sleep "$wait"; wait=$((wait * 2 > 60 ? 60 : wait * 2))
+  (cd /app; wait=5; first=--load-newest
+   until python3 -u /repo/harness/run.py --model "$MODEL" --ollama-host "$OLLAMA_HOST" $first; do
+     first=""; echo "runner exited, restarting in ${wait}s"; sleep "$wait"; wait=$((wait * 2 > 60 ? 60 : wait * 2))
    done) &
 fi
 
