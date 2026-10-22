@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pokeplay</title>
+<style>
+  :root { --bg: #111; --panel: #1b1b1b; --line: #2c2c2c; --text: #ddd; --dim: #888; --accent: #e8a33d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+  main { display: grid; grid-template-columns: minmax(0, 720px) minmax(300px, 1fr); gap: 16px; padding: 16px; height: 100vh; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; height: auto; } }
+  #game { width: 100%; aspect-ratio: 3 / 2; background: #000; image-rendering: pixelated; display: block; }
+  .left, .right { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-height: 0; }
+  .right section { overflow-y: auto; }
+  #turns-box { flex: 1; }
+  #mem-box { flex: 1; }
+  h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); font-weight: 600; }
+  .turn { border-top: 1px solid var(--line); padding: 8px 0; }
+  .turn:first-of-type { border-top: 0; padding-top: 0; }
+  .meta { color: var(--dim); font-size: 12px; }
+  .think { margin: 4px 0; }
+  .action { font-family: ui-monospace, monospace; color: var(--accent); }
+  .result { color: var(--dim); }
+  details { margin-top: 4px; }
+  summary { cursor: pointer; color: var(--dim); font-size: 12px; }
+  pre { white-space: pre-wrap; font-size: 12px; background: #0d0d0d; padding: 8px; border-radius: 6px; max-height: 320px; overflow: auto; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin-bottom: 10px; }
+  .kv dt { color: var(--dim); }
+  .kv dd { margin: 0; }
+  ul { margin: 0 0 10px; padding-left: 18px; }
+  .empty { color: var(--dim); font-style: italic; }
+  #mem h2 { margin-top: 14px; }
+</style>
+<main>
+  <div class="left">
+    <img id="game" alt="game screen">
+    <section>
+      <h2>Now</h2>
+      <div id="now" class="empty">No turns yet.</div>
+    </section>
+  </div>
+  <div class="right">
+    <section id="turns-box">
+      <h2>Turns</h2>
+      <div id="turns" class="empty">No turns yet.</div>
+    </section>
+    <section id="mem-box">
+      <h2>Memories</h2>
+      <div id="mem" class="empty">No memories file yet.</div>
+    </section>
+  </div>
+</main>
+<script>
+// Build DOM with textContent only: replies and notes are model output.
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function thought(reply) {
+  const m = /^[\s>*\-]*think\s*[:\-]\s*(.+)$/im.exec(reply || "");
+  return m ? m[1].trim() : (reply || "").trim();
+}
+
+function where(t) {
+  return t.map ? `${t.map}${t.tile ? ` (${t.tile.join(", ")})` : ""}` : "unknown place";
+}
+
+// Redraw only on a new turn, and keep open "shown" panels open, or reading one is a race.
+let shownKey = "";
+function renderTurns(turns) {
+  const box = document.getElementById("turns");
+  const now = document.getElementById("now");
+  if (!turns.length) return;
+  const key = turns.map(t => `${t.turn}@${t.time}`).join();
+  if (key === shownKey) return;
+  shownKey = key;
+  const open = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.turn));
+  box.className = ""; box.replaceChildren();
+  for (const t of [...turns].reverse()) {
+    const d = el("div", "turn");
+    d.append(el("div", "meta", `Turn ${t.turn} · ${t.time.slice(11)} · ${where(t)}${t.in_battle ? " · battle" : ""}`));
+    d.append(el("div", "think", thought(t.reply)));
+    d.append(el("div", "action", t.action || "(no action)"));
+    d.append(el("div", "result", t.result || ""));
+    const more = el("details");
+    more.dataset.turn = `${t.turn}@${t.time}`;
+    more.open = open.has(more.dataset.turn);
+    more.append(el("summary", null, "What the model was shown"), el("pre", null, t.report || ""));
+    d.append(more);
+    box.append(d);
+  }
+  const last = turns[turns.length - 1];
+  now.className = ""; now.replaceChildren(
+    el("div", "meta", `Turn ${last.turn} · ${where(last)}`),
+    el("div", "think", thought(last.reply)),
+    el("div", "action", last.action || ""),
+  );
+}
+
+function renderMemories(m) {
+  const box = document.getElementById("mem");
+  if (!m) return;
+  box.className = ""; box.replaceChildren();
+  const kv = el("dl", "kv");
+  const add = (k, v) => { kv.append(el("dt", null, k), el("dd", null, v)); };
+  add("Objective", m.objective_title ? `${m.objective_title} (#${(m.objective_index ?? 0) + 1})` : "none");
+  add("Player", (m.player || "").trim() || "not named yet");
+  add("Starter", m.starter || "none yet");
+  add("Turns played", String(m.turns_played ?? 0));
+  box.append(kv);
+
+  box.append(el("h2", null, "Notes the model wrote"));
+  const notes = [...(m.notes || [])].reverse();
+  if (notes.length) {
+    const ul = el("ul");
+    for (const n of notes) ul.append(el("li", null, `${n.text} (turn ${n.turn})`));
+    box.append(ul);
+  } else box.append(el("div", "empty", "None yet."));
+
+  box.append(el("h2", null, "Objectives done"));
+  const done = [...(m.completed || [])].reverse();
+  if (done.length) {
+    const ul = el("ul");
+    for (const c of done) ul.append(el("li", null, `${c.title} (turn ${c.turn})`));
+    box.append(ul);
+  } else box.append(el("div", "empty", "None yet."));
+}
+
+async function poll() {
+  for (;;) {
+    try {
+      const [turns, mem] = await Promise.all([
+        fetch("/turns", { cache: "no-store" }).then(r => r.json()),
+        fetch("/memories", { cache: "no-store" }).then(r => r.json()),
+      ]);
+      renderTurns(turns);
+      renderMemories(mem);
+    } catch {}
+    await new Promise(r => setTimeout(r, 2000));
+  }
+}
+
+// Frames one after another; the server holds each request until a new frame exists.
+// fetch() after "load", not img.src: image loads keep the page "loading" and Chrome's tab spinner on.
+async function screen() {
+  const img = document.getElementById("game");
+  for (;;) {
+    try {
+      const blob = await (await fetch("/frame.jpg", { cache: "no-store" })).blob();
+      const old = img.src;
+      img.src = URL.createObjectURL(blob);
+      await img.decode();
+      if (old) URL.revokeObjectURL(old);
+    } catch {
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+}
+
+addEventListener("load", () => { screen(); poll(); });
+</script>
+</html>

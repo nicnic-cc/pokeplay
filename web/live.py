@@ -1,44 +1,52 @@
-"""Live view: one ffmpeg grabs the virtual screen, this hands its frames to any number of browsers.
+"""The page: the live game screen, the model's last turns and its memories file.
 
 The page fetches one JPEG at a time: Safari shows a broken image for an MJPEG stream that Chrome plays.
 """
 
+import json
 import os
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 PORT = 8090
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",
           "-f", "x11grab", "-draw_mouse", "0", "-video_size", "720x480", "-framerate", "30", "-i", ":99",
           "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "pipe:1"]
 
-PAGE = b"""<!doctype html><meta charset="utf-8"><title>pokeplay</title>
-<style>body{margin:0;background:#111;display:grid;place-items:center;min-height:100vh}
-img{width:min(100vw,720px);image-rendering:pixelated}</style>
-<img alt="game">
-<script>
-// Fetch frames one after another; the server holds each request until a new frame exists.
-// fetch() after "load", not img.src: image loads keep the page "loading" and Chrome's tab spinner on.
-const img = document.querySelector("img");
-async function loop() {
-  for (;;) {
-    try {
-      const blob = await (await fetch("/frame.jpg", { cache: "no-store" })).blob();
-      const old = img.src;
-      img.src = URL.createObjectURL(blob);
-      await img.decode();
-      if (old) URL.revokeObjectURL(old);
-    } catch {
-      await new Promise(r => setTimeout(r, 1000));
-    }
-  }
-}
-addEventListener("load", loop);
-</script>"""
+HERE = Path(__file__).resolve().parent
+LOG = Path(os.environ.get("LOG", "/data/run.jsonl"))
+MEMORIES = Path(os.environ.get("MEMORIES", "/data/memories.json"))
+TURNS = 20
+TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll would grow with the run
 
 frame = b""
 newFrame = threading.Condition()
+
+
+def lastTurns() -> list:
+    """The last TURNS records of the run log; a line cut by the seek or still being written is skipped."""
+    try:
+        with LOG.open("rb") as fh:
+            fh.seek(max(0, LOG.stat().st_size - TAIL_BYTES))
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+    except FileNotFoundError:
+        return []
+    turns = []
+    for line in lines[-TURNS - 1:]:
+        try:
+            turns.append(json.loads(line))
+        except json.JSONDecodeError:
+            pass
+    return turns[-TURNS:]
+
+
+def memories():
+    try:
+        return json.loads(MEMORIES.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
 
 
 def capture():
@@ -64,23 +72,26 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/":
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(PAGE)))
-            self.end_headers()
-            self.wfile.write(PAGE)
+            self.send(200, "text/html; charset=utf-8", (HERE / "index.html").read_bytes())
+        elif self.path == "/turns":
+            self.send(200, "application/json", json.dumps(lastTurns()).encode())
+        elif self.path == "/memories":
+            self.send(200, "application/json", json.dumps(memories()).encode())
         elif self.path.startswith("/frame.jpg"):
             with newFrame:
                 newFrame.wait(timeout=5)
                 jpeg = frame
-            self.send_response(200)
-            self.send_header("Content-Type", "image/jpeg")
-            self.send_header("Content-Length", str(len(jpeg)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(jpeg)
+            self.send(200, "image/jpeg", jpeg)
         else:
             self.send_error(404)
+
+    def send(self, code: int, kind: str, body: bytes):
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def log_message(self, format, *args):
         pass
