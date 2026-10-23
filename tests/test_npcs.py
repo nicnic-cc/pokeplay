@@ -1,4 +1,5 @@
-"""harness/npcs.py, Navigator.occupied and hooks.install: people on screen are walked round, waited for, not taken for walls.
+"""harness/npcs.py, Navigator.occupied and hooks.install: people on screen are walked round, waited for, not taken for walls,
+and named from the ROM's object index or their sprite.
 
 Real Pallet Town grid, fake world and client, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_npcs.py
 """
@@ -48,6 +49,28 @@ ROUTE1 = bytes.fromhex(
     "0000000000000000ffffff0000000000000000000000000000000000ff00000000000000"
     "0000000000000000ffffff0000000000000000000000000000000000ff00000000000000"
 )
+
+# Live slots read on tests/states/lab_starters.ss0 (Oak's lab, player at RAM (6, 4)) and nurse_welcome.ss0
+# (Viridian Center, player at (7, 4)); the rest of each table is empty.
+LAB = bytes.fromhex(
+    "c180810000000b00ff0304330d0013000d000b000d000b002200003d0100000002000100"
+    "0100800001370100010304330a0012000a0012000a00120011000000ff00000001000000"
+    "01008000023003000203043309001100090011000900110022410000ff00000002000000"
+    "01008000033701000303043312001100120011001200110011000000ff00000001000000"
+    "01108000045c0800050304000f000b000f000b000f000b0011110000ff00000001000000"
+    "01108000065c08000603040010000b0010000b0010000b0011110000ff00000001000000"
+    "01108000075c08000703040011000b0011000b0011000b0011110000ff00000001000000"
+    "0100800008480800080304330c000b000c000b000c000b0022110000ff00000002000000"
+    "0100800009470800040304330d000a000d000a000d000a0011110000ff00000001000000"
+    "011080000a5e0800090304000b0008000b0008000b00080011110000ff00000001000000"
+    "011080000b5e08000a0304000c0008000c0008000c00080011110000ff00000001000000")
+NURSE = bytes.fromhex(
+    "c180010000000b00ff0405330e000f000e000b000e000b002200003d0100000002000100"
+    "c100800001400800010405330e0009000e0009000e000900111100000000000001000000"
+    "01018000023d08000204053313000c0013000c0013000c0011110000ff00000001000000"
+    "0101800003130100030405330b000e000b000e000b000e0033110000ff00000003000000"
+    "01018000041202000404053309000a0009000b0009000b0011110000ff00000001000000")
+LAB_MAP, NURSE_MAP = "4-3-PalletTown_ProfessorOaksLab", "5-4-ViridianCity_PokemonCenter_1F"
 
 
 def slot(x, y, local, prev=None, flags=0x1, facing=1, group=BANK, number=NUMBER) -> bytes:
@@ -186,3 +209,51 @@ def test_a_person_ahead_is_not_evidence_against_the_map_offset(monkeypatch):
         monkeypatch.setattr(nav, "_ramPos", lambda *_a: (BANK, NUMBER) + here)
         assert nav._step("Up") == "blocked"
         assert (nav._lastBlocked is not None) == recorded
+
+
+def names(raw, ram, mapName, beaten=lambda: set()):
+    people = npcs.parse(raw, ram[0], ram[1])
+    return people, npcs.labels(people, mapName, (0, 0), PF.objectIndex, PF.objectTrainers, beaten)
+
+
+def test_people_are_named_from_the_index_else_by_their_sprite():
+    ram = (4, 3, 6, 4)
+    people, said = names(LAB, ram, LAB_MAP)
+    report = npcs.report(people, ram, said)
+    assert "- Professor Oak, 1 up, facing you" in report, report
+    assert "- Rival, 1 left, facing up" in report, report
+    assert report.count("an item ball,") == 3 and "an item ball, 2 right\n" in report, report  # things face no one
+    ram = (5, 4, 7, 4)
+    people, said = names(NURSE, ram, NURSE_MAP)
+    report = npcs.report(people, ram, said)
+    assert "- Nurse, 2 up, facing you" in report, report  # her index entry is the counter tile in front of her
+    assert "- a youngster, 5 left, facing down" in report, report
+    _, said = names(NURSE, ram, None)  # no fix: sprite words only
+    assert said[1] == "a nurse"
+
+
+def test_a_beaten_trainer_says_so():
+    (mapName, col, row), ids = next(iter(PF.objectTrainers.items()))
+    person = npcs.Person(1, 18, (col, row), (col, row), (col, row), "Down")
+    calls = []
+
+    def label(beaten):
+        return npcs.labels([person], mapName, (0, 0), PF.objectIndex, PF.objectTrainers,
+                           lambda: calls.append(1) or beaten)[1]
+
+    assert label({ids[0]}).endswith(" (beaten)")
+    assert not label(set()).endswith("(beaten)") and not label(None).endswith("(beaten)")
+    assert len(calls) == 3
+    calls.clear()
+    names(NURSE, (5, 4, 7, 4), NURSE_MAP, lambda: calls.append(1))
+    assert not calls  # no trainer on screen: no flags read
+
+
+def test_a_bump_names_who_is_in_the_way(make, monkeypatch):
+    world = World((12, 6), people=[(12, 5)])
+    nav = make(world)
+    x, y = world.ram(world.player)
+    monkeypatch.setattr(nav, "_ramPos", lambda *_a: (BANK, NUMBER, x, y))
+    monkeypatch.setattr(nav, "locate", lambda: {"mapName": TOWN, "tile": world.player})
+    said = hooks._blockedBy(nav, "Up")
+    assert said.startswith("stopped: a girl is standing at (12, 5)"), said  # slot() draws everyone as gfx 7

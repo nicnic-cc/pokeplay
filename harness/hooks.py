@@ -23,7 +23,7 @@ import tiles
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("__init__", "_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset",
-                  "_checkStandingOnWall", "nearby", "_enterWarp", "_settleAfterWarp"),
+                  "_checkStandingOnWall", "nearby", "_enterWarp", "_settleAfterWarp", "beatenTrainers"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
@@ -41,6 +41,14 @@ def _occupied(nav, ram):
     return {t for p in npcs.read(nav.client, ram) for t in (p.tile, p.prev)}
 
 
+def _names(nav, people, ram, fix) -> dict:
+    """What to call each person on screen (npcs.labels), from the planner's object index on this map."""
+    shift = (fix["tile"][0] - ram[2], fix["tile"][1] - ram[3]) if fix and ram else None
+    pf = nav.pf
+    return npcs.labels(people, fix and fix.get("mapName"), shift, pf.objectIndex, pf.objectTrainers,
+                       nav.beatenTrainers)
+
+
 def _blockedBy(nav, direction: str) -> str:
     """What a refused step ran into: an open text box, a person, or what the ROM says the tile is."""
     from navigator import (  # the walk's own words; player_ai put navigator on the path
@@ -52,7 +60,11 @@ def _blockedBy(nav, direction: str) -> str:
     ram = nav._ramPos()
     fix = nav.locate()
     if ram and fix and nav._occupiedAhead(ram, direction):
-        return "stopped: " + STANDING.format(tile=nav._expectedTile(tuple(fix["tile"]), direction))
+        said = STANDING.format(tile=nav._expectedTile(tuple(fix["tile"]), direction))
+        people = npcs.read(nav.client, ram)
+        if who := npcs.ahead(people, ram, direction):
+            said = said.replace("someone", _names(nav, people, ram, fix)[who.localId], 1)
+        return "stopped: " + said
     return (ram and tiles.blockedBy(ram, direction)) or "hit something solid"
 
 
@@ -318,6 +330,8 @@ def _check(player_ai):
                  "RETURN_TARGET", "EXIT_CATEGORY"):
         if not hasattr(player_ai, name):
             raise changed(name)
+    if not navigator.STANDING.startswith("someone"):  # _blockedBy puts the person's name in its place
+        raise changed("navigator.STANDING")
     if hasattr(player_ai.Actions, "unnote") or "unnote" in player_ai.VERB_LOOKUP:
         raise changed("Actions.unnote")
     for name in ("note", "forget", "notes"):  # player_ai's Memory and renderObjective come from objectives.py
@@ -534,7 +548,7 @@ def install(player_ai):
         if not obs.inBattle:
             ram = self.nav._ramPos(obs.state)
             people = npcs.read(self.nav.client, ram)
-            obs.people = npcs.report(people, ram) if ram else ""
+            obs.people = npcs.report(people, ram, _names(self.nav, people, ram, obs.fix)) if ram else ""
             obs.screenMap = tiles.screenMap(ram, {p.tile for p in people}) if ram else ""
         return obs
 
