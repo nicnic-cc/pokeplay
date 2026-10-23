@@ -21,6 +21,7 @@ hooks.install(player_ai)
 
 STATE = {"player": {"map_bank": 3, "map_number": 19, "x": 14, "y": 32}}
 BLOCKED = "walked 0 of 1 tile(s) {}, then hit something solid. Now on 3-19-Route1 at tile (14, 32)."
+STUCK = "go to Viridian City: stuck after 4 step(s) - blocked 4x heading {} from 3-19-Route1 (14, 32)"
 NOTHING = ("pressed A - nothing responded. There is no text box on screen and nothing in front of "
            "you to talk to. Pressing A again will do the same nothing; walk somewhere else instead")
 
@@ -58,6 +59,11 @@ def test_battle_turns_and_a_round_trip_are_not_a_text_box():
     battle = [("use tackle", "attacking with TACKLE (move slot 1)")] * 5
     note = ("note grass here", 'wrote it down: "grass here"')  # sets the last position, as turn 426 did
     assert run([note, train, *battle, train]) == [False] * 8
+
+
+def test_stuck_gotos_in_two_directions_are_a_hidden_box():
+    """Same verdict as frozen moves, through goto's wording: a stuck run counts its bumps as steps."""
+    assert run([("goto viridian city", STUCK.format(way)) for way in ("Up", "Up", "Left")])[-1] is True
 
 
 @pytest.mark.parametrize("command, args", [("goto", ["viridian", "city"]), ("train", [])])

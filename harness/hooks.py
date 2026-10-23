@@ -73,13 +73,15 @@ def _frozenWay(entry: dict, aliases: dict) -> str:
 
 def _makeStuck(player_ai):
     """Upstream's _stuckOnDialog, except one wall bumped again is not a hidden box, and an A that found
-    nothing or a command that walked steps (train ending where it began) clears it."""
+    nothing or a run that walked steps (train ending where it began) clears it; a stuck run counts its bumps
+    as steps, so it does not."""
     stuck, aliases = player_ai.PlayerAI._stuckOnDialog, player_ai.DIR_ALIASES
 
     def _stuckOnDialog(self, state: dict) -> bool:
         last = self.history[-1] if self.history else {}
         result = str(last.get("result", ""))
-        if "nothing responded" in result or re.search(r"after [1-9]\d* step|walked [1-9]", result):
+        moved = re.search(r"after [1-9]\d* step|walked [1-9]", result) and not re.search(r": stuck after", result)
+        if "nothing responded" in result or moved:
             self._immobileStreak = 0
         before = self._immobileStreak
         fired = stuck(self, state)
