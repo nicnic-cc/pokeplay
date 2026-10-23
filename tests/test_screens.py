@@ -129,3 +129,13 @@ def test_the_nurses_yes_no_menu_is_seen():
     assert menu["open"] and menu["choice"] == "yes"
     seen = measure(str(shot))  # what the turn's report reads as choiceOpen
     assert seen["yesNo"] and seen["choice"] == "yes"
+
+
+@pytest.mark.parametrize("state, exits", [
+    ("route3", {"Route 4", "Pewter City"}),  # the 2026-10-23 run never saw the way on: trainers filled the list
+    ("pewter", {"Route 2", "Route 3"}),       # a town with more than 4 exits keeps only its edges
+])
+def test_places_keep_this_maps_exits(ai, state, exits):
+    load(state)
+    listed = ai.observe()._places(ai.cfg.destinationLimit)
+    assert all(f"  {name}  [exit]" in listed for name in exits), listed

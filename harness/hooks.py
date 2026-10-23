@@ -66,6 +66,29 @@ def _namedStuck(result: str, ram) -> str:
     return f"{result} - it {said}" if said and said != "hit something solid" else result
 
 
+OWN_EXITS = 4  # a map with more exits (a town's doors) keeps only its edges on the list
+
+
+def _ownExits(connections: dict, mapName: str, returnTarget: str) -> set:
+    """The maps this map's own exits lead to: all of them, or only its edges when there are more than OWN_EXITS."""
+    conns = [c for c in connections.get(mapName, [])
+             if c.get("toTile") and c.get("toMap") not in (None, mapName, returnTarget)]
+    if len({c["toMap"] for c in conns}) > OWN_EXITS:
+        conns = [c for c in conns if c.get("type") == "edge"]
+    return {c["toMap"] for c in conns}
+
+
+def _keepExits(found: list, own: set, category: str, limit: int) -> list:
+    """Reorder so the exits to `own` sit in the first `limit` reachable places: nearer people and shops cut
+    Route 4 off Route 3's list, and the model never saw the way on. Nothing is dropped."""
+    reach = [e for e in found if e["found"]]
+    keep = [e for e in reach if e["category"] == category and e["map"] in own]
+    rest = [e for e in reach if not any(e is k for k in keep)]
+    room = max(limit - len(keep), 0)
+    head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
+    return head + rest[room:] + [e for e in found if not e["found"]]
+
+
 def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
     """The seam press calls first: a text box is read page by page (harness/dialog.py)."""
     return self.talk.press(self, button, times, before)
@@ -213,7 +236,8 @@ def _check(player_ai):
     for field in ("people", "screenMap", "toldBlock"):
         if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
             raise changed(f"Observation.{field}")
-    for name in ("DIALOG_TEXT_CAP", "SYSTEM_PROMPT", "COMMANDS", "VERB_LOOKUP", "FUZZY_POOL", "friendlyMapName"):
+    for name in ("DIALOG_TEXT_CAP", "SYSTEM_PROMPT", "COMMANDS", "VERB_LOOKUP", "FUZZY_POOL", "friendlyMapName",
+                 "RETURN_TARGET", "EXIT_CATEGORY"):
         if not hasattr(player_ai, name):
             raise changed(name)
     if hasattr(player_ai.Actions, "unnote") or "unnote" in player_ai.VERB_LOOKUP:
@@ -420,6 +444,9 @@ def install(player_ai):
         if self.memory is not None:  # after observe: its objective block has advanced the walkthrough
             mapName = player_ai.friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
             self.memory.place = notes.where(mapName, self.book.current(self.memory))
+        if obs.fix and obs.destinations:
+            own = _ownExits(self.nav.pf.connections, obs.fix["mapName"], player_ai.RETURN_TARGET)
+            obs.destinations = _keepExits(obs.destinations, own, player_ai.EXIT_CATEGORY, self.cfg.destinationLimit)
         if not obs.inBattle:
             ram = self.nav._ramPos(obs.state)
             people = npcs.read(self.nav.client, ram)
