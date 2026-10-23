@@ -15,9 +15,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, "/app")
+import hooks
 import player_ai
 from feasibility import FeasibilityWorker, Referee
 from operator_inbox import OperatorInbox
+
+hooks.install(player_ai)  # our changes to player_ai (harness/hooks.py)
 
 PORT = 8091
 SAVESTATE = ("127.0.0.1", 54322)  # harness/savestate.lua

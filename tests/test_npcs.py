@@ -1,4 +1,4 @@
-"""harness/npcs.py and its navigator hooks: people read from RAM are walked round, waited for, and not taken for walls.
+"""harness/npcs.py, Navigator.occupied and hooks.install: people on screen are walked round, waited for, not taken for walls.
 
 Real Pallet Town grid, fake world and client, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_npcs.py
 """
@@ -13,11 +13,14 @@ ROOT = Path(__file__).parent.parent
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
 for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking"):
     sys.path.insert(0, str(p))
+import hooks
 import navigator as navmod
 import npcs
+import player_ai
 from navigator import BLOCKED_LIMIT, Navigator
 from pathfinder import BLOCKED, Pathfinder
 
+hooks.install(player_ai)  # sets Navigator.occupied, as harness/run.py does
 PF = Pathfinder()
 TOWN = "3-0-PalletTown"
 BANK, NUMBER = 3, 0
@@ -108,7 +111,8 @@ def make(monkeypatch):
         nav.pf, nav.client, nav.facing, nav._lastBlocked = PF, world, None, None
         nav.warpStack, nav.collectedItems = [], set()
         nav.observe, nav._step, nav._boxUp = world.observe, world.step, lambda: world.box
-        nav.inferCapabilities, nav._gameState = (lambda _s: set()), dict
+        monkeypatch.setattr(nav, "inferCapabilities", lambda _s: set())
+        monkeypatch.setattr(nav, "_gameState", dict)
         return nav
     return build
 
@@ -117,10 +121,29 @@ def walk(nav, goal=(12, 2)):
     return nav.goToTile(TOWN, goal, maxSteps=60)
 
 
+class Dump:
+    def read_range(self, addr, length):
+        return ROUTE1[:length]
+
+
 def test_people_are_read_from_the_real_table():
     people = npcs.parse(ROUTE1, 3, 19)
     assert [(p.localId, p.tile, p.prev, p.facing) for p in people] == [(1, (6, 27), (6, 28), "Up")]
     assert npcs.parse(ROUTE1, 3, 0) == []  # the player slot's stale map must not make it a person
+
+
+def test_only_people_on_screen_are_seen():
+    # The person is 7 left; at (6, 27) they are 5 up from (13, 32), off the top edge, and 4 up from (13, 31).
+    assert npcs.read(Dump(), (3, 19, 13, 32)) == []
+    assert [p.localId for p in npcs.read(Dump(), (3, 19, 13, 31))] == [1]
+    assert npcs.read(Dump(), (3, 19, 14, 31)) == []  # 8 left, off the side
+
+
+def test_without_the_hook_people_stay_invisible_as_upstream(make):
+    nav = make(World((12, 8), people=[(12, 5)]))
+    nav.occupied = None
+    result = walk(nav)
+    assert result["status"] == "stuck" and "blocked 4x" in result["reason"], result
 
 
 def test_a_person_on_the_path_is_walked_round(make):
@@ -160,6 +183,6 @@ def test_a_person_ahead_is_not_evidence_against_the_map_offset(monkeypatch):
         nav = Navigator.__new__(Navigator)
         nav.client, nav.facing, nav._lastBlocked = world, "Up", None
         nav._tap = lambda *_a, **_k: None
-        nav._ramPos = lambda *_a: (BANK, NUMBER) + here
+        monkeypatch.setattr(nav, "_ramPos", lambda *_a: (BANK, NUMBER) + here)
         assert nav._step("Up") == "blocked"
         assert (nav._lastBlocked is not None) == recorded

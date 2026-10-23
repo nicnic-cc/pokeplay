@@ -1,7 +1,7 @@
-"""People on the map, read live from the game's object table.
+"""People on screen, read live from the game's object table.
 
 The navigator plans on static tile data, so a person in the way looked like a wall. These helpers
-say where people stand now, and word what that means for a walk and for the report.
+say where people stand now, and word what that means for a move and for the report.
 """
 
 import struct
@@ -16,8 +16,8 @@ IS_PLAYER = 0x10000
 FACING = {1: "Down", 2: "Up", 3: "Left", 4: "Right"}
 STEP = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
 NEAR = 5            # Manhattan tiles the report covers
-
-WAIT_ADVICE = "wait for them to move, talk to them with A, or go another way"
+# What the screen shows around the player (measured 2026-10-23): 7 tiles each side, 4 rows above, 5 below.
+SEEN_X, SEEN_UP, SEEN_DOWN = 7, 4, 5
 BOX_STOP = ("an event or a person stopped you and a text box is up: read it with A, "
             "it may say what to do next")
 
@@ -51,40 +51,20 @@ def parse(raw: bytes, bank: int, number: int) -> list[Person]:
 
 
 def read(client, ram) -> list[Person]:
-    """People now on the player's map; ram is (bank, number, x, y). Empty when it can't be read."""
+    """People on the player's screen; ram is (bank, number, x, y). Empty when it can't be read."""
     if ram is None:
         return []
     try:
-        return parse(client.read_range(ADDR, SLOT * COUNT), ram[0], ram[1])
+        people = parse(client.read_range(ADDR, SLOT * COUNT), ram[0], ram[1])
     except (OSError, ValueError, RuntimeError):  # RuntimeError: MGBAError
         return []
-
-
-def delta(ram, tile) -> tuple[int, int]:
-    """Planner tile minus RAM tile, from the fix and the state of the same moment."""
-    return (tile[0] - ram[2], tile[1] - ram[3])
-
-
-def blocked(people, shift) -> set[tuple[int, int]]:
-    """Planner tiles people occupy: where they stand and where they came from."""
-    return {(t[0] + shift[0], t[1] + shift[1]) for p in people for t in (p.tile, p.prev)}
-
-
-def ahead(people, ram, direction) -> Person | None:
-    """The person on the RAM tile one step from ram (bank, number, x, y) toward direction."""
-    dc, dr = STEP[direction]
-    tile = (ram[2] + dc, ram[3] + dr)
-    return next((p for p in people if tile in (p.tile, p.prev)), None)
+    return [p for p in people
+            if abs(p.tile[0] - ram[2]) <= SEEN_X and -SEEN_UP <= p.tile[1] - ram[3] <= SEEN_DOWN]
 
 
 def standing(tile) -> str:
     return (f"someone is standing at {tuple(tile)}: talk to them with A or go around "
             f"(they may move on)")
-
-
-def stuckAt(tiles) -> str:
-    where = ", ".join(str(tuple(t)) for t in sorted(tiles))
-    return f"people are in the way at {where}: {WAIT_ADVICE}"
 
 
 def _offset(dc: int, dr: int) -> str:
