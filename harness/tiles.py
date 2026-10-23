@@ -7,6 +7,8 @@ import functools
 import os
 import struct
 
+from npcs import SEEN_DOWN, SEEN_UP, SEEN_X  # what the screen shows
+
 MAP_GROUPS = 0x083526F8  # gMapGroups in LeafGreen U v1.1
 ROM_BASE = 0x08000000
 PRIMARY_METATILES = 640
@@ -75,8 +77,14 @@ def _layout(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): (collision, behaviour) for x, y, collision, behaviour in romTiles(rom, bank, number)}
 
 
-def ledgeAhead(ram: tuple, direction: str, rom: bytes | None = None) -> str | None:
-    """The way the ledge in front can be jumped, or None if it is no ledge or the position can't be trusted."""
+STEP = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
+# A barrier type blocks one side of its tile: leaving through it, or entering from the other side.
+BARRIER_SIDE = {0x30: "Right", 0x31: "Left", 0x32: "Up", 0x33: "Down"}
+OPPOSITE = {"Up": "Down", "Down": "Up", "Left": "Right", "Right": "Left"}
+
+
+def _trusted(ram: tuple, rom: bytes | None) -> dict | None:
+    """The layout of ram's map, or None if there is no ROM or ram stands on a wall in it."""
     rom = _rom() if rom is None else rom
     bank, number, x, y = ram
     if not rom:
@@ -85,11 +93,76 @@ def ledgeAhead(ram: tuple, direction: str, rom: bytes | None = None) -> str | No
         layout = _layout(rom, bank, number)
     except struct.error:
         return None  # not this ROM's map table
-    dx, dy = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}[direction]
-    here, ahead = layout.get((x, y)), layout.get((x + dx, y + dy))
-    if here is None or here[0] or ahead is None:
-        # Standing on a wall means position and layout disagree; off the edge is the next map.
-        if here is not None and here[0]:
-            print(f"tiles: RAM {ram} is a wall in the ROM layout; not naming the tile ahead")
+    here = layout.get((x, y))
+    if here is None or here[0]:
+        # Standing on a wall means position and layout disagree (another ROM, a warp mid-frame).
+        if here is not None:
+            print(f"tiles: RAM {ram} is a wall in the ROM layout; not naming tiles around it")
         return None
-    return LEDGES.get(ahead[1])
+    return layout
+
+
+def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | None:
+    """What stops a step from the RAM position: "hit ..." words, or None if the position can't be trusted
+    or the tile ahead looks open. The side checks follow IsMetatileDirectionallyImpassable (pokefirered)."""
+    layout = _trusted(ram, rom)
+    _, _, x, y = ram
+    dx, dy = STEP[direction]
+    ahead = layout and layout.get((x + dx, y + dy))
+    if not layout or ahead is None:
+        return None  # off the edge is the next map
+    here = layout[(x, y)]
+    collision, behaviour = ahead
+    name, kind = KINDS.get(behaviour, ("", PLAIN))
+    if (jump := LEDGES.get(behaviour)) and jump != direction:
+        return (f"hit a one-way ledge: it can only be jumped going {jump}, never climbed going {direction}. "
+                f"Walk along it to where it ends")
+    if BARRIER_SIDE.get(here[1]) == direction or BARRIER_SIDE.get(behaviour) == OPPOSITE[direction]:
+        return f"hit a barrier: this edge can't be crossed going {direction}"
+    if kind == WATER:
+        return "hit water: you can't cross it without Surf"
+    if kind == WATERFALL:
+        return "hit a waterfall: you can't climb it without Waterfall"
+    if collision and kind == CHECK:
+        return f"hit something to check with A ({name}): it is solid, but A while facing it reads it"
+    return "hit something solid" if collision else None
+
+
+GRASS = {0x02, 0xD1}
+MARKS = {"@": "you", "P": "person", ".": "open", "#": "solid", "v ^ < >": "ledge, jumped only that way",
+         "~": "water", "=": "barrier on one side", "D": "door, stairs or warp", "?": "something to check with A",
+         '"': "tall grass"}
+JUMP_MARK = {"Down": "v", "Up": "^", "Left": "<", "Right": ">"}
+
+
+def _mark(collision: int, behaviour: int) -> str:
+    kind = KINDS.get(behaviour, ("", PLAIN))[1]
+    if behaviour in LEDGES:
+        return JUMP_MARK[LEDGES[behaviour]]
+    for mark, group in (("~", WATER), ("~", WATERFALL), ("D", WARP), ("?", CHECK)):
+        if kind == group:
+            return mark
+    if collision:
+        return "#"
+    return "=" if behaviour in BARRIER_SIDE else '"' if behaviour in GRASS else "."
+
+
+def screenMap(ram: tuple, people=(), rom: bytes | None = None) -> str:
+    """The tiles the screen shows around the player as characters, with a legend of the marks used;
+    empty if the position can't be trusted. people are RAM (x, y) tiles. Off this map's layout is blank."""
+    layout = _trusted(ram, rom)
+    if not layout:
+        return ""
+    _, _, px, py = ram
+    rows = []
+    for y in range(py - SEEN_UP, py + SEEN_DOWN + 1):
+        row = []
+        for x in range(px - SEEN_X, px + SEEN_X + 1):
+            tile = layout.get((x, y))
+            row.append("@" if (x, y) == (px, py) else "P" if (x, y) in people else
+                       " " if tile is None else _mark(*tile))
+        rows.append(" ".join(row).rstrip())
+    used = set("".join(rows))
+    legend = "  ".join(f"{m} {what}" for m, what in MARKS.items() if used & set(m.split()))
+    return ("THE SCREEN AS TEXT  (one mark per tile, you are @, up is north)\n"
+            + "\n".join(rows) + "\n" + legend)
