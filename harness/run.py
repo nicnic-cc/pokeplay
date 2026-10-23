@@ -5,6 +5,7 @@ Exit code 0 only after POST /stop; deploy/start.sh restarts the runner on anythi
 """
 
 import argparse
+import copy
 import json
 import socket
 import sys
@@ -19,6 +20,10 @@ import hooks
 import player_ai
 from feasibility import FeasibilityWorker, Referee
 from operator_inbox import OperatorInbox
+
+# The memory keys a loaded save rebuilds from the game's RAM.
+PROGRESS = ("objective_index", "objective_id", "objective_title",
+            "objective_started_turn", "completed", "pursuit", "starter")
 
 hooks.install(player_ai)  # our changes to player_ai (harness/hooks.py)
 
@@ -232,7 +237,10 @@ class Runner:
     def rebuildProgress(self):
         """Objective and completed list from the loaded game's RAM; on failure the memory stays fresh for the next turn's sync."""
         p = self.player
-        p.memory.rewind()  # after _clearPursuit: a save drops the fresh mark
+        # After _clearPursuit: a save drops the fresh mark. Who the player is, PP seen and notes stay.
+        for key in PROGRESS:
+            p.memory.data[key] = copy.deepcopy(p.memory.DEFAULTS[key])
+        p.memory.data["fresh"] = True
         if not p.cfg.useObjectives or not len(p.book):
             return
         try:
