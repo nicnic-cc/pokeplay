@@ -17,6 +17,7 @@ PRESS_CAP = 200   # characters of the box in one press result
 TOLD_CAP = 400    # characters of the whole conversation in the block
 TOLD_TURNS = 5    # overworld reports that show the block
 SAYS = "a text box is up and says: "
+SAID = " - the box said: "  # a press that read new pages
 MOVED_ON = (" - the box moved on to part {part} of the same long message (its text is in the report). "
             "Long speeches take many presses; that is normal, keep reading with A")
 
@@ -34,7 +35,7 @@ def withBoxExample(prompt: str) -> str:
 
 def lineCap(result: str) -> int:
     """How much of a result the history keeps: a box's words need more room than upstream's 180."""
-    return 260 if SAYS in result else 180
+    return 260 if SAYS in result or SAID in result else 180
 
 
 class Conversation:
@@ -105,7 +106,7 @@ class Conversation:
                 break
         out = f"pressed {button}" + (f" x{taps}" if taps > 1 else "")
         if said:
-            out += " - the box said: " + " / ".join(
+            out += SAID + " / ".join(
                 f'"{flat(t, PRESS_CAP // len(said))}"' for t in said)
         if after is not None and after["battle"]:
             return out + " - a battle started"
