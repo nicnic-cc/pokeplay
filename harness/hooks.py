@@ -9,6 +9,7 @@ import dataclasses
 import functools
 import inspect
 import re
+import sys
 
 import dialog
 import notes
@@ -18,7 +19,7 @@ import tiles
 
 # Every class.method the patches below read, wrap or replace.
 USED = {
-    "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
+    "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
@@ -148,6 +149,8 @@ def _check(player_ai):
         for name in names:
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
+    if not callable(getattr(sys.modules[player_ai.Navigator.__module__].Pathfinder, "_loadConnections", None)):
+        raise changed("Navigator's Pathfinder._loadConnections")
     Observation = player_ai.Observation
     for field in ("people", "screenMap", "toldBlock"):
         if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
@@ -204,6 +207,27 @@ def install(player_ai):
     player_ai.FUZZY_POOL.append("unnote")
 
     player_ai.Navigator.occupied = _occupied
+    calibrate = player_ai.Navigator._calibrateOffset
+
+    @functools.wraps(calibrate)
+    def _calibrateOffset(self, mapName, state):
+        # The ROM fit replaces upstream's seam, screenshot and refused-step guesses; a seam guess put Route 3 a row off.
+        offset = tiles.mapOffset(mapName, self.pf.tileData)
+        if offset is None:
+            return calibrate(self, mapName, state)
+        return self.tracker.recordOffset(mapName, offset, persist=False)
+
+    player_ai.Navigator._calibrateOffset = _calibrateOffset
+    Pathfinder = sys.modules[player_ai.Navigator.__module__].Pathfinder
+    loadConnections = Pathfinder._loadConnections
+
+    @functools.wraps(loadConnections)
+    def _loadConnections(self, connectionDataDir):
+        # Hand-made seams can be a row off (Pewter to Route 3 was); the ROM header has every one exactly.
+        loadConnections(self, connectionDataDir)
+        print(f"tiles: {tiles.romEdges(self.tileData, self.connections)} maps' edges from the ROM")
+
+    Pathfinder._loadConnections = _loadConnections
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
     Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst

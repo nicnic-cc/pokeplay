@@ -77,6 +77,126 @@ def _layout(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): (collision, behaviour) for x, y, collision, behaviour in romTiles(rom, bank, number)}
 
 
+PAINTED_OPEN, PAINTED_BLOCKED = {1, 3}, {2, 4}  # walkable, tall grass; solid, water
+SURE_FIT, SURE_RATIO = 0.90, 2.0  # a fit is trusted only this good, and this far ahead of the next shift
+SHIFT_SLACK = 3  # tiles past the size difference a painted map is searched
+
+
+def paintedOffset(bank: int, number: int, painted: list, rom: bytes | None = None) -> tuple | None:
+    """Where RAM tile (0, 0) sits in a painted grid: the shift that best lines its open and blocked tiles
+    up with the ROM's (water counts as blocked). None without a ROM or when no shift clearly wins."""
+    rom = _rom() if rom is None else rom
+    if not rom or not painted:
+        return None
+    try:
+        layout = _layout(rom, bank, number)
+    except struct.error:
+        return None
+    w, h = max(x for x, _ in layout) + 1, max(y for _, y in layout) + 1
+    H, W = len(painted), len(painted[0])
+    blocked = {xy for xy, (collision, behaviour) in layout.items() if collision or KINDS.get(behaviour, ("", ""))[1] == WATER}
+    scores = []
+    for oy in range(-SHIFT_SLACK, H - h + SHIFT_SLACK + 1):
+        for ox in range(-SHIFT_SLACK, W - w + SHIFT_SLACK + 1):
+            agree = n = 0
+            for y in range(max(0, -oy), min(h, H - oy)):
+                row = painted[y + oy]
+                for x in range(max(0, -ox), min(w, W - ox)):
+                    p = row[x + ox]
+                    if p in PAINTED_OPEN or p in PAINTED_BLOCKED:
+                        n += 1
+                        agree += (p in PAINTED_BLOCKED) == ((x, y) in blocked)
+            if n >= 20:
+                scores.append((agree / n, ox, oy))
+    if len(scores) < 2:
+        return None
+    (best, ox, oy), (nxt, *_) = sorted(scores, reverse=True)[:2]
+    if best < SURE_FIT or (1 - nxt) <= SURE_RATIO * (1 - best):  # <=: two perfect fits tie
+        return None
+    return ox, oy
+
+
+_fits: dict = {}
+
+
+def mapOffset(mapName: str, tileData: dict) -> tuple | None:
+    """paintedOffset for a planner map name like "3-21-Route3", worked out once per map."""
+    if mapName not in _fits:
+        bank, number = map(int, mapName.split("-")[:2])
+        _fits[mapName] = paintedOffset(bank, number, (tileData.get(mapName) or {}).get("tiles") or [])
+    return _fits[mapName]
+
+
+SEAM_SIDES = {1: "south", 2: "north", 3: "west", 4: "east"}  # MapConnection.direction; 5 and 6 are dive/emerge
+
+
+def romSeams(rom: bytes, bank: int, number: int) -> list:
+    """The map's edge connections from its ROM header, in RAM tiles: one crossing per open stretch of the
+    seam, at its first tile (as connections.json has it), as (direction, (toBank, toNumber), fromTile, toTile, width)."""
+    def u32(ptr):
+        return struct.unpack_from("<I", rom, ptr - ROM_BASE)[0]
+
+    header = u32(u32(MAP_GROUPS + 4 * bank) + 4 * number)
+    table = u32(header + 12)
+    if not table:
+        return []
+    count, entries = struct.unpack_from("<iI", rom, table - ROM_BASE)
+    here = _layout(rom, bank, number)
+    w, h = max(x for x, _ in here) + 1, max(y for _, y in here) + 1
+    seams = []
+    for i in range(count):
+        side, shift, toBank, toNumber = struct.unpack_from("<BxxxiBB", rom, entries - ROM_BASE + 12 * i)
+        if side not in SEAM_SIDES:
+            continue
+        there = _layout(rom, toBank, toNumber)
+        tw, th = max(x for x, _ in there) + 1, max(y for _, y in there) + 1
+        if side in (1, 2):  # along x: their column c meets our column c + shift
+            pairs = [((c + shift, h - 1 if side == 1 else 0), (c, 0 if side == 1 else th - 1))
+                     for c in range(max(0, -shift), min(tw, w - shift))]
+        else:  # along y: their row r meets our row r + shift
+            pairs = [((w - 1 if side == 4 else 0, r + shift), (0 if side == 4 else tw - 1, r))
+                     for r in range(max(0, -shift), min(th, h - shift))]
+        run: list = []
+        for pair in pairs + [None]:
+            if pair is not None and not here[pair[0]][0] and not there[pair[1]][0]:
+                run.append(pair)
+                continue
+            if run:
+                ours, theirs = run[0]
+                seams.append((SEAM_SIDES[side], (toBank, toNumber), ours, theirs, len(run)))
+            run = []
+    return seams
+
+
+def romEdges(tileData: dict, connections: dict, rom: bytes | None = None) -> int:
+    """Swap the hand-made edge connections for the ROM's wherever both maps' paint fits the ROM clearly;
+    doors, stairs and seams to maps without a clear fit stay. Returns how many maps changed."""
+    rom = _rom() if rom is None else rom
+    if not rom:
+        return 0
+    names = {tuple(map(int, name.split("-")[:2])): name for name in tileData}
+    changed = 0
+    for (bank, number), name in names.items():
+        fit = mapOffset(name, tileData)
+        if fit is None:
+            continue
+        edges, covered = [], set()
+        for direction, to, ours, theirs, width in romSeams(rom, bank, number):
+            toName = names.get(to)
+            toFit = toName and mapOffset(toName, tileData)
+            if not toFit:
+                continue
+            covered.add(toName)
+            edges.append({"type": "edge", "direction": direction, "toMap": toName, "width": width,
+                          "fromTile": [ours[0] + fit[0], ours[1] + fit[1]],
+                          "toTile": [theirs[0] + toFit[0], theirs[1] + toFit[1]]})
+        if edges:
+            kept = [c for c in connections.get(name, []) if c.get("type") != "edge" or c.get("toMap") not in covered]
+            connections[name] = kept + edges
+            changed += 1
+    return changed
+
+
 STEP = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
 # A barrier type blocks one side of its tile: leaving through it, or entering from the other side.
 BARRIER_SIDE = {0x30: "Right", 0x31: "Left", 0x32: "Up", 0x33: "Down"}

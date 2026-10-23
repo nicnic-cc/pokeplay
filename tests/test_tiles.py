@@ -1,8 +1,10 @@
-"""harness/tiles.py: painted grids against the ROM's walls and ledges, what a refused step ran into, the screen as text.
+"""harness/tiles.py: painted grids against the ROM's walls and ledges and the ROM fit of their offsets, what a refused
+step ran into, the screen as text.
 
 Reads only the ROM and the tileData JSONs, so it leaves the live game alone: docker exec -w /repo pp pytest tests/test_tiles.py
 """
 
+import inspect
 import json
 import struct
 import sys
@@ -15,7 +17,16 @@ pytestmark = pytest.mark.noemu
 REPO = Path(__file__).resolve().parent.parent
 TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
 sys.path.insert(0, str(REPO / "harness"))
-from tiles import KINDS, LEDGES, MAP_GROUPS, ROM_BASE, blockedBy, romTiles, screenMap
+from tiles import (
+    KINDS,
+    LEDGES,
+    MAP_GROUPS,
+    ROM_BASE,
+    blockedBy,
+    paintedOffset,
+    romTiles,
+    screenMap,
+)
 
 GROUPS = 43  # map groups in FireRed/LeafGreen; together they hold 425 maps
 OPEN = {1: "walkable", 3: "tall grass"}  # other painted types follow their own conventions (doors, objects)
@@ -117,3 +128,41 @@ def test_everyTypeTheGameUsesIsNamed(rom):
 def test_knownSpots(rom, bank, number, x, y, name):
     behaviour = next(k for tx, ty, _, k in romTiles(rom, bank, number) if (tx, ty) == (x, y))
     assert KINDS[behaviour][0] == name
+
+
+def test_romFitAgreesWithRecordedOffsets(rom):
+    """Most recorded maps fit clearly; the ones that don't (small rooms, gatehouses) are left to upstream."""
+    offsets = json.loads((TRACKING / "connectionData/mapOffsets.json").read_text())
+    fits = {}
+    for name, recorded in offsets.items():
+        bank, number = map(int, name.split("-")[:2])
+        tiles = json.loads((TRACKING / f"tileData/{name}.json").read_text())["tiles"]
+        fits[name] = (paintedOffset(bank, number, tiles, rom), tuple(recorded))
+    assert all(fit in (None, recorded) for fit, recorded in fits.values()), fits
+    assert sum(fit is not None for fit, _ in fits.values()) >= 10, fits
+
+
+def test_route3OffsetAfterThePewterSeam(rom):
+    """A real run, turn 688: left Pewter at (47, 20), landed on Route 3 at RAM (0, 10); the paint matches RAM there."""
+    sys.path[:0] = [str(TRACKING.parent), str(TRACKING)]
+    import hooks
+    import player_ai
+    hooks.install(player_ai)
+    nav = player_ai.Navigator(connect=False)
+    nav._lastMap, nav._lastTile = "3-2-PewterCity", (47, 20)
+    nav._calibrateOffset("3-21-Route3", {"map_bank": 3, "map_number": 21, "x": 0, "y": 10})
+    assert nav.tracker.offsetFor("3-21-Route3") == (0, 0)
+
+
+def test_seamsFollowTheRom(rom):
+    """Pewter's east edge meets Route 3 ten rows up (ROM connection offset 10); the hand-made seam said nine."""
+    sys.path[:0] = [str(TRACKING.parent), str(TRACKING)]
+    import hooks
+    import player_ai
+    hooks.install(player_ai)
+    pf = inspect.getmodule(player_ai.Navigator).Pathfinder()
+    edges = [c for c in pf.connections["3-2-PewterCity"] if c["toMap"] == "3-21-Route3"]
+    back = [c for c in pf.connections["3-21-Route3"] if c["toMap"] == "3-2-PewterCity"]
+    assert edges and back
+    assert all(c["fromTile"][0] == 47 and c["toTile"] == [0, c["fromTile"][1] - 10] for c in edges), edges
+    assert all(c["toTile"] == [47, c["fromTile"][1] + 10] for c in back), back
