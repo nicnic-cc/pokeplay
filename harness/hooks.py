@@ -28,7 +28,7 @@ UPSTREAM = {
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
     "Actions": ("__init__", "move", "_whereNow", "_requireNoDialog", "press", "_pressEffect", "_worldMark",
-                "_menuTap", "name"),
+                "_menuTap", "name", "goto"),
     "Observation": ("_party", "_screenCovered", "_namingBlock"),
     "PlayerAI": ("observe", "_stuckOnDialog"),
 }
@@ -40,17 +40,21 @@ def _occupied(nav, ram):
 
 
 def _blockedBy(nav, direction: str) -> str:
-    """What a refused step ran into: an open text box, a person, a one-way ledge, or else a wall."""
+    """What a refused step ran into: an open text box, a person, or what the ROM says the tile is."""
     if nav._boxUp():
         return "stopped: " + npcs.BOX_STOP
     ram = nav._ramPos()
     fix = nav.locate()
     if ram and fix and nav._occupiedAhead(ram, direction):
         return "stopped: " + npcs.standing(nav._expectedTile(tuple(fix["tile"]), direction))
-    if ram and (jump := tiles.ledgeAhead(ram, direction)):
-        return (f"hit a one-way ledge: it can only be jumped going {jump}, never climbed going {direction}. "
-                f"Walk along it to where it ends")
-    return "hit something solid"
+    return (ram and tiles.blockedBy(ram, direction)) or "hit something solid"
+
+
+def _namedStuck(result: str, ram) -> str:
+    """A goto stuck 'blocked Nx heading <Dir>' gains what the tile ahead is, unless it's a plain wall."""
+    heading = re.search(r"blocked \d+x heading (\w+)", result)
+    said = heading and ram and tiles.blockedBy(ram, heading.group(1))
+    return f"{result} - it {said}" if said and said != "hit something solid" else result
 
 
 def _makeMove(player_ai):
@@ -241,6 +245,14 @@ def install(player_ai):
     Actions.press = _makePress(player_ai)
     Actions._pressEffect = _makePressEffect()
     Actions.name = _makeName(player_ai)
+
+    goto = Actions.goto
+
+    @functools.wraps(goto)
+    def _goto(self, args):
+        return _namedStuck(goto(self, args), self.nav._ramPos())
+
+    Actions.goto = _goto
 
     init = Actions.__init__
 

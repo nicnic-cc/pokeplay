@@ -75,8 +75,15 @@ def _layout(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): (collision, behaviour) for x, y, collision, behaviour in romTiles(rom, bank, number)}
 
 
-def ledgeAhead(ram: tuple, direction: str, rom: bytes | None = None) -> str | None:
-    """The way the ledge in front can be jumped, or None if it is no ledge or the position can't be trusted."""
+STEP = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
+# A barrier type blocks one side of its tile: leaving through it, or entering from the other side.
+BARRIER_SIDE = {0x30: "Right", 0x31: "Left", 0x32: "Up", 0x33: "Down"}
+OPPOSITE = {"Up": "Down", "Down": "Up", "Left": "Right", "Right": "Left"}
+
+
+def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | None:
+    """What stops a step from the RAM position: "hit ..." words, or None if the position can't be trusted
+    or the tile ahead looks open. The side checks follow IsMetatileDirectionallyImpassable (pokefirered)."""
     rom = _rom() if rom is None else rom
     bank, number, x, y = ram
     if not rom:
@@ -85,11 +92,24 @@ def ledgeAhead(ram: tuple, direction: str, rom: bytes | None = None) -> str | No
         layout = _layout(rom, bank, number)
     except struct.error:
         return None  # not this ROM's map table
-    dx, dy = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}[direction]
+    dx, dy = STEP[direction]
     here, ahead = layout.get((x, y)), layout.get((x + dx, y + dy))
     if here is None or here[0] or ahead is None:
         # Standing on a wall means position and layout disagree; off the edge is the next map.
         if here is not None and here[0]:
             print(f"tiles: RAM {ram} is a wall in the ROM layout; not naming the tile ahead")
         return None
-    return LEDGES.get(ahead[1])
+    collision, behaviour = ahead
+    name, kind = KINDS.get(behaviour, ("", PLAIN))
+    if (jump := LEDGES.get(behaviour)) and jump != direction:
+        return (f"hit a one-way ledge: it can only be jumped going {jump}, never climbed going {direction}. "
+                f"Walk along it to where it ends")
+    if BARRIER_SIDE.get(here[1]) == direction or BARRIER_SIDE.get(behaviour) == OPPOSITE[direction]:
+        return f"hit a barrier: this edge can't be crossed going {direction}"
+    if kind == WATER:
+        return "hit water: you can't cross it without Surf"
+    if kind == WATERFALL:
+        return "hit a waterfall: you can't climb it without Waterfall"
+    if collision and kind == CHECK:
+        return f"hit something to check with A ({name}): it is solid, but A while facing it reads it"
+    return "hit something solid" if collision else None

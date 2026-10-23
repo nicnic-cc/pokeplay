@@ -1,10 +1,12 @@
-"""hooks.install's _stuckOnDialog: a wall bumped twice is not a hidden text box; only being frozen in two directions is.
+"""hooks.install's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
+is) and its goto wrap (a stuck goto names the tile it ran into).
 
 Pure logic on fake turns, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_stuck.py
 """
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).parent.parent
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
@@ -54,3 +56,16 @@ def test_battle_turns_and_a_round_trip_are_not_a_text_box():
     battle = [("use tackle", "attacking with TACKLE (move slot 1)")] * 5
     note = ("note grass here", 'wrote it down: "grass here"')  # sets the last position, as turn 426 did
     assert run([note, train, *battle, train]) == [False] * 8
+
+
+def test_stuck_goto_names_the_ledge():
+    """Route 1 under the ledge: goto stuck heading Up gains the ledge's words; the ROM path is ROM= in the box."""
+    stuck = {"goal": "go to Viridian City", "status": "stuck", "steps": 3,
+             "reason": "blocked 3x heading Up from 3-19-Route1 (14, 32)"}
+    nav = SimpleNamespace(pf=SimpleNamespace(getAvailableLandmarks=lambda: ["Viridian City"], objectIndex={}),
+                          goTo=lambda target, maxSteps: stuck, _ramPos=lambda: (3, 19, 14, 32))
+    actions = player_ai.Actions.__new__(player_ai.Actions)  # no emulator: only what goto reads
+    vars(actions).update(nav=nav, observation=None, cfg=SimpleNamespace(moveBudget=40))
+    said = actions.goto(["viridian", "city"])
+    assert said.startswith("go to Viridian City: stuck after 3 step(s) - blocked 3x heading Up")
+    assert "one-way ledge: it can only be jumped going Down" in said

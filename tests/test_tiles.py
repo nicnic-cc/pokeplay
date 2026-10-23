@@ -1,4 +1,4 @@
-"""harness/tiles.py: painted grids against the ROM's walls and ledges, and the ledge a refused step ran into.
+"""harness/tiles.py: painted grids against the ROM's walls and ledges, and what a refused step ran into.
 
 Reads only the ROM and the tileData JSONs, so it leaves the live game alone: docker exec -w /repo pp pytest tests/test_tiles.py
 """
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.noemu
 REPO = Path(__file__).resolve().parent.parent
 TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
 sys.path.insert(0, str(REPO / "harness"))
-from tiles import KINDS, LEDGES, MAP_GROUPS, ROM_BASE, ledgeAhead, romTiles
+from tiles import KINDS, LEDGES, MAP_GROUPS, ROM_BASE, blockedBy, romTiles
 
 GROUPS = 43  # map groups in FireRed/LeafGreen; together they hold 425 maps
 OPEN = {1: "walkable", 3: "tall grass"}  # other painted types follow their own conventions (doors, objects)
@@ -48,14 +48,23 @@ def test_paintedOpenTilesAreOpenInTheGame(rom):
 
 def test_ledgeNorthOfRoute1Start(rom):
     """Route 1 (14, 32), RAM position of a real run: the row above is a ledge jumped only southward."""
-    assert ledgeAhead((3, 19, 14, 32), "Up", rom) == "Down"
-    assert ledgeAhead((3, 19, 14, 32), "Left", rom) is None
+    assert "only be jumped going Down" in (blockedBy((3, 19, 14, 32), "Up", rom) or "")
+    assert blockedBy((3, 19, 14, 32), "Left", rom) is None
+
+
+@pytest.mark.parametrize("ram, direction, said", [
+    ((3, 0, 8, 16), "Down", "hit water"),                    # Pallet Town's pond
+    ((3, 19, 9, 32), "Up", "hit something to check with A (sign)"),  # Route 1's sign by the ledge
+    ((3, 0, 5, 8), "Up", "hit something solid"),            # Pallet Town, a house wall
+])
+def test_whatStoppedTheStep(rom, ram, direction, said):
+    assert (blockedBy(ram, direction, rom) or "").startswith(said)
 
 
 def test_untrustedPositionNamesNothing(rom):
     """Standing on the sign at (9, 31) can't happen, so the tile ahead isn't named; nor is one off the map."""
-    assert ledgeAhead((3, 19, 9, 31), "Right", rom) is None
-    assert ledgeAhead((3, 19, 14, 0), "Up", rom) is None
+    assert blockedBy((3, 19, 9, 31), "Right", rom) is None
+    assert blockedBy((3, 19, 14, 0), "Up", rom) is None
 
 
 def allMaps(rom):
