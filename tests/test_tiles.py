@@ -4,6 +4,7 @@ Reads only the ROM and the tileData JSONs, so it leaves the live game alone: doc
 """
 
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -14,8 +15,9 @@ pytestmark = pytest.mark.noemu
 REPO = Path(__file__).resolve().parent.parent
 TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
 sys.path.insert(0, str(REPO / "harness"))
-from tiles import LEDGES, ledgeAhead, romTiles
+from tiles import KINDS, LEDGES, MAP_GROUPS, ROM_BASE, ledgeAhead, romTiles
 
+GROUPS = 43  # map groups in FireRed/LeafGreen; together they hold 425 maps
 OPEN = {1: "walkable", 3: "tall grass"}  # other painted types follow their own conventions (doors, objects)
 
 
@@ -54,3 +56,42 @@ def test_untrustedPositionNamesNothing(rom):
     """Standing on the sign at (9, 31) can't happen, so the tile ahead isn't named; nor is one off the map."""
     assert ledgeAhead((3, 19, 9, 31), "Right", rom) is None
     assert ledgeAhead((3, 19, 14, 0), "Up", rom) is None
+
+
+def allMaps(rom):
+    """(bank, number) of every map: each group's table runs up to the next one, the last up to the group list."""
+    tables = [struct.unpack_from("<I", rom, MAP_GROUPS - ROM_BASE + 4 * b)[0] for b in range(GROUPS)]
+    ends = sorted(tables)[1:] + [MAP_GROUPS]
+    def inRom(ptr):
+        return ROM_BASE <= ptr < ROM_BASE + len(rom)
+
+    out = []
+    for b, start in enumerate(tables):
+        end = min(e for e in ends if e > start)
+        for n in range((end - start) // 4):
+            header = struct.unpack_from("<I", rom, start - ROM_BASE + 4 * n)[0]
+            if not inRom(header) or not inRom(struct.unpack_from("<I", rom, header - ROM_BASE)[0]):
+                break
+            out.append((b, n))
+    return out
+
+
+def test_everyTypeTheGameUsesIsNamed(rom):
+    maps = allMaps(rom)
+    used = {behaviour for b, n in maps for *_, behaviour in romTiles(rom, b, n)}
+    assert len(maps) == 425
+    assert not used - KINDS.keys(), f"unnamed tile types: {sorted(map(hex, used - KINDS.keys()))}"
+
+
+@pytest.mark.parametrize("bank, number, x, y, name", [
+    (3, 0, 6, 7, "door"),               # Pallet Town, the player's house
+    (3, 0, 8, 17, "water"),             # Pallet Town's pond
+    (3, 0, 4, 7, "sign"),               # Pallet Town, a mailbox reads like a sign
+    (3, 19, 9, 31, "sign"),             # Route 1's sign by the ledge
+    (3, 19, 14, 31, "ledge"),
+    (4, 3, 9, 1, "bookshelf"),          # Oak's lab
+    (4, 3, 6, 12, "exit"),              # Oak's lab, the mat at the door
+])
+def test_knownSpots(rom, bank, number, x, y, name):
+    behaviour = next(k for tx, ty, _, k in romTiles(rom, bank, number) if (tx, ty) == (x, y))
+    assert KINDS[behaviour][0] == name
