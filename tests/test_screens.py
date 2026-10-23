@@ -16,6 +16,7 @@ import hooks
 import naming_screen
 import offmap
 import player_ai
+from screen_state import yesNoMenu
 
 hooks.install(player_ai)  # as harness/run.py does
 
@@ -117,3 +118,12 @@ def test_box_text_decodes_e_acute(ai):
         assert ai.client.screen()["dialog_text"].startswith("POKéMON")
     finally:
         ai.client.set_addr("gStringVar4", home)
+
+
+def test_the_nurses_yes_no_menu_is_seen():
+    """Her menu sits left of the starter question's; the frame is game art, so it stays in git-ignored tests/states."""
+    shot = STATES / "nurse_yesno.png"
+    if not shot.exists():
+        pytest.skip("no tests/states/nurse_yesno.png: save a frame of a Pokemon Center nurse's YES/NO menu there")
+    menu = yesNoMenu(str(shot))
+    assert menu["open"] and menu["choice"] == "yes"
