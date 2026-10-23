@@ -1,9 +1,11 @@
 """Tests load their own states into the emulator the model plays: keep the live game safe around them.
 
 If the runner is up, pause it and save the game as `pretest` first; afterwards load it back, clear any test request, resume.
-A run made only of `noemu` tests skips all of that.
+A run made only of `noemu` tests skips all of that. emulatorLock keeps two runs (pytest, one_turn.py) from loading over each other.
 """
 
+import contextlib
+import fcntl
 import json
 import socket
 import time
@@ -12,6 +14,7 @@ import urllib.request
 import pytest
 
 API = "http://127.0.0.1:8091"
+LOCK = "/tmp/pp-emulator.lock"  # not a wrapper's flock file: this process would block on its own parent's lock
 
 
 def api(path: str, body: dict | None = None) -> dict:
@@ -52,21 +55,37 @@ def stateCommand(line: str) -> str:
         return s.recv(200).decode().strip()
 
 
+@contextlib.contextmanager
+def emulatorLock():
+    """Hold the one emulator from the pause until the live game is back; a second run waits here."""
+    with open(LOCK, "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("waiting for another test run to put the live game back", flush=True)
+            fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "noemu: needs no emulator, so the live game is not paused for it")
 
 
 @pytest.fixture(scope="session", autouse=True)
 def liveGame(request):
-    if all(item.get_closest_marker("noemu") for item in request.session.items) or runnerStatus() is None:
+    if all(item.get_closest_marker("noemu") for item in request.session.items):
         yield
         return
-    pauseAndSettle()
-    assert stateCommand("SAVE pretest") == "OK"
-    yield
-    api("/pause")
-    pauseAndSettle()
-    assert stateCommand("LOAD pretest") == "OK"
-    api("/loaded", {"name": "pretest"})  # else the model's next report names the last test save
-    api("/clear")
-    api("/resume")
+    with emulatorLock():
+        if runnerStatus() is None:
+            yield
+            return
+        pauseAndSettle()
+        assert stateCommand("SAVE pretest") == "OK"
+        yield
+        api("/pause")
+        pauseAndSettle()
+        assert stateCommand("LOAD pretest") == "OK"
+        api("/loaded", {"name": "pretest"})  # else the model's next report names the last test save
+        api("/clear")
+        api("/resume")

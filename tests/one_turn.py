@@ -17,7 +17,7 @@ HERE = Path(__file__).parent
 sys.path[:0] = ["/app", "/app/locationTracking", str(HERE.parent / "harness"), str(HERE)]
 import hooks
 import player_ai
-from conftest import api, pauseAndSettle, runnerStatus, stateCommand
+from conftest import api, emulatorLock, pauseAndSettle, runnerStatus, stateCommand
 
 STATES, BOX_STATES = HERE / "states", Path("/data/states")
 DELAY = 1.5  # harness/run.py --delay: the next report's screenshot comes this long after the press
@@ -32,7 +32,11 @@ def main():
     if not (STATES / f"{args.state}.ss0").exists():
         sys.exit(f"no tests/states/{args.state}.ss0 (ls tests/states)")
     hooks.install(player_ai)
+    with emulatorLock():
+        play(args)
 
+
+def play(args):
     live = runnerStatus()  # None: no runner, so there is no live game to keep
     if live:
         pauseAndSettle()
