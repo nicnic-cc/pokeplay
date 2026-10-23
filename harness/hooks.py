@@ -29,7 +29,8 @@ USED = {
     "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
     "Actions": ("__init__", "move", "_whereNow", "_requireNoDialog", "press", "_pressEffect", "_worldMark",
                 "_menuTap", "name", "_describeRun"),
-    "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock"),
+    "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
+                    "_dialogBlock"),
     "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform"),
 }
 
@@ -224,9 +225,12 @@ def _check(player_ai):
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
     Observation = player_ai.Observation
-    for field in ("people", "screenMap"):
+    for field in ("people", "screenMap", "toldBlock"):
         if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
             raise changed(f"Observation.{field}")
+    for name in ("DIALOG_TEXT_CAP", "SYSTEM_PROMPT"):
+        if not hasattr(player_ai, name):
+            raise changed(name)
     for key, digest in UPSTREAM.items():
         cls, name = key.split(".")
         source = inspect.getsource(getattr(getattr(player_ai, cls), name))
@@ -239,6 +243,10 @@ def install(player_ai):
     if getattr(player_ai, "_hooksInstalled", False):
         return
     _check(player_ai)
+
+    # Read at call time, so assigning here is enough; the example assert runs once, before any other patch.
+    player_ai.SYSTEM_PROMPT = dialog.withBoxExample(player_ai.SYSTEM_PROMPT)
+    player_ai.DIALOG_TEXT_CAP = dialog.BOX_CAP
 
     player_ai.Navigator.occupied = _occupied
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
@@ -274,6 +282,27 @@ def install(player_ai):
     Observation._namingBlock = _namingBlock
     Observation.people = ""   # a class default: the dataclass has no slots, instances read it
     Observation.screenMap = ""
+    Observation.toldBlock = ""  # set by dialog.Conversation.update
+
+    Observation._lineCap = staticmethod(dialog.lineCap)  # a box's words need more room than 180
+
+    dialogBlock = Observation._dialogBlock
+
+    @functools.wraps(dialogBlock)
+    def _dialogBlock(self):
+        text = dialogBlock(self)
+        return text if self.dialogDoubted else text + "\n" + dialog.READ_IT  # the doubted block returns early
+
+    Observation._dialogBlock = _dialogBlock
+
+    situation = Observation._situation
+
+    @functools.wraps(situation)
+    def _situation(self):
+        text = situation(self)  # render puts it right after the box block: what the closed box said goes in front
+        return f"{self.toldBlock}\n\n{text}" if self.toldBlock else text
+
+    Observation._situation = _situation
 
     party = Observation._party
 

@@ -127,7 +127,8 @@ class Conversation:
         # A real box has gStringVar4 text that is not the harness's own wording (dialogTextLive is set for those).
         real = obs.dialogOpen and bool(obs.dialogText) and not obs.dialogTextLive
         if real:
-            obs.dialogFresh = fresh
+            if fresh:
+                obs.dialogTextLive = True  # changed text is current, so upstream's "may be older" hedge stays off
             if obs.dialogText != self.beforeBox:
                 self.add(obs.dialogText)
             self.running = True
