@@ -4,6 +4,8 @@ Upstream takes that for a real map and offers walking; these hooks tell the mode
 Map 0,0 is a link-battle room no single-player game can be in, so the test needs no per-ROM screen ids.
 """
 
+import naming_screen
+
 INTRO_RAM = (0, 0, 0, 0)
 
 NOT_ON_MAP = ("The game has not reached the map yet: this is the title screen, a menu or the opening "
@@ -71,7 +73,7 @@ class IntroNames:
 
     @staticmethod
     def norm(name: str) -> str:
-        return " ".join(name.split()).upper()
+        return naming_screen.sanitize(name)[0]  # compared as the keyboard will type it, not as asked
 
     def clash(self, state: dict, wanted: str) -> str:
         """Why `wanted` is refused on this keyboard, or "" to type it."""
