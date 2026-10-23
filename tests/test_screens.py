@@ -139,3 +139,10 @@ def test_places_keep_this_maps_exits(ai, state, exits):
     load(state)
     listed = ai.observe()._places(ai.cfg.destinationLimit)
     assert all(f"  {name}  [exit]" in listed for name in exits), listed
+
+
+def test_places_count_the_step_onto_the_next_map(ai):
+    """At Pewter's east edge the list said '0 steps Route 3', which reads as being there; goto walks 1 step."""
+    load("pewter")
+    listed = ai.observe()._places(ai.cfg.destinationLimit)
+    assert "     1 steps  Route 3  [exit]" in listed, listed

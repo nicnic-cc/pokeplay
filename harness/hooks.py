@@ -8,6 +8,7 @@ install it.
 import dataclasses
 import functools
 import inspect
+import itertools
 import re
 import sys
 
@@ -21,11 +22,11 @@ import tiles
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("__init__", "_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset",
-                  "_checkStandingOnWall"),
+                  "_checkStandingOnWall", "nearby"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
-    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record", "_objectiveBlock"),
+    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record", "_objectiveBlock", "_exits"),
     "Brain": ("__init__", "decide", "_chat"),
 }
 # Seams in the fork: class.method -> the seam it must still call or read.
@@ -214,6 +215,38 @@ def _planOnRom(player_ai, maps):
     Navigator.__init__ = _navInit
 
 
+def _countCrossings(player_ai):
+    """Places count each step onto another map: _pathToDirections leaves it out (the walk crosses on its own), so
+    an exit one step away read '0 steps', as if already there. Only the survey's plans change, never a walk's."""
+    navigator = sys.modules[player_ai.Navigator.__module__]
+    Pathfinder, Navigator, PlayerAI = navigator.Pathfinder, player_ai.Navigator, player_ai.PlayerAI
+    Pathfinder.surveying = False
+    planToTile = Pathfinder.planToTile
+
+    @functools.wraps(planToTile)
+    def _planToTile(self, *args, **kwargs):
+        plan = planToTile(self, *args, **kwargs)
+        if not (self.surveying and plan["found"]):
+            return plan
+        path = plan["path"]
+        crossings = sum(a[0] != b[0] for a, b in itertools.pairwise(path))
+        return {**plan, "directions": plan["directions"] + ["cross"] * crossings}
+
+    def surveyed(method, pf):
+        @functools.wraps(method)
+        def wrapped(self, *args, **kwargs):
+            pf(self).surveying = True
+            try:
+                return method(self, *args, **kwargs)
+            finally:
+                pf(self).surveying = False
+        return wrapped
+
+    Pathfinder.planToTile = _planToTile
+    Navigator.nearby = surveyed(Navigator.nearby, lambda nav: nav.pf)
+    PlayerAI._exits = surveyed(PlayerAI._exits, lambda ai: ai.nav.pf)
+
+
 def _check(player_ai):
     """Raise RuntimeError naming the first upstream piece that is not as these hooks expect."""
     def changed(where):
@@ -227,7 +260,7 @@ def _check(player_ai):
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
     navigator = sys.modules[player_ai.Navigator.__module__]
-    for cls, name in (("Pathfinder", "_loadTileData"), ("Pathfinder", "_loadConnections"),
+    for cls, name in (("Pathfinder", "_loadTileData"), ("Pathfinder", "_loadConnections"), ("Pathfinder", "planToTile"),
                       ("LocationTracker", "__init__"), ("LocationTracker", "_mapFromState"),
                       ("LocationTracker", "_bankNumFromState")):
         if not callable(getattr(getattr(navigator, cls, None), name, None)):
@@ -294,6 +327,7 @@ def install(player_ai):
         print("rommaps: no ROM in $ROM, so the planner keeps upstream's painted maps")
     else:
         _planOnRom(player_ai, maps)
+    _countCrossings(player_ai)
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
     Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst
