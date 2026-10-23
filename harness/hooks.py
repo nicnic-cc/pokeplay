@@ -407,7 +407,11 @@ def install(player_ai):
 
     @functools.wraps(describe)
     def _describeRun(self, result):
-        return _namedStuck(describe(self, result), self.nav._ramPos())
+        said = describe(self, result)  # always: it sets lastStatus
+        if result.get("status") == "arrived" and result.get("steps") == 0 and result.get("reason") == "reached target":
+            return (f"{result['goal']}: you were already there, so nothing happened. Running it again does the same "
+                    f"nothing: pick another place")
+        return _namedStuck(said, self.nav._ramPos())
 
     Actions._describeRun = _describeRun
 

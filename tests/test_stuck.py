@@ -1,5 +1,5 @@
 """hooks.install's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
-is) and its _describeRun wrap (a stuck goto or train names the tile it ran into).
+is) and its _describeRun wrap (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there).
 
 Pure logic on fake turns, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_stuck.py
 """
@@ -79,3 +79,14 @@ def test_stuck_run_names_the_ledge(command, args):
     said = getattr(actions, command)(args)
     assert said.startswith("go to Viridian City: stuck after 3 step(s) - blocked 3x heading Up")
     assert "one-way ledge: it can only be jumped going Down" in said
+
+
+def test_a_goto_to_where_you_stand_says_so():
+    """2026-10-23: 'arrived after 0 step(s) - reached target' three turns running read as progress."""
+    actions = player_ai.Actions.__new__(player_ai.Actions)
+    vars(actions).update(nav=SimpleNamespace(_ramPos=lambda: (3, 20, 8, 3)))
+    here = {"goal": "go to Route 2 North", "status": "arrived", "steps": 0, "reason": "reached target"}
+    said = actions._describeRun(here)
+    assert "arrived" not in said and "already" in said, said
+    talked = {**here, "reason": "reached target and pressed A"}
+    assert "arrived after 0 step(s)" in actions._describeRun(talked)
