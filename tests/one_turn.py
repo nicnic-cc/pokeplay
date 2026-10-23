@@ -1,7 +1,8 @@
-"""One turn from a saved state: load tests/states/STATE.ss0, press BUTTON through the model's own press, wait the
-runner's turn delay, print the press result and the next turn's report; the live game is put back after.
+"""One turn from a saved state: load tests/states/STATE.ss0, play COMMAND as the model's own command (a lone button
+is `press`), wait the runner's turn delay, print the result and the next turn's report; the live game is put back after.
 
-In the box: docker exec -w /repo pp python3 tests/one_turn.py STATE BUTTON [--save NAME]
+In the box: docker exec -w /repo pp python3 tests/one_turn.py STATE COMMAND... [--save NAME]
+e.g. one_turn.py bedroom a, or one_turn.py bedroom goto Pallet Town
 --save NAME writes the game as it is after the press to tests/states/NAME.ss0, so that moment can be replayed.
 """
 
@@ -25,7 +26,7 @@ DELAY = 1.5  # harness/run.py --delay: the next report's screenshot comes this l
 def main():
     p = argparse.ArgumentParser(description="One turn from a saved state in tests/states.")
     p.add_argument("state", help="a name in tests/states, without .ss0")
-    p.add_argument("button", help="what `press` gets: a, b, up, down, left, right, start, select")
+    p.add_argument("command", nargs="+", help="a button for `press` (a, b, up, ...), or a whole command: goto Route 1")
     p.add_argument("--save", metavar="NAME", help="write the game after the press to tests/states/NAME.ss0")
     args = p.parse_args()
     if not (STATES / f"{args.state}.ss0").exists():
@@ -46,7 +47,12 @@ def main():
         assert stateCommand(f"LOAD test_{args.state}") == "OK"
         time.sleep(0.5)
         ai.actions.observation = ai.observe()
-        print("RESULT:", ai.actions.press([args.button]))
+        line = " ".join(args.command)
+        verb, words = ("press", args.command) if len(args.command) == 1 else player_ai.parseCommand(line) or (line, [])
+        try:
+            print("RESULT:", ai.actions.execute(verb, words))
+        except player_ai.ActionError as exc:  # the runner tells the model this, as here
+            print(f"RESULT: that didn't work: {exc}")
         time.sleep(DELAY)
         if args.save:
             assert stateCommand(f"SAVE test_{args.save}") == "OK"

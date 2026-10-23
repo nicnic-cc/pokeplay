@@ -18,16 +18,13 @@ TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
 sys.path.insert(0, str(REPO / "harness"))
 from tiles import (
     KINDS,
-    LEDGES,
     allMaps,
     blockedBy,
     mapEvents,
-    paintedOffset,
     romTiles,
     screenMap,
 )
 
-OPEN = {1: "walkable", 3: "tall grass"}  # other painted types follow their own conventions (doors, objects)
 
 
 @pytest.fixture(scope="module")
@@ -36,23 +33,6 @@ def rom() -> bytes:
     if not roms:
         pytest.skip("no ROM in rom/")
     return roms[0].read_bytes()
-
-
-def test_paintedOpenTilesAreOpenInTheGame(rom):
-    offsets = json.loads((TRACKING / "connectionData/mapOffsets.json").read_text())
-    wrong = []
-    for name, (ox, oy) in offsets.items():
-        bank, number = map(int, name.split("-")[:2])
-        tiles = json.loads((TRACKING / f"tileData/{name}.json").read_text())["tiles"]
-        for x, y, collision, behaviour in romTiles(rom, bank, number):
-            col, row = x + ox, y + oy
-            if not (0 <= row < len(tiles) and 0 <= col < len(tiles[row])):
-                continue
-            painted = tiles[row][col]
-            if painted in OPEN and (collision or behaviour in LEDGES):
-                game = f"ledge jumped {LEDGES[behaviour]}" if behaviour in LEDGES else f"solid (behaviour {behaviour:#x})"
-                wrong.append(f"{name} ({col}, {row}): painted {OPEN[painted]}, game {game}")
-    assert not wrong, f"{len(wrong)} painted tiles the game blocks:\n" + "\n".join(wrong)
 
 
 def test_ledgeNorthOfRoute1Start(rom):
@@ -108,18 +88,6 @@ def test_everyTypeTheGameUsesIsNamed(rom):
 def test_knownSpots(rom, bank, number, x, y, name):
     behaviour = next(k for tx, ty, _, k in romTiles(rom, bank, number) if (tx, ty) == (x, y))
     assert KINDS[behaviour][0] == name
-
-
-def test_romFitAgreesWithRecordedOffsets(rom):
-    """Most recorded maps fit clearly; the ones that don't (small rooms, gatehouses) are left to upstream."""
-    offsets = json.loads((TRACKING / "connectionData/mapOffsets.json").read_text())
-    fits = {}
-    for name, recorded in offsets.items():
-        bank, number = map(int, name.split("-")[:2])
-        tiles = json.loads((TRACKING / f"tileData/{name}.json").read_text())["tiles"]
-        fits[name] = (paintedOffset(bank, number, tiles, rom), tuple(recorded))
-    assert all(fit in (None, recorded) for fit, recorded in fits.values()), fits
-    assert sum(fit is not None for fit, _ in fits.values()) >= 10, fits
 
 
 def test_route3OffsetAfterThePewterSeam(rom):

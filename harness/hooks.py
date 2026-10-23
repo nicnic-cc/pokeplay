@@ -15,11 +15,13 @@ import dialog
 import notes
 import npcs
 import offmap
+import rommaps
 import tiles
 
 # Every class.method the patches below read, wrap or replace.
 USED = {
-    "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset"),
+    "Navigator": ("__init__", "_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset",
+                  "_checkStandingOnWall"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
@@ -39,7 +41,10 @@ def _occupied(nav, ram):
 
 def _blockedBy(nav, direction: str) -> str:
     """What a refused step ran into: an open text box, a person, or what the ROM says the tile is."""
-    from navigator import BOX_STOP, STANDING  # the walk's own words; player_ai put navigator on the path
+    from navigator import (  # the walk's own words; player_ai put navigator on the path
+        BOX_STOP,
+        STANDING,
+    )
     if nav._boxUp():
         return "stopped: " + BOX_STOP
     ram = nav._ramPos()
@@ -137,6 +142,55 @@ def _makeUnnote(player_ai):
     return unnote
 
 
+def _planOnRom(player_ai, maps):
+    """Plan, track and cross warps on the ROM's map data (harness/rommaps.py): every map, in RAM tiles,
+    so no offset is ever measured. Hand-made maps were a row off at Pewter's seam to Route 3."""
+    navigator = sys.modules[player_ai.Navigator.__module__]
+    Pathfinder, LocationTracker, Navigator = navigator.Pathfinder, navigator.LocationTracker, player_ai.Navigator
+
+    def _loadTileData(self, tileDataDir):
+        self.tileData = maps.tileData
+
+    def _loadConnections(self, connectionDataDir):
+        self.connections, self.landmarks, self.instances = maps.connections, {}, {}
+
+    Pathfinder._loadTileData, Pathfinder._loadConnections = _loadTileData, _loadConnections
+    trackerInit, mapFromState = LocationTracker.__init__, LocationTracker._mapFromState
+
+    @functools.wraps(trackerInit)
+    def _trackerInit(self, *args, **kwargs):
+        trackerInit(self, *args, **kwargs)
+        self._mapNameByBankNum = dict(maps.names)
+        self.mapOffsets = dict.fromkeys(maps.tileData, (0, 0))
+
+    @functools.wraps(mapFromState)
+    def _mapFromState(self, gameState):
+        # upstream also wants a map image, which only the painted maps have
+        return mapFromState(self, gameState) or self._mapNameByBankNum.get(self._bankNumFromState(gameState))
+
+    LocationTracker.__init__, LocationTracker._mapFromState = _trackerInit, _mapFromState
+    Navigator._calibrateOffset = lambda self, mapName, state: False  # RAM tiles are the planner's tiles
+    standingOnWall = Navigator._checkStandingOnWall
+    warps = {(name, w["tile"]) for (bank, number), name in maps.names.items()
+             for w in tiles.mapEvents(maps.rom, bank, number)["warps"]}
+
+    @functools.wraps(standingOnWall)
+    def _checkStandingOnWall(self, mapName, tile):
+        if (mapName, tuple(tile)) not in warps:  # coming out, the game stands you on the door a moment
+            standingOnWall(self, mapName, tile)
+
+    Navigator._checkStandingOnWall = _checkStandingOnWall
+    navInit = Navigator.__init__
+
+    @functools.wraps(navInit)
+    def _navInit(self, *args, **kwargs):
+        navInit(self, *args, **kwargs)
+        self._warpEntry.update({(name, tuple(c["fromTile"])): c["press"]  # else _enterWarp guesses it
+                                for name, conns in self.pf.connections.items() for c in conns if "press" in c})
+
+    Navigator.__init__ = _navInit
+
+
 def _check(player_ai):
     """Raise RuntimeError naming the first upstream piece that is not as these hooks expect."""
     def changed(where):
@@ -149,8 +203,12 @@ def _check(player_ai):
         for name in names:
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
-    if not callable(getattr(sys.modules[player_ai.Navigator.__module__].Pathfinder, "_loadConnections", None)):
-        raise changed("Navigator's Pathfinder._loadConnections")
+    navigator = sys.modules[player_ai.Navigator.__module__]
+    for cls, name in (("Pathfinder", "_loadTileData"), ("Pathfinder", "_loadConnections"),
+                      ("LocationTracker", "__init__"), ("LocationTracker", "_mapFromState"),
+                      ("LocationTracker", "_bankNumFromState")):
+        if not callable(getattr(getattr(navigator, cls, None), name, None)):
+            raise changed(f"Navigator's {cls}.{name}")
     Observation = player_ai.Observation
     for field in ("people", "screenMap", "toldBlock"):
         if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
@@ -207,30 +265,11 @@ def install(player_ai):
     player_ai.FUZZY_POOL.append("unnote")
 
     player_ai.Navigator.occupied = _occupied
-    calibrate = player_ai.Navigator._calibrateOffset
-
-    @functools.wraps(calibrate)
-    def _calibrateOffset(self, mapName, state):
-        # The ROM fit replaces upstream's seam, screenshot and refused-step guesses; a seam guess put Route 3 a row off.
-        offset = tiles.mapOffset(mapName, self.pf.tileData)
-        if offset is None:
-            return calibrate(self, mapName, state)
-        changed = self.tracker.recordOffset(mapName, offset, persist=False)
-        if changed:
-            print(f"tiles: {mapName} offset {list(offset)} from the ROM fit")
-        return changed
-
-    player_ai.Navigator._calibrateOffset = _calibrateOffset
-    Pathfinder = sys.modules[player_ai.Navigator.__module__].Pathfinder
-    loadConnections = Pathfinder._loadConnections
-
-    @functools.wraps(loadConnections)
-    def _loadConnections(self, connectionDataDir):
-        # Hand-made seams can be a row off (Pewter to Route 3 was); the ROM header has every one exactly.
-        loadConnections(self, connectionDataDir)
-        print(f"tiles: {tiles.romEdges(self.tileData, self.connections)} maps' edges from the ROM")
-
-    Pathfinder._loadConnections = _loadConnections
+    maps = rommaps.load()
+    if maps is None:
+        print("rommaps: no ROM in $ROM, so the planner keeps upstream's painted maps")
+    else:
+        _planOnRom(player_ai, maps)
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
     Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst

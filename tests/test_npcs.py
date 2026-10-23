@@ -154,18 +154,18 @@ def test_a_person_on_the_path_is_walked_round(make):
 
 
 def test_a_blocked_exit_is_waited_out(make):
-    world = World((12, 8), people=[(12, 5), (13, 5)], leaveAt=2)
-    result = walk(make(world))
+    world = World((12, 8), people=[(12, 1), (13, 1)], leaveAt=2)  # both tiles of the way north
+    result = walk(make(world), goal=(12, 0))
     assert result["status"] == "arrived", result
     assert world.clock >= 2
 
 
 def test_people_who_never_move_end_the_walk_and_are_named(make):
-    world = World((12, 8), people=[(12, 5), (13, 5)])
-    result = walk(make(world))
+    world = World((12, 8), people=[(12, 1), (13, 1)])
+    result = walk(make(world), goal=(12, 0))
     assert result["status"] != "arrived"
     assert world.clock <= BLOCKED_LIMIT * 5  # bounded wait, not a hang
-    assert "(12, 5)" in result["reason"] or "(13, 5)" in result["reason"], result
+    assert "(12, 1)" in result["reason"] or "(13, 1)" in result["reason"], result
 
 
 def test_a_scripted_stop_with_a_box_ends_the_walk_at_once(make):

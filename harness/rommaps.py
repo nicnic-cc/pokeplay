@@ -3,6 +3,7 @@ upstream's Pathfinder otherwise loads from hand-made JSON.
 """
 
 import functools
+import json
 import os
 import sys
 from pathlib import Path
@@ -49,21 +50,18 @@ def _tileType(collision: int, attr: int) -> int:
 
 
 def defaultNames(rom: bytes) -> dict:
-    """(bank, number) -> planner name: the names upstream's files already use, else "bank-number-Map"."""
-    known = {}
-    for stem in [p.stem for p in (TRACKING / "tileData").glob("*.json")]:
-        bank, number, _ = stem.split("-", 2)
-        known[int(bank), int(number)] = stem
-    return {m: known.get(m, f"{m[0]}-{m[1]}-Map") for m in tiles.allMaps(rom)}
+    """(bank, number) -> planner name like "3-19-Route1", from pokefirered's data/maps/map_groups.json."""
+    groups = json.loads((Path(__file__).with_name("mapnames.json")).read_text())
+    return {(b, n): f"{b}-{n}-{groups[b][n]}" for b, n in tiles.allMaps(rom)}
 
 
 class RomMaps:
     """Every map's grid, objects, items and connections, read once from the ROM at romPath."""
 
-    def __init__(self, romPath: str, names: dict | None = None):
+    def __init__(self, romPath: str):
         self.trainers = TrainerRom(romPath)
         self.rom = self.trainers.data
-        self.names = names or defaultNames(self.rom)
+        self.names = defaultNames(self.rom)
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
 
