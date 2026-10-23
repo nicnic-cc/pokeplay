@@ -161,15 +161,28 @@ class Handler(BaseHTTPRequestHandler):
             self.json(502, {"error": f"{type(e).__name__}: {e}"})
 
     def save(self, name: str):
-        reply = stateCommand(f"SAVE {name}")
-        if reply == "OK":
-            return self.json(200, {"ok": True, "name": name})
-        self.json(502, {"error": reply})
+        settled, reply = self.still(f"SAVE {name}")
+        if not settled:
+            return self.json(504, {"error": f"the turn in flight did not finish in {SETTLE_SECONDS} s"})
+        if reply != "OK":
+            return self.json(502, {"error": reply})
+        self.json(200, {"ok": True, "name": name})
 
     def load(self, name: str, keepNotes: bool = False):
-        """Wait out the turn in flight, load, then put the runner back as it was."""
         if name not in stateNames():
             return self.json(404, {"error": f"no state named {name}"})
+        settled, reply = self.still(f"LOAD {name}", lambda: runner(
+            "POST", "/loaded", json.dumps({"name": name, "keep_notes": keepNotes}).encode()))
+        if not settled:
+            return self.json(504, {"error": f"the turn in flight did not finish in {SETTLE_SECONDS} s"})
+        if reply != "OK":
+            return self.json(502, {"error": reply})
+        self.json(200, runner("GET", "/status")[1])
+
+    def still(self, command: str, then=None) -> tuple[bool, str]:
+        """(settled, reply): wait out the turn in flight, send command (then `then` if OK), put the runner back.
+
+        A save or load in mid-turn would catch an action half done, its log line neither before nor after."""
         wasPaused = runner("GET", "/status")[1].get("paused", False)
         runner("POST", "/pause")
         try:
@@ -177,17 +190,13 @@ class Handler(BaseHTTPRequestHandler):
             while runner("GET", "/status")[1].get("busy") and time.time() < end:
                 time.sleep(0.3)
             settled = not runner("GET", "/status")[1].get("busy")
-            reply = stateCommand(f"LOAD {name}") if settled else ""
-            if reply == "OK":
-                runner("POST", "/loaded", json.dumps({"name": name, "keep_notes": keepNotes}).encode())
+            reply = stateCommand(command) if settled else ""
+            if reply == "OK" and then:
+                then()
         finally:
             if not wasPaused:
                 runner("POST", "/resume")
-        if not settled:
-            return self.json(504, {"error": f"the turn in flight did not finish in {SETTLE_SECONDS} s"})
-        if reply != "OK":
-            return self.json(502, {"error": reply})
-        self.json(200, runner("GET", "/status")[1])
+        return settled, reply
 
     def submit(self, raw: bytes):
         """Forward, then wait for the feasibility verdict: the runner only shows the request as active once judged."""
