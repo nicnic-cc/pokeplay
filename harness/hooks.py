@@ -11,6 +11,7 @@ import inspect
 import itertools
 import re
 import sys
+import time
 
 import dialog
 import notes
@@ -22,7 +23,7 @@ import tiles
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("__init__", "_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset",
-                  "_checkStandingOnWall", "nearby"),
+                  "_checkStandingOnWall", "nearby", "_enterWarp", "_settleAfterWarp"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
@@ -247,6 +248,37 @@ def _countCrossings(player_ai):
     PlayerAI._exits = surveyed(PlayerAI._exits, lambda ai: ai.nav.pf)
 
 
+DOOR_POLLS = 40  # ~2 s at SETTLE_DELAY; Pallet's house door changed the map 1.05 s after the step onto it
+
+
+def _waitOutDoors(player_ai):
+    """A door takes the step onto its tile, then changes the map ~1 s later; _enterWarp stops at the step and calls
+    the door stuck. When it gave up with the player moved but still on this map, wait for the map to change."""
+    navigator = sys.modules[player_ai.Navigator.__module__]
+    Navigator = player_ai.Navigator
+    enterWarp = Navigator._enterWarp
+
+    @functools.wraps(enterWarp)
+    def _enterWarp(self, mapName, tile, targetMap):
+        before = self._ramPos()
+        if enterWarp(self, mapName, tile, targetMap):
+            return True
+        if before is None:
+            return False
+        for _ in range(DOOR_POLLS):
+            now = self._ramPos()  # None mid-fade: keep waiting
+            if now == before:
+                return False  # it never moved: a real miss
+            if now is not None and now[:2] != before[:2]:
+                self._settleAfterWarp()
+                self.facing = None  # the game picks our facing on arrival, as in _enterWarp
+                return True
+            time.sleep(navigator.SETTLE_DELAY)
+        return False
+
+    Navigator._enterWarp = _enterWarp
+
+
 def _check(player_ai):
     """Raise RuntimeError naming the first upstream piece that is not as these hooks expect."""
     def changed(where):
@@ -328,6 +360,7 @@ def install(player_ai):
     else:
         _planOnRom(player_ai, maps)
     _countCrossings(player_ai)
+    _waitOutDoors(player_ai)
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
     Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst

@@ -146,3 +146,12 @@ def test_places_count_the_step_onto_the_next_map(ai):
     load("pewter")
     listed = ai.observe()._places(ai.cfg.destinationLimit)
     assert "     1 steps  Route 3  [exit]" in listed, listed
+
+
+def test_a_door_walk_that_goes_in_is_not_stuck(ai):
+    """The player steps onto the door tile and the map changes ~1 s later; the walk gave up in between."""
+    load("pallet_out")
+    ai.actions.observation = ai.observe()
+    result = ai.actions.execute("goto", ["Pallet", "Town", "Players", "House", "1F"])
+    assert "stuck" not in result, result
+    assert ai.nav._ramPos()[:2] == (4, 0)
