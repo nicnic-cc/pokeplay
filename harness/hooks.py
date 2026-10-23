@@ -29,7 +29,7 @@ USED = {
     "Actions": ("__init__", "move", "_whereNow", "_requireNoDialog", "press", "_pressEffect", "_worldMark",
                 "_menuTap", "name"),
     "Observation": ("_party", "_screenCovered", "_namingBlock"),
-    "PlayerAI": ("observe",),
+    "PlayerAI": ("observe", "_stuckOnDialog"),
 }
 
 
@@ -145,6 +145,34 @@ def _makePressEffect():
     return _pressEffect
 
 
+def _frozenWay(entry: dict, aliases: dict) -> str:
+    """The direction a walk that went nowhere tried: move's own, a goto's "heading X", else its verb."""
+    action = str(entry.get("action", "")).split()
+    if len(action) > 1 and action[0].lower() == "move" and action[1].lower() in aliases:
+        return aliases[action[1].lower()]
+    heading = re.search(r"heading (\w+)", str(entry.get("result", "")))
+    return heading.group(1) if heading else (action[0].lower() if action else "")
+
+
+def _makeStuck(player_ai):
+    """Upstream's _stuckOnDialog, except one wall bumped again is not a hidden box, and an A that found nothing clears it."""
+    stuck, aliases = player_ai.PlayerAI._stuckOnDialog, player_ai.DIR_ALIASES
+
+    def _stuckOnDialog(self, state: dict) -> bool:
+        last = self.history[-1] if self.history else {}
+        if "nothing responded" in str(last.get("result", "")):
+            self._immobileStreak = 0
+        fired = stuck(self, state)
+        tried = self.__dict__.setdefault("_frozenTried", set())
+        if self._immobileStreak == 0:
+            tried.clear()
+        else:
+            tried.add(_frozenWay(last, aliases))
+        return fired and len(tried) > 1
+
+    return _stuckOnDialog
+
+
 def _makeName(player_ai):
     """Upstream's Actions.name, except that the rival gets its own name (harness/offmap.py)."""
     ActionError, Keyboard, NamingError = player_ai.ActionError, player_ai.Keyboard, player_ai.NamingError
@@ -236,6 +264,8 @@ def install(player_ai):
         return self.people + "\n\n" + text if text else self.people
 
     Observation._party = _party
+
+    PlayerAI._stuckOnDialog = _makeStuck(player_ai)
 
     observe = PlayerAI.observe
 
