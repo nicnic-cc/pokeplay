@@ -207,7 +207,7 @@ class Runner:
                 temp = log.with_suffix(".jsonl.tmp")
                 temp.write_text("".join(keep), encoding="utf-8")
                 temp.replace(log)
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:  # a torn write: leave the log whole rather than rewrite it
             return f"run log not cut ({exc})"
         p.turn = p.memory.data["turns_played"] = turn
         return f"{len(moved)} log lines moved, turn counter {turn}"

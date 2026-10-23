@@ -93,3 +93,13 @@ def test_load_keeps_later_notes_when_asked(ai, tmp_path):
 
     disk = json.loads(ai.cfg.memoriesPath.read_text())
     assert len(disk["notes"]) == 2
+
+
+def test_load_with_a_garbled_log_leaves_it_and_carries_on(ai, tmp_path):
+    runner = seedBranch(ai, tmp_path)
+    ai.cfg.logPath.write_bytes(b'{"time": "2026-03-14T09:40:00", "turn": 3}\n\xff\xfe torn write\n')
+    runner.loaded("orchard")
+
+    assert b"\xff\xfe" in ai.cfg.logPath.read_bytes()
+    assert not list(tmp_path.glob("run-abandoned-*.jsonl"))
+    assert [n["text"] for n in json.loads(ai.cfg.memoriesPath.read_text())["notes"]] == ["the miller wants three apples"]
