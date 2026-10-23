@@ -252,11 +252,12 @@ class Runner:
 
     def status(self) -> dict:
         req, verdict = self.inbox.request, self.inbox.verdict
+        shown = self.requestShown if req is self.requestSeen else 0  # ageRequest counts a new request from its first observe
         return {"running": self.thread.is_alive(), "paused": self.inbox.paused, "busy": self.busy,
                 "doing": self.doing, "busy_for": round(time.monotonic() - self.turnStart, 1) if self.busy else None,
                 "turn": self.player.turn, "request": req.text if req else None,
                 "verdict": verdict.__dict__ if verdict else None, "notice": self.notice,
-                "request_turns_left": self.requestTurns - self.requestShown if req else None}
+                "request_turns_left": self.requestTurns - shown if req else None}
 
 
 def after(item, savedAt: datetime):
