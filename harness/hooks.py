@@ -19,20 +19,19 @@ import tiles
 # sha256 of inspect.getsource() of each upstream method copied below. When one fires, re-copy
 # the method from upstream, redo our changes in it, and update the hash.
 UPSTREAM = {
-    "Actions.press": "1e790fd006d26fa2581d27594a27b6d067b26b862a17657302c1830200ebf0f3",
     "Actions._pressEffect": "51f8f67a806c11e403e51458f0126cda88fa3ae35f1ed1fa386eef9ed2bdc75e",
     "Actions.name": "e2f1c7f97e5d645aef1b2a9c910250bf509e876c3c66e814decff1bf1ab5aa97",
 }
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
-    "Actions": ("__init__", "press", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun"),
+    "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
     "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform"),
 }
 # Seams in the fork: class.method -> the seam method it must still call.
-SEAMS = {"Actions.move": "_blockedText"}
+SEAMS = {"Actions.move": "_blockedText", "Actions.press": "_pressFirst"}
 
 
 def _occupied(nav, ram):
@@ -63,38 +62,9 @@ def _namedStuck(result: str, ram) -> str:
     return f"{result} - it {said}" if said and said != "hit something solid" else result
 
 
-def _makePress(player_ai):
-    """Upstream's Actions.press, except that a box is read page by page (harness/dialog.py)."""
-    DIR_ALIASES, BUTTONS, MAX_PRESSES, DIRECTIONS, ActionError = (
-        player_ai.DIR_ALIASES, player_ai.BUTTONS, player_ai.MAX_PRESSES, player_ai.DIRECTIONS,
-        player_ai.ActionError)
-
-    def press(self, args: list) -> str:
-        if not args:
-            raise ActionError("press needs a button, e.g. `press a`")
-        button = DIR_ALIASES.get(args[0].lower(), args[0]).upper()
-        if button not in BUTTONS:
-            raise ActionError(f"{args[0]!r} is not a button; use one of "
-                              f"{', '.join(b.lower() for b in BUTTONS)}")
-        times = 1
-        if len(args) > 1:
-            match = re.search(r"\d+", args[1])
-            if match:
-                times = max(1, min(MAX_PRESSES, int(match.group())))
-
-        before = self._worldMark()
-        if (boxed := self.talk.press(self, button, times, before)) is not None:
-            self.nav.facing = None
-            return boxed
-        self._menuTap(button, times)
-
-        # A raw tap ends facing that way; an A/B press may have been a cutscene, so drop the cache.
-        title = button.title()
-        self.nav.facing = title if title in DIRECTIONS else None
-        label = f"pressed {button}" + (f" x{times}" if times > 1 else "")
-        return label + self._pressEffect(before)
-
-    return press
+def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
+    """The seam press calls first: a text box is read page by page (harness/dialog.py)."""
+    return self.talk.press(self, button, times, before)
 
 
 def _makePressEffect():
@@ -229,7 +199,7 @@ def install(player_ai):
     player_ai.Navigator.occupied = _occupied
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
     Actions._blockedText = _blockedText
-    Actions.press = _makePress(player_ai)
+    Actions._pressFirst = _pressFirst
     Actions._pressEffect = _makePressEffect()
     Actions.name = _makeName(player_ai)
 
