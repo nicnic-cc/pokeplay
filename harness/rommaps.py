@@ -118,7 +118,8 @@ class RomMaps:
                 label, category = PEOPLE[obj["graphics"]]
             else:
                 continue  # unnamed people are routed round live (Navigator.occupied), not planned to
-            grid[y][x] = pf.PERSISTENT_OBJECT
+            if grid[y][x] != pf.WARP:  # one on a warp tile is a scripted visitor, routed round live
+                grid[y][x] = pf.PERSISTENT_OBJECT
             put(self._across(layout, (x, y)), label, category, ids)
         return data
 
