@@ -1,10 +1,10 @@
-"""Painted grids against the ROM: a tile painted walkable must not be a wall or a one-way ledge in the game.
+"""harness/tiles.py: painted grids against the ROM's walls and ledges, and the ledge a refused step ran into.
 
 Reads only the ROM and the tileData JSONs, so it leaves the live game alone: docker exec -w /repo pp pytest tests/test_tiles.py
 """
 
 import json
-import struct
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,35 +13,21 @@ pytestmark = pytest.mark.noemu
 
 REPO = Path(__file__).resolve().parent.parent
 TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
-MAP_GROUPS = 0x083526F8  # gMapGroups in LeafGreen U v1.1
-ROM_BASE = 0x08000000
-PRIMARY_METATILES = 640
-LEDGES = {0x38: "east", 0x39: "west", 0x3A: "north", 0x3B: "south"}
+sys.path.insert(0, str(REPO / "harness"))
+from tiles import LEDGES, ledgeAhead, romTiles
+
 OPEN = {1: "walkable", 3: "tall grass"}  # other painted types follow their own conventions (doors, objects)
 
 
-def romTiles(rom: bytes, bank: int, number: int):
-    """Yield (x, y, collision, behaviour) for every tile of the map's layout."""
-    u32 = lambda ptr: struct.unpack_from("<I", rom, ptr - ROM_BASE)[0]
-    header = u32(u32(MAP_GROUPS + 4 * bank) + 4 * number)
-    width, height, _, blocks, primary, secondary = struct.unpack_from("<iiIIII", rom, u32(header) - ROM_BASE)
-    attrs = (u32(primary + 20), u32(secondary + 20))
-    for y in range(height):
-        for x in range(width):
-            block = struct.unpack_from("<H", rom, blocks - ROM_BASE + 2 * (y * width + x))[0]
-            metatile = block & 0x3FF
-            if metatile < PRIMARY_METATILES:
-                attr = u32(attrs[0] + 4 * metatile)
-            else:
-                attr = u32(attrs[1] + 4 * (metatile - PRIMARY_METATILES))
-            yield x, y, (block >> 10) & 3, attr & 0x1FF
-
-
-def test_paintedOpenTilesAreOpenInTheGame():
+@pytest.fixture(scope="module")
+def rom() -> bytes:
     roms = sorted((REPO / "rom").glob("*.gba"))
     if not roms:
         pytest.skip("no ROM in rom/")
-    rom = roms[0].read_bytes()
+    return roms[0].read_bytes()
+
+
+def test_paintedOpenTilesAreOpenInTheGame(rom):
     offsets = json.loads((TRACKING / "connectionData/mapOffsets.json").read_text())
     wrong = []
     for name, (ox, oy) in offsets.items():
@@ -53,6 +39,18 @@ def test_paintedOpenTilesAreOpenInTheGame():
                 continue
             painted = tiles[row][col]
             if painted in OPEN and (collision or behaviour in LEDGES):
-                game = f"{LEDGES[behaviour]} ledge" if behaviour in LEDGES else f"solid (behaviour {behaviour:#x})"
+                game = f"ledge jumped {LEDGES[behaviour]}" if behaviour in LEDGES else f"solid (behaviour {behaviour:#x})"
                 wrong.append(f"{name} ({col}, {row}): painted {OPEN[painted]}, game {game}")
     assert not wrong, f"{len(wrong)} painted tiles the game blocks:\n" + "\n".join(wrong)
+
+
+def test_ledgeNorthOfRoute1Start(rom):
+    """Route 1 (14, 32), RAM position of a real run: the row above is a ledge jumped only southward."""
+    assert ledgeAhead((3, 19, 14, 32), "Up", rom) == "Down"
+    assert ledgeAhead((3, 19, 14, 32), "Left", rom) is None
+
+
+def test_untrustedPositionNamesNothing(rom):
+    """Standing on the sign at (9, 31) can't happen, so the tile ahead isn't named; nor is one off the map."""
+    assert ledgeAhead((3, 19, 9, 31), "Right", rom) is None
+    assert ledgeAhead((3, 19, 14, 0), "Up", rom) is None

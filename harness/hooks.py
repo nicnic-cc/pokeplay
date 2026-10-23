@@ -14,6 +14,7 @@ import re
 import dialog
 import npcs
 import offmap
+import tiles
 
 # sha256 of inspect.getsource() of each upstream method copied below. When one fires, re-copy
 # the method from upstream, redo our changes in it, and update the hash.
@@ -39,13 +40,16 @@ def _occupied(nav, ram):
 
 
 def _blockedBy(nav, direction: str) -> str:
-    """What a refused step ran into: an open text box, a person, or else a wall."""
+    """What a refused step ran into: an open text box, a person, a one-way ledge, or else a wall."""
     if nav._boxUp():
         return "stopped: " + npcs.BOX_STOP
     ram = nav._ramPos()
     fix = nav.locate()
     if ram and fix and nav._occupiedAhead(ram, direction):
         return "stopped: " + npcs.standing(nav._expectedTile(tuple(fix["tile"]), direction))
+    if ram and (jump := tiles.ledgeAhead(ram, direction)):
+        return (f"hit a one-way ledge: it can only be jumped going {jump}, never climbed going {direction}. "
+                f"Walk along it to where it ends")
     return "hit something solid"
 
 
