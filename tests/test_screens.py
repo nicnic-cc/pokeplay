@@ -102,3 +102,15 @@ def test_save_then_load_returns_to_same_position(ai):
     assert stateCommand("LOAD test_roundtrip") == "OK"
     time.sleep(0.3)
     assert ai.client.game_state()["player"] == before
+
+
+def test_box_text_decodes_e_acute(ai):
+    """Box text read POK?MON: 0x1B (é) was missing from the server's character table."""
+    word = bytes.fromhex("cac9c51bc7c9c8")  # POKéMON as the ROM stores it
+    hit = ai.client.find(0x08000000, 0x400000, word)[0]
+    home = int(ai.client.addrs()["registered"]["gStringVar4"], 16)
+    try:
+        ai.client.set_addr("gStringVar4", hit)  # read the box buffer from the ROM's own text
+        assert ai.client.screen()["dialog_text"].startswith("POKéMON")
+    finally:
+        ai.client.set_addr("gStringVar4", home)
