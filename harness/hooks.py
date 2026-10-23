@@ -28,7 +28,7 @@ UPSTREAM = {
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
     "Actions": ("__init__", "move", "_whereNow", "_requireNoDialog", "press", "_pressEffect", "_worldMark",
-                "_menuTap", "name", "_describeRun"),
+                "_menuTap", "name"),
     "Observation": ("_party", "_screenCovered", "_namingBlock"),
     "PlayerAI": ("observe", "_stuckOnDialog"),
 }
@@ -40,21 +40,17 @@ def _occupied(nav, ram):
 
 
 def _blockedBy(nav, direction: str) -> str:
-    """What a refused step ran into: an open text box, a person, or what the ROM says the tile is."""
+    """What a refused step ran into: an open text box, a person, a one-way ledge, or else a wall."""
     if nav._boxUp():
         return "stopped: " + npcs.BOX_STOP
     ram = nav._ramPos()
     fix = nav.locate()
     if ram and fix and nav._occupiedAhead(ram, direction):
         return "stopped: " + npcs.standing(nav._expectedTile(tuple(fix["tile"]), direction))
-    return (ram and tiles.blockedBy(ram, direction)) or "hit something solid"
-
-
-def _namedStuck(result: str, ram) -> str:
-    """A navigator run stuck 'blocked Nx heading <Dir>' gains what the tile ahead is, unless it's a plain wall."""
-    heading = re.search(r"blocked \d+x heading (\w+)", result)
-    said = heading and ram and tiles.blockedBy(ram, heading.group(1))
-    return f"{result} - it {said}" if said and said != "hit something solid" else result
+    if ram and (jump := tiles.ledgeAhead(ram, direction)):
+        return (f"hit a one-way ledge: it can only be jumped going {jump}, never climbed going {direction}. "
+                f"Walk along it to where it ends")
+    return "hit something solid"
 
 
 def _makeMove(player_ai):
@@ -224,9 +220,8 @@ def _check(player_ai):
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
     Observation = player_ai.Observation
-    for field in ("people", "screenMap"):
-        if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
-            raise changed(f"Observation.{field}")
+    if "people" in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, "people"):
+        raise changed("Observation.people")
     for key, digest in UPSTREAM.items():
         cls, name = key.split(".")
         source = inspect.getsource(getattr(getattr(player_ai, cls), name))
@@ -247,14 +242,6 @@ def install(player_ai):
     Actions._pressEffect = _makePressEffect()
     Actions.name = _makeName(player_ai)
 
-    describe = Actions._describeRun  # goto, heal, train and catch all answer through it
-
-    @functools.wraps(describe)
-    def _describeRun(self, result):
-        return _namedStuck(describe(self, result), self.nav._ramPos())
-
-    Actions._describeRun = _describeRun
-
     init = Actions.__init__
 
     @functools.wraps(init)
@@ -273,16 +260,15 @@ def install(player_ai):
 
     Observation._namingBlock = _namingBlock
     Observation.people = ""   # a class default: the dataclass has no slots, instances read it
-    Observation.screenMap = ""
 
     party = Observation._party
 
     @functools.wraps(party)
     def _party(self):
         text = party(self)
-        if self.inBattle or self._screenCovered():
+        if self.inBattle or not self.people or self._screenCovered():
             return text
-        return "\n\n".join(block for block in (self.screenMap, self.people, text) if block)
+        return self.people + "\n\n" + text if text else self.people
 
     Observation._party = _party
 
@@ -297,9 +283,7 @@ def install(player_ai):
         self.actions.talk.update(obs)
         if not obs.inBattle:
             ram = self.nav._ramPos(obs.state)
-            people = npcs.read(self.nav.client, ram)
-            obs.people = npcs.report(people, ram) if ram else ""
-            obs.screenMap = tiles.screenMap(ram, {p.tile for p in people}) if ram else ""
+            obs.people = npcs.report(npcs.read(self.nav.client, ram), ram) if ram else ""
         return obs
 
     PlayerAI.observe = _observe
