@@ -55,6 +55,31 @@ def namingBlock(state: dict, soFar: str) -> str:
     if soFar:
         lines.append(f'  Typed so far (it will be cleared first): "{soFar}"')
     lines.append("  Make one up with some wit: a pun, a food, a tiny joke. Not the word PLAYER or RIVAL, "
-                 "not your role, and not a name from the Pokemon games.")
+                 "not your role, not a name from the Pokemon games, and not the name you gave the other person.")
     lines.append("  Answer with `name <name>`, 1-7 letters, and the keyboard will be typed and confirmed for you.")
     return "\n".join(lines)
+
+
+class IntroNames:
+    """Names confirmed on the intro keyboards since the last load: the rival's may not repeat the player's.
+
+    The model once named both TOAST; the prompt asked for a different name and it did not listen.
+    """
+
+    def __init__(self):
+        self.given = []
+
+    @staticmethod
+    def norm(name: str) -> str:
+        return " ".join(name.split()).upper()
+
+    def clash(self, state: dict, wanted: str) -> str:
+        """Why `wanted` is refused on this keyboard, or "" to type it."""
+        if ramOf(state) != INTRO_RAM or self.norm(wanted) not in self.given:
+            return ""
+        return (f"{self.norm(wanted)} is taken: you gave that name on the other keyboard. This one wants a "
+                "different person's name (the top of the screen says whose), so make up another")
+
+    def add(self, state: dict, name: str):
+        if ramOf(state) == INTRO_RAM:
+            self.given.append(self.norm(name))

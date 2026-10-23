@@ -12,6 +12,7 @@ NEW_EXAMPLE = ("THINK: The clerk's box says the bridge north is closed until noo
 READ_IT = ("  Boxes often say where to go or what to do next. Read what it says: "
            "it can change your plan.")
 
+BOX_CAP = 512     # characters of an open box in the report: all mgba_server.lua's readDialogText reads
 PRESS_CAP = 200   # characters of the box in one press result
 TOLD_CAP = 400    # characters of the whole conversation in the block
 TOLD_TURNS = 5    # overworld reports that show the block

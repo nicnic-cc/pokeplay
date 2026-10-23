@@ -157,6 +157,7 @@ class Runner:
         p = self.player
         p.history.clear()
         p.actions.talk.reset()  # the pages it kept were said in another game
+        p.actions.introNames.given.clear()  # a load can go back to before the first keyboard
         p._dialogStreak, p._dialogMarker, p._lastRam = 0, None, None
         p._immobileStreak, p._stuckOverrideTurns, p._stuckNote = 0, 0, ""
         p._pendingMove = p._pendingItem = p._pendingForget = None

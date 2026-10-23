@@ -65,6 +65,17 @@ def test_intro_keyboard_names_a_person_and_name_types_it(ai):
     assert not naming_screen.isOpen(ai.client.screen())
 
 
+def test_rival_keyboard_refuses_the_name_the_player_took(ai):
+    """The model once named the player and the rival both TOAST: the second keyboard takes a new name."""
+    load("intro_naming")
+    ai.actions.observation = ai.observe()
+    assert "confirmed" in ai.actions.execute("name", ["toast"])
+    load("intro_naming")
+    ai.actions.observation = ai.observe()
+    with pytest.raises(player_ai.ActionError, match="TOAST"):
+        ai.actions.execute("name", ["Toast"])
+
+
 def test_bedroom_is_on_the_map(ai):
     load("bedroom")
     obs = ai.observe()
