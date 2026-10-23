@@ -190,11 +190,10 @@ class Runner:
         if savedAt is not None:
             done.append(self.cutLog(savedAt))
             done.append(self.cutNotes(savedAt, keepNotes))
-        self.rebuildProgress()  # after the turn counter: sync stamps completed objectives with it
+        synced = self.rebuildProgress()  # after the turn counter: sync stamps completed objectives with it
         try:
-            fresh = p.memory.isFresh
             p.memory.save()
-            if fresh:  # the sync failed: let the next turn's sync catch up
+            if not synced:  # let the next turn's sync catch up
                 p.memory.data["fresh"] = True
         except OSError as exc:
             done.append(f"memory not saved ({exc})")
@@ -234,20 +233,22 @@ class Runner:
         self.player.memory.data["notes"] = [n for n in notes if n not in later]
         return f"{len(later)} later notes dropped"
 
-    def rebuildProgress(self):
-        """Objective and completed list from the loaded game's RAM; on failure the memory stays fresh for the next turn's sync."""
+    def rebuildProgress(self) -> bool:
+        """Objective and completed list from the loaded game's RAM; False when the sync failed and the next turn's must catch up."""
         p = self.player
         # After _clearPursuit: a save drops the fresh mark. Who the player is, PP seen and notes stay.
         for key in PROGRESS:
             p.memory.data[key] = copy.deepcopy(p.memory.DEFAULTS[key])
         p.memory.data["fresh"] = True
         if not p.cfg.useObjectives or not len(p.book):
-            return
+            return True
         try:
             state = p.client.game_state()
             p.book.sync(state, p.memory, turn=p.turn, trainerReady=lambda tid: p._ready(state, tid))
         except Exception as exc:  # noqa: BLE001 - runs at box boot and in the HTTP handler: never raise
             print(f"load: could not rebuild progress from the game ({exc}); the next turn will")
+            return False
+        return True
 
     def status(self) -> dict:
         req, verdict = self.inbox.request, self.inbox.verdict

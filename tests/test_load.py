@@ -40,6 +40,7 @@ def test_load_puts_the_objective_back_where_the_game_is(ai):
     mem.save()
 
     Runner(ai).loaded("test_bedroom")
+    assert not mem.isFresh  # the sync worked: the next turn plays on, not in catch-up
 
     for data in (mem.data, json.loads(ai.cfg.memoriesPath.read_text())):
         assert data["objective_index"] == 0
