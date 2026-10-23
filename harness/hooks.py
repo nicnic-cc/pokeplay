@@ -19,7 +19,6 @@ import tiles
 # sha256 of inspect.getsource() of each upstream method copied below. When one fires, re-copy
 # the method from upstream, redo our changes in it, and update the hash.
 UPSTREAM = {
-    "Actions._pressEffect": "51f8f67a806c11e403e51458f0126cda88fa3ae35f1ed1fa386eef9ed2bdc75e",
     "Actions.name": "e2f1c7f97e5d645aef1b2a9c910250bf509e876c3c66e814decff1bf1ab5aa97",
 }
 # Every class.method the patches below read, wrap or replace.
@@ -31,7 +30,7 @@ USED = {
     "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform"),
 }
 # Seams in the fork: class.method -> the seam method it must still call.
-SEAMS = {"Actions.move": "_blockedText", "Actions.press": "_pressFirst"}
+SEAMS = {"Actions.move": "_blockedText", "Actions.press": "_pressFirst", "Actions._pressEffect": "_boxEffect"}
 
 
 def _occupied(nav, ram):
@@ -65,35 +64,6 @@ def _namedStuck(result: str, ram) -> str:
 def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
     """The seam press calls first: a text box is read page by page (harness/dialog.py)."""
     return self.talk.press(self, button, times, before)
-
-
-def _makePressEffect():
-    """Upstream's Actions._pressEffect, except for the off-map and the box's-words answers."""
-    def _pressEffect(self, before: dict | None) -> str:
-        after = self._worldMark()
-        if before is None or after is None:
-            return ""
-        if intro := offmap.pressEffect(before["ram"], after["ram"]):
-            return intro
-        if after["battle"] and not before["battle"]:
-            return " - a battle started"
-        if after["battle"] and before["battle"]:
-            if after["text"] and after["text"] != before["text"]:
-                return f' - the battle moved on: "{after["text"]}"'
-            return " - the battle is saying the same thing it was"
-        if after["dialog"]:
-            if said := self.talk.heard(self.client):
-                return said
-            return " - there is a text box on screen now; keep pressing A"
-        if before["dialog"]:
-            return " - the text box is gone; you can walk again"
-        if after["ram"] != before["ram"]:
-            return " - you moved"
-        return (" - nothing responded. There is no text box on screen and "
-                "nothing in front of you to talk to. Pressing A again will do "
-                "the same nothing; walk somewhere else instead")
-
-    return _pressEffect
 
 
 def _frozenWay(entry: dict, aliases: dict) -> str:
@@ -179,6 +149,10 @@ def _check(player_ai):
         if method is None or seam not in inspect.getsource(method):
             raise RuntimeError(f"upstream dropped the call to {seam} in player_ai.{key}: put it back in "
                                f"vendor/aiPlaysPokemon")
+    # a substring check can't tell: upstream's _pressEffect already has a local named after
+    if "after" not in inspect.signature(player_ai.Actions._pressEffect).parameters:
+        raise RuntimeError("upstream dropped the after parameter of player_ai.Actions._pressEffect: put it "
+                           "back in vendor/aiPlaysPokemon")
     for key, digest in UPSTREAM.items():
         cls, name = key.split(".")
         source = inspect.getsource(getattr(getattr(player_ai, cls), name))
@@ -200,7 +174,26 @@ def install(player_ai):
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
     Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst
-    Actions._pressEffect = _makePressEffect()
+
+    boxEffect = Actions._boxEffect
+
+    @functools.wraps(boxEffect)
+    def _boxEffect(self):
+        return self.talk.heard(self.client) or boxEffect(self)  # the box's words, else upstream's line
+
+    Actions._boxEffect = _boxEffect
+
+    pressEffect = Actions._pressEffect
+
+    @functools.wraps(pressEffect)
+    def _pressEffect(self, before, after=None):
+        """Read the world once; an off-map press gets its own answer, else upstream's gets the same after."""
+        after = self._worldMark() if after is None else after
+        if before is None or after is None:
+            return ""
+        return offmap.pressEffect(before["ram"], after["ram"]) or pressEffect(self, before, after)
+
+    Actions._pressEffect = _pressEffect
     Actions.name = _makeName(player_ai)
 
     describe = Actions._describeRun  # goto, heal, train and catch all answer through it
