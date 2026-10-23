@@ -1,4 +1,4 @@
-"""The game's own walls and ledges, read from the map layouts in the ROM (LeafGreen U v1.1).
+"""The game's own tiles, read from the map layouts in the ROM (LeafGreen U v1.1): what stops a step, and the screen as text.
 
 Positions are the player's RAM ones, never planner tiles or the +7 live map.
 """
