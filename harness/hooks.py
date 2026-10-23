@@ -11,18 +11,24 @@ import hashlib
 import inspect
 import re
 
+import dialog
 import npcs
+import offmap
 
 # sha256 of inspect.getsource() of each upstream method copied below. When one fires, re-copy
 # the method from upstream, redo our changes in it, and update the hash.
 UPSTREAM = {
     "Actions.move": "4eca908764564520509eac9e9260bae869a933577b03301ff92591df55b666db",
+    "Actions.press": "1e790fd006d26fa2581d27594a27b6d067b26b862a17657302c1830200ebf0f3",
+    "Actions._pressEffect": "51f8f67a806c11e403e51458f0126cda88fa3ae35f1ed1fa386eef9ed2bdc75e",
+    "Actions.name": "e2f1c7f97e5d645aef1b2a9c910250bf509e876c3c66e814decff1bf1ab5aa97",
 }
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
-    "Actions": ("move", "_whereNow", "_requireNoDialog"),
-    "Observation": ("_party", "_screenCovered"),
+    "Actions": ("__init__", "move", "_whereNow", "_requireNoDialog", "press", "_pressEffect", "_worldMark",
+                "_menuTap", "name"),
+    "Observation": ("_party", "_screenCovered", "_namingBlock"),
     "PlayerAI": ("observe",),
 }
 
@@ -76,6 +82,96 @@ def _makeMove(player_ai):
     return move
 
 
+def _makePress(player_ai):
+    """Upstream's Actions.press, except that a box is read page by page (harness/dialog.py)."""
+    DIR_ALIASES, BUTTONS, MAX_PRESSES, DIRECTIONS, ActionError = (
+        player_ai.DIR_ALIASES, player_ai.BUTTONS, player_ai.MAX_PRESSES, player_ai.DIRECTIONS,
+        player_ai.ActionError)
+
+    def press(self, args: list) -> str:
+        if not args:
+            raise ActionError("press needs a button, e.g. `press a`")
+        button = DIR_ALIASES.get(args[0].lower(), args[0]).upper()
+        if button not in BUTTONS:
+            raise ActionError(f"{args[0]!r} is not a button; use one of "
+                              f"{', '.join(b.lower() for b in BUTTONS)}")
+        times = 1
+        if len(args) > 1:
+            match = re.search(r"\d+", args[1])
+            if match:
+                times = max(1, min(MAX_PRESSES, int(match.group())))
+
+        before = self._worldMark()
+        if (boxed := self.talk.press(self, button, times, before)) is not None:
+            self.nav.facing = None
+            return boxed
+        self._menuTap(button, times)
+
+        # A raw tap ends facing that way; an A/B press may have been a cutscene, so drop the cache.
+        title = button.title()
+        self.nav.facing = title if title in DIRECTIONS else None
+        label = f"pressed {button}" + (f" x{times}" if times > 1 else "")
+        return label + self._pressEffect(before)
+
+    return press
+
+
+def _makePressEffect():
+    """Upstream's Actions._pressEffect, except for the off-map and the box's-words answers."""
+    def _pressEffect(self, before: dict | None) -> str:
+        after = self._worldMark()
+        if before is None or after is None:
+            return ""
+        if intro := offmap.pressEffect(before["ram"], after["ram"]):
+            return intro
+        if after["battle"] and not before["battle"]:
+            return " - a battle started"
+        if after["battle"] and before["battle"]:
+            if after["text"] and after["text"] != before["text"]:
+                return f' - the battle moved on: "{after["text"]}"'
+            return " - the battle is saying the same thing it was"
+        if after["dialog"]:
+            if said := self.talk.heard(self.client):
+                return said
+            return " - there is a text box on screen now; keep pressing A"
+        if before["dialog"]:
+            return " - the text box is gone; you can walk again"
+        if after["ram"] != before["ram"]:
+            return " - you moved"
+        return (" - nothing responded. There is no text box on screen and "
+                "nothing in front of you to talk to. Pressing A again will do "
+                "the same nothing; walk somewhere else instead")
+
+    return _pressEffect
+
+
+def _makeName(player_ai):
+    """Upstream's Actions.name, except that the rival gets its own name (harness/offmap.py)."""
+    ActionError, Keyboard, NamingError = player_ai.ActionError, player_ai.Keyboard, player_ai.NamingError
+
+    def name(self, args: list) -> str:
+        obs = self.observation
+        if obs is None or not obs.namingOpen:
+            raise ActionError("nothing is asking for a name right now")
+        wanted = " ".join(args).strip()
+        if not wanted:
+            raise ActionError("name needs the name to type, e.g. `name sprout`")
+        if clash := self.introNames.clash(obs.state, wanted):
+            raise ActionError(clash)
+        try:
+            result = Keyboard(self.client).enter(wanted)
+        except NamingError as exc:
+            raise ActionError(str(exc))
+        note = f" ({result['note']})" if result["note"] else ""
+        if not result["confirmed"]:
+            return (f"typed {result['name']!r}{note}, but the keyboard is still "
+                    f"open - check the screen and press A to accept it")
+        self.introNames.add(obs.state, result["name"])
+        return f"named it {result['name']!r}{note} and confirmed"
+
+    return name
+
+
 def _check(player_ai):
     """Raise RuntimeError naming the first upstream piece that is not as these hooks expect."""
     def changed(where):
@@ -105,8 +201,29 @@ def install(player_ai):
     _check(player_ai)
 
     player_ai.Navigator.occupied = _occupied
-    player_ai.Actions.move = _makeMove(player_ai)
-    Observation, PlayerAI = player_ai.Observation, player_ai.PlayerAI
+    Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
+    Actions.move = _makeMove(player_ai)
+    Actions.press = _makePress(player_ai)
+    Actions._pressEffect = _makePressEffect()
+    Actions.name = _makeName(player_ai)
+
+    init = Actions.__init__
+
+    @functools.wraps(init)
+    def _init(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        self.talk = dialog.Conversation()         # what boxes said
+        self.introNames = offmap.IntroNames()     # the rival gets its own name
+
+    Actions.__init__ = _init
+
+    naming = Observation._namingBlock
+
+    @functools.wraps(naming)
+    def _namingBlock(self):
+        return offmap.namingBlock(self.state, self.namingSoFar) or naming(self)
+
+    Observation._namingBlock = _namingBlock
     Observation.people = ""   # a class default: the dataclass has no slots, instances read it
 
     party = Observation._party
@@ -125,6 +242,8 @@ def install(player_ai):
     @functools.wraps(observe)
     def _observe(self):
         obs = observe(self)
+        offmap.markOffMap(obs, obs.state)  # title and intro are not the map
+        self.actions.talk.update(obs)
         if not obs.inBattle:
             ram = self.nav._ramPos(obs.state)
             obs.people = npcs.report(npcs.read(self.nav.client, ram), ram) if ram else ""
