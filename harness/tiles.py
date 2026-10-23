@@ -47,12 +47,19 @@ KINDS = {
 }
 
 
+def _u32(rom: bytes, ptr: int) -> int:
+    return struct.unpack_from("<I", rom, ptr - ROM_BASE)[0]
+
+
+def _header(rom: bytes, bank: int, number: int) -> int:
+    """The map's MapHeader (pokefirered's global.fieldmap.h): layout, events, scripts, connections."""
+    return _u32(rom, _u32(rom, MAP_GROUPS + 4 * bank) + 4 * number)
+
+
 def romTiles(rom: bytes, bank: int, number: int):
     """Yield (x, y, collision, behaviour) for every tile of the map's layout."""
-    def u32(ptr):
-        return struct.unpack_from("<I", rom, ptr - ROM_BASE)[0]
-
-    header = u32(u32(MAP_GROUPS + 4 * bank) + 4 * number)
+    u32 = functools.partial(_u32, rom)
+    header = _header(rom, bank, number)
     width, height, _, blocks, primary, secondary = struct.unpack_from("<iiIIII", rom, u32(header) - ROM_BASE)
     attrs = (u32(primary + 20), u32(secondary + 20))
     for y in range(height):
@@ -133,11 +140,7 @@ SEAM_SIDES = {1: "south", 2: "north", 3: "west", 4: "east"}  # MapConnection.dir
 def romSeams(rom: bytes, bank: int, number: int) -> list:
     """The map's edge connections from its ROM header, in RAM tiles: one crossing per open stretch of the
     seam, at its first tile (as connections.json has it), as (direction, (toBank, toNumber), fromTile, toTile, width)."""
-    def u32(ptr):
-        return struct.unpack_from("<I", rom, ptr - ROM_BASE)[0]
-
-    header = u32(u32(MAP_GROUPS + 4 * bank) + 4 * number)
-    table = u32(header + 12)
+    table = _u32(rom, _header(rom, bank, number) + 12)
     if not table:
         return []
     count, entries = struct.unpack_from("<iI", rom, table - ROM_BASE)
@@ -195,6 +198,41 @@ def romEdges(tileData: dict, connections: dict, rom: bytes | None = None) -> int
             connections[name] = kept + edges
             changed += 1
     return changed
+
+
+TRAINER_BATTLE = 0x5C  # script command: trainerbattle type, trainer id, ...
+CLONE = 255  # ObjectEventTemplate.kind of a copy of a neighbouring map's object, shown across the seam
+HIDDEN_ITEM = 7  # BgEvent.kind; 1-4 can only be read facing north, south, east, west; 0 from any side
+FACING = {0: None, 1: "Up", 2: "Down", 3: "Right", 4: "Left"}
+
+
+@functools.cache
+def mapEvents(rom: bytes, bank: int, number: int) -> dict:
+    """The map's events from its ROM header, in RAM tiles: warps (doors, stairs), objects (people, trainers,
+    item balls), signs and hidden items. Struct layouts: MapEvents and friends in pokefirered's global.fieldmap.h."""
+    objCount, warpCount, _, bgCount, objs, warps, _, bgs = struct.unpack_from(
+        "<BBBBIIII", rom, _u32(rom, _header(rom, bank, number) + 4) - ROM_BASE)
+    out = {"warps": [], "objects": [], "signs": [], "hidden": []}
+    for i in range(warpCount):
+        x, y, _, warpId, toNumber, toBank = struct.unpack_from("<hhBBBB", rom, warps - ROM_BASE + 8 * i)
+        out["warps"].append({"tile": (x, y), "toMap": (toBank, toNumber), "warpId": warpId})
+    for i in range(objCount):
+        localId, graphics, kind, x, y, _, movement, _, trainerType, sight, script, flag = struct.unpack_from(
+            "<BBBxhhBBHHHIH", rom, objs - ROM_BASE + 24 * i)
+        if kind == CLONE:
+            continue
+        code = rom[script - ROM_BASE:script - ROM_BASE + 4] if script else b""
+        trainer = struct.unpack_from("<H", code, 2)[0] if code[:1] == bytes([TRAINER_BATTLE]) else None
+        out["objects"].append({"id": localId, "tile": (x, y), "graphics": graphics, "movement": movement,
+                               "trainer": trainer, "sight": sight if trainerType else 0, "script": script,
+                               "flag": flag})
+    for i in range(bgCount):
+        x, y, _, kind, data = struct.unpack_from("<HHBBxxI", rom, bgs - ROM_BASE + 12 * i)
+        if kind == HIDDEN_ITEM:
+            out["hidden"].append({"tile": (x, y), "item": data & 0xFFFF})
+        else:
+            out["signs"].append({"tile": (x, y), "facing": FACING.get(kind), "script": data})
+    return out
 
 
 STEP = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
