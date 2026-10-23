@@ -1,6 +1,7 @@
 """Tests load their own states into the emulator the model plays: keep the live game safe around them.
 
 If the runner is up, pause it and save the game as `pretest` first; afterwards load it back, clear any test request, resume.
+A run made only of `noemu` tests skips all of that.
 """
 
 import json
@@ -51,9 +52,13 @@ def stateCommand(line: str) -> str:
         return s.recv(200).decode().strip()
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "noemu: needs no emulator, so the live game is not paused for it")
+
+
 @pytest.fixture(scope="session", autouse=True)
-def liveGame():
-    if runnerStatus() is None:
+def liveGame(request):
+    if all(item.get_closest_marker("noemu") for item in request.session.items) or runnerStatus() is None:
         yield
         return
     pauseAndSettle()
