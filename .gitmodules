@@ -1,0 +1,3 @@
+[submodule "vendor/aiPlaysPokemon"]
+	path = vendor/aiPlaysPokemon
+	url = https://github.com/nicnic-cc/aiPlaysPokemon

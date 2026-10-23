@@ -1,7 +1,7 @@
-"""Our changes to player_ai, patched in at startup so vendor/ stays a clean upstream.
+"""Our changes to player_ai, patched in at startup so vendor/ stays close to upstream.
 
 install(player_ai) checks that every method it touches is still as expected, then patches all of
-them; a method copied from upstream is hashed, so a subtree pull that edits it stops the runner
+them; a method copied from upstream is hashed, so an upstream merge that edits it stops the runner
 instead of being shadowed by a stale copy. Only harness/run.py and the tests install it.
 """
 

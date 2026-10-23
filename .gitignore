@@ -7,6 +7,3 @@ rom/
 tests/states/
 
 
-# aiPlaysPokemon writes these into its own folder at runtime
-vendor/aiPlaysPokemon/memories.json
-vendor/aiPlaysPokemon/screenshot.png
