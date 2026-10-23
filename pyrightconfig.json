@@ -1,0 +1,3 @@
+{
+  "extraPaths": ["harness", "vendor/aiPlaysPokemon", "vendor/aiPlaysPokemon/mGBA"]
+}
