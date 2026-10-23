@@ -11,6 +11,7 @@ import inspect
 import re
 
 import dialog
+import notes
 import npcs
 import offmap
 import tiles
@@ -21,7 +22,7 @@ USED = {
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
-    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record"),
+    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record", "_objectiveBlock"),
     "Brain": ("__init__", "decide", "_chat"),
 }
 # Seams in the fork: class.method -> the seam it must still call or read.
@@ -117,6 +118,24 @@ def _onNamed(self, state: dict, result: dict) -> None:
     self.introNames.add(state, result["name"])
 
 
+UNNOTE = ("unnote", "unnote <words from a note>",
+          ("Drop a note you wrote that is no longer true, named by words from it, e.g. `unnote the gym door`. "
+           "Every note containing those words goes."))
+
+
+def _makeUnnote(player_ai):
+    """The unnote command: drop the model's notes that contain its words (harness/notes.py)."""
+    def unnote(self, args: list) -> str:
+        if self.memory is None:
+            raise player_ai.ActionError("memory is disabled for this run")
+        try:
+            return notes.drop(self.memory, " ".join(args))
+        except ValueError as exc:
+            raise player_ai.ActionError(str(exc)) from exc
+
+    return unnote
+
+
 def _check(player_ai):
     """Raise RuntimeError naming the first upstream piece that is not as these hooks expect."""
     def changed(where):
@@ -133,9 +152,16 @@ def _check(player_ai):
     for field in ("people", "screenMap", "toldBlock"):
         if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
             raise changed(f"Observation.{field}")
-    for name in ("DIALOG_TEXT_CAP", "SYSTEM_PROMPT"):
+    for name in ("DIALOG_TEXT_CAP", "SYSTEM_PROMPT", "COMMANDS", "VERB_LOOKUP", "FUZZY_POOL", "friendlyMapName"):
         if not hasattr(player_ai, name):
             raise changed(name)
+    if hasattr(player_ai.Actions, "unnote") or "unnote" in player_ai.VERB_LOOKUP:
+        raise changed("Actions.unnote")
+    for name in ("note", "forget", "notes"):  # player_ai's Memory and renderObjective come from objectives.py
+        if not hasattr(player_ai.Memory, name):
+            raise changed(f"Memory.{name}")
+    if f"{notes.HEADER}\")" not in inspect.getsource(player_ai.renderObjective).replace("'", '"'):
+        raise RuntimeError("upstream changed the notes header in objectives.renderObjective: update harness/notes.py")
     for key, seam in SEAMS.items():
         cls, name = key.split(".")
         method = getattr(getattr(player_ai, cls, None), name, None)
@@ -158,10 +184,30 @@ def install(player_ai):
     player_ai.SYSTEM_PROMPT = dialog.withBoxExample(player_ai.SYSTEM_PROMPT)
     player_ai.DIALOG_TEXT_CAP = dialog.BOX_CAP
 
+    Memory = player_ai.Memory
+    Memory.place = {}  # set each turn by observe below: where a note written now was written
+    note = Memory.note
+
+    @functools.wraps(note)
+    def _note(self, text, turn=0):
+        written = note(self, text, turn)
+        if written and self.place:
+            notes.stamp(self.data.get("notes", []), written, self.place)
+            self.save()
+        return written
+
+    Memory.note = _note
+    commands = list(player_ai.COMMANDS)  # read at call time; the parser's tables were built at import
+    commands.insert(next(i for i, c in enumerate(commands) if c.name == "note") + 1, player_ai.Command(*UNNOTE))
+    player_ai.COMMANDS = tuple(commands)
+    player_ai.VERB_LOOKUP["unnote"] = "unnote"
+    player_ai.FUZZY_POOL.append("unnote")
+
     player_ai.Navigator.occupied = _occupied
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
     Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst
+    Actions.unnote = _makeUnnote(player_ai)
 
     boxEffect = Actions._boxEffect
 
@@ -262,6 +308,15 @@ def install(player_ai):
 
     PlayerAI._stuckOnDialog = _makeStuck(player_ai)
 
+    objectiveBlock = PlayerAI._objectiveBlock
+
+    @functools.wraps(objectiveBlock)
+    def _objectiveBlock(self, state):
+        text = objectiveBlock(self, state)
+        return notes.withNotes(text, notes.block(self.memory, self.turn, self.cfg.noteLimit)) if text else text
+
+    PlayerAI._objectiveBlock = _objectiveBlock
+
     Brain = player_ai.Brain
     brainInit, decide, chat, record = Brain.__init__, Brain.decide, Brain._chat, PlayerAI._record
 
@@ -296,6 +351,9 @@ def install(player_ai):
         obs = observe(self)
         offmap.markOffMap(obs, obs.state)  # title and intro are not the map
         self.actions.talk.update(obs)
+        if self.memory is not None:  # after observe: its objective block has advanced the walkthrough
+            mapName = player_ai.friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
+            self.memory.place = notes.where(mapName, self.book.current(self.memory))
         if not obs.inBattle:
             ram = self.nav._ramPos(obs.state)
             people = npcs.read(self.nav.client, ram)
