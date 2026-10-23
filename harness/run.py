@@ -156,7 +156,7 @@ class Runner:
             f"  It stays here for {left} more turn{'s' if left != 1 else ''}." if left else "  This is its last turn here."])
 
     def loaded(self, name: str):
-        """A state was loaded under the model: what it remembers of recent turns happened in another game."""
+        """A state was loaded under the model: its recent turns happened in another game, and its progress is rebuilt from this one."""
         p = self.player
         p.history.clear()
         p.actions.talk.reset()  # the pages it kept were said in another game
@@ -164,9 +164,23 @@ class Runner:
         p._dialogStreak, p._dialogMarker, p._lastRam = 0, None, None
         p._immobileStreak, p._stuckOverrideTurns, p._stuckNote = 0, 0, ""
         p._pendingMove = p._pendingItem = p._pendingForget = None
-        p._clearPursuit()  # an unfinished goto from after the save; it lives in memories.json, which a load keeps
+        p._clearPursuit()  # an unfinished goto from after the save
+        self.rebuildProgress()
         self.notice = (f"GAME LOADED FROM SAVE {name}: the game was put back to an earlier moment. "
                        "Your recent moves no longer apply; look at where you are now.")
+
+    def rebuildProgress(self):
+        """Objective and completed list from the loaded game's RAM; on failure the memory stays fresh and the next turn's sync does it."""
+        p = self.player
+        p.memory.rewind()  # after _clearPursuit: a save drops the fresh mark
+        if not p.cfg.useObjectives or not len(p.book):
+            return
+        try:
+            state = p.client.game_state()
+            p.book.sync(state, p.memory, turn=p.turn, trainerReady=lambda tid: p._ready(state, tid))
+            p.memory.save()
+        except Exception as exc:  # runs at box boot and in the HTTP handler: never raise
+            print(f"load: could not rebuild progress from the game ({exc}); the next turn will")
 
     def status(self) -> dict:
         req, verdict = self.inbox.request, self.inbox.verdict
