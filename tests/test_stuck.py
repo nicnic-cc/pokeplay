@@ -1,5 +1,5 @@
 """hooks.install's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
-is) and its goto wrap (a stuck goto names the tile it ran into).
+is) and its _describeRun wrap (a stuck goto or train names the tile it ran into).
 
 Pure logic on fake turns, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_stuck.py
 """
@@ -7,6 +7,8 @@ Pure logic on fake turns, no emulator: docker exec -w /repo pp pytest -q -p no:c
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 ROOT = Path(__file__).parent.parent
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
@@ -58,14 +60,16 @@ def test_battle_turns_and_a_round_trip_are_not_a_text_box():
     assert run([note, train, *battle, train]) == [False] * 8
 
 
-def test_stuck_goto_names_the_ledge():
-    """Route 1 under the ledge: goto stuck heading Up gains the ledge's words; the ROM path is ROM= in the box."""
+@pytest.mark.parametrize("command, args", [("goto", ["viridian", "city"]), ("train", [])])
+def test_stuck_run_names_the_ledge(command, args):
+    """Route 1 under the ledge: a run stuck heading Up gains the ledge's words; the ROM path is ROM= in the box."""
     stuck = {"goal": "go to Viridian City", "status": "stuck", "steps": 3,
              "reason": "blocked 3x heading Up from 3-19-Route1 (14, 32)"}
     nav = SimpleNamespace(pf=SimpleNamespace(getAvailableLandmarks=lambda: ["Viridian City"], objectIndex={}),
-                          goTo=lambda target, maxSteps: stuck, _ramPos=lambda: (3, 19, 14, 32))
-    actions = player_ai.Actions.__new__(player_ai.Actions)  # no emulator: only what goto reads
+                          goTo=lambda target, maxSteps: stuck, goTrain=lambda maxSteps: stuck,
+                          _ramPos=lambda: (3, 19, 14, 32))
+    actions = player_ai.Actions.__new__(player_ai.Actions)  # no emulator: only what the command reads
     vars(actions).update(nav=nav, observation=None, cfg=SimpleNamespace(moveBudget=40))
-    said = actions.goto(["viridian", "city"])
+    said = getattr(actions, command)(args)
     assert said.startswith("go to Viridian City: stuck after 3 step(s) - blocked 3x heading Up")
     assert "one-way ledge: it can only be jumped going Down" in said

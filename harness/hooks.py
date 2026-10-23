@@ -28,7 +28,7 @@ UPSTREAM = {
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
     "Actions": ("__init__", "move", "_whereNow", "_requireNoDialog", "press", "_pressEffect", "_worldMark",
-                "_menuTap", "name", "goto"),
+                "_menuTap", "name", "_describeRun"),
     "Observation": ("_party", "_screenCovered", "_namingBlock"),
     "PlayerAI": ("observe", "_stuckOnDialog"),
 }
@@ -51,7 +51,7 @@ def _blockedBy(nav, direction: str) -> str:
 
 
 def _namedStuck(result: str, ram) -> str:
-    """A goto stuck 'blocked Nx heading <Dir>' gains what the tile ahead is, unless it's a plain wall."""
+    """A navigator run stuck 'blocked Nx heading <Dir>' gains what the tile ahead is, unless it's a plain wall."""
     heading = re.search(r"blocked \d+x heading (\w+)", result)
     said = heading and ram and tiles.blockedBy(ram, heading.group(1))
     return f"{result} - it {said}" if said and said != "hit something solid" else result
@@ -247,13 +247,13 @@ def install(player_ai):
     Actions._pressEffect = _makePressEffect()
     Actions.name = _makeName(player_ai)
 
-    goto = Actions.goto
+    describe = Actions._describeRun  # goto, heal, train and catch all answer through it
 
-    @functools.wraps(goto)
-    def _goto(self, args):
-        return _namedStuck(goto(self, args), self.nav._ramPos())
+    @functools.wraps(describe)
+    def _describeRun(self, result):
+        return _namedStuck(describe(self, result), self.nav._ramPos())
 
-    Actions.goto = _goto
+    Actions._describeRun = _describeRun
 
     init = Actions.__init__
 
