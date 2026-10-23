@@ -10,7 +10,7 @@ import socket
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -155,8 +155,10 @@ class Runner:
              "say why with `note` and go back to the objective."),
             f"  It stays here for {left} more turn{'s' if left != 1 else ''}." if left else "  This is its last turn here."])
 
-    def loaded(self, name: str):
-        """A state was loaded under the model: its recent turns happened in another game, and its progress is rebuilt from this one."""
+    def loaded(self, name: str, keepNotes: bool = False):
+        """A state was loaded under the model: its recent turns happened in another game.
+
+        The log and notes go back to the save's time, then progress is rebuilt from the game; never raises."""
         p = self.player
         p.history.clear()
         p.actions.talk.reset()  # the pages it kept were said in another game
@@ -165,12 +167,61 @@ class Runner:
         p._immobileStreak, p._stuckOverrideTurns, p._stuckNote = 0, 0, ""
         p._pendingMove = p._pendingItem = p._pendingForget = None
         p._clearPursuit()  # an unfinished goto from after the save
-        self.rebuildProgress()
+        done = []
+        try:
+            savedAt = datetime.fromtimestamp((self.states / f"{name}.ss0").stat().st_mtime)
+        except OSError as exc:
+            savedAt = None
+            done.append(f"log and notes left as they are ({exc})")
+        if savedAt is not None:
+            done.append(self.cutLog(savedAt))
+            done.append(self.cutNotes(savedAt, keepNotes))
+        self.rebuildProgress()  # after the turn counter: sync stamps completed objectives with it
+        try:
+            fresh = p.memory.isFresh
+            p.memory.save()
+            if fresh:  # the sync failed: let the next turn's sync catch up
+                p.memory.data["fresh"] = True
+        except OSError as exc:
+            done.append(f"memory not saved ({exc})")
+        print(f"load {name}: " + "; ".join(done))
         self.notice = (f"GAME LOADED FROM SAVE {name}: the game was put back to an earlier moment. "
                        "Your recent moves no longer apply; look at where you are now.")
 
+    def cutLog(self, savedAt: datetime) -> str:
+        """Move log lines from after the save to a side file; the turn counter becomes the last kept turn."""
+        p, log = self.player, self.player.cfg.logPath
+        if not log or not log.exists():
+            return "no run log to cut"
+        try:
+            keep, moved, turn = [], [], 0
+            for line in log.read_text(encoding="utf-8").splitlines(keepends=True):
+                when, entry = after(line, savedAt)
+                (moved if when else keep).append(line)
+                if not when and isinstance(entry, dict) and isinstance(entry.get("turn"), int):
+                    turn = entry["turn"]  # the last in file order, not the max: a branch's turns are not in order
+            if moved:
+                stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+                with (log.parent / f"run-abandoned-{stamp}.jsonl").open("a", encoding="utf-8") as fh:
+                    fh.writelines(moved)
+                temp = log.with_suffix(".jsonl.tmp")
+                temp.write_text("".join(keep), encoding="utf-8")
+                temp.replace(log)
+        except OSError as exc:
+            return f"run log not cut ({exc})"
+        p.turn = p.memory.data["turns_played"] = turn
+        return f"{len(moved)} log lines moved, turn counter {turn}"
+
+    def cutNotes(self, savedAt: datetime, keep: bool) -> str:
+        notes = self.player.memory.data.get("notes") or []
+        later = [n for n in notes if after(n, savedAt)[0]]
+        if keep:
+            return f"{len(later)} later notes kept"
+        self.player.memory.data["notes"] = [n for n in notes if n not in later]
+        return f"{len(later)} later notes dropped"
+
     def rebuildProgress(self):
-        """Objective and completed list from the loaded game's RAM; on failure the memory stays fresh and the next turn's sync does it."""
+        """Objective and completed list from the loaded game's RAM; on failure the memory stays fresh for the next turn's sync."""
         p = self.player
         p.memory.rewind()  # after _clearPursuit: a save drops the fresh mark
         if not p.cfg.useObjectives or not len(p.book):
@@ -178,8 +229,7 @@ class Runner:
         try:
             state = p.client.game_state()
             p.book.sync(state, p.memory, turn=p.turn, trainerReady=lambda tid: p._ready(state, tid))
-            p.memory.save()
-        except Exception as exc:  # runs at box boot and in the HTTP handler: never raise
+        except Exception as exc:  # noqa: BLE001 - runs at box boot and in the HTTP handler: never raise
             print(f"load: could not rebuild progress from the game ({exc}); the next turn will")
 
     def status(self) -> dict:
@@ -188,6 +238,15 @@ class Runner:
                 "turn": self.player.turn, "request": req.text if req else None,
                 "verdict": verdict.__dict__ if verdict else None, "notice": self.notice,
                 "request_turns_left": self.requestTurns - self.requestShown if req else None}
+
+
+def after(item, savedAt: datetime):
+    """(strictly later than savedAt, the parsed entry) for a log line or a note; no parseable time is not later."""
+    try:
+        entry = json.loads(item) if isinstance(item, str) else item
+        return datetime.fromisoformat(entry["time"]) > savedAt, entry
+    except (ValueError, TypeError, KeyError):
+        return False, None
 
 
 def handlerFor(runner: Runner):
@@ -211,7 +270,8 @@ def handlerFor(runner: Runner):
                 key = "text" if self.path == "/request" else "name"
                 try:
                     length = int(self.headers.get("Content-Length") or 0)
-                    text = json.loads(self.rfile.read(length) or b"{}").get(key) or ""
+                    body = json.loads(self.rfile.read(length) or b"{}")
+                    text = body.get(key) or ""
                 except (ValueError, AttributeError):
                     return self._send(400, {"error": f'body must be JSON {{"{key}": ...}}'})
                 if not text.strip():
@@ -221,7 +281,7 @@ def handlerFor(runner: Runner):
                 elif runner.busy:  # only between turns: a turn in flight is reading what this clears
                     return self._send(409, {"error": "a turn is in flight"})
                 else:
-                    runner.loaded(text)
+                    runner.loaded(text, keepNotes=body.get("keep_notes") is True)
             elif self.path in ("/pause", "/resume", "/stop", "/clear"):
                 getattr(inbox, self.path[1:])()
             else:

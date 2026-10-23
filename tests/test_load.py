@@ -1,10 +1,12 @@
-"""What a load does to the model's memory: Runner.loaded rebuilds progress from the game (harness/run.py, Memory.rewind).
+"""What a load does to the model's memory: Runner.loaded rebuilds progress from the game and cuts the log and notes (harness/run.py).
 
 Runs in the box against the live emulator: docker exec -w /repo pp pytest tests/test_load.py
 """
 
 import json
+import os
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -34,7 +36,7 @@ def test_load_puts_the_objective_back_where_the_game_is(ai):
     tid = ai.client.game_state()["player"]["trainer_id"]
     mem.data.update(trainer_id=tid, objective_index=5, objective_id="ahead", objective_title="Ahead",
                     completed=[{"id": f"o{i}", "title": f"O{i}", "turn": i} for i in range(5)])
-    mem.note("the lighthouse key opens the north gate", 3)
+    mem.data["notes"] = [{"turn": 3, "text": "the lighthouse key opens the north gate", "time": "2000-01-01T00:00:00"}]
     mem.save()
 
     Runner(ai).loaded("test_bedroom")
@@ -44,3 +46,50 @@ def test_load_puts_the_objective_back_where_the_game_is(ai):
         assert data["completed"] == []
         assert data["trainer_id"] == tid
         assert [n["text"] for n in data["notes"]] == ["the lighthouse key opens the north gate"]
+
+
+SAVED = datetime(2026, 3, 14, 9, 30, 0)
+
+
+def at(minutes: int) -> str:
+    return (SAVED + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+
+
+def seedBranch(ai, tmp_path) -> Runner:
+    """A fake save at SAVED, two turns before it and two after, a note on each side."""
+    states = tmp_path / "states"
+    states.mkdir()
+    (states / "orchard.ss0").write_bytes(b"")
+    os.utime(states / "orchard.ss0", (SAVED.timestamp(), SAVED.timestamp()))
+    lines = [{"time": at(-2), "turn": 7, "action": "move north"},
+             "not json at all",
+             {"time": at(0), "turn": 8, "action": "talk"},
+             {"time": at(1), "turn": 9, "action": "move west"},
+             {"time": at(3), "turn": 10, "action": "use ladder"}]
+    ai.cfg.logPath.write_text("".join((x if isinstance(x, str) else json.dumps(x)) + "\n" for x in lines))
+    ai.memory.data["notes"] = [{"turn": 7, "text": "the miller wants three apples", "time": at(-2)},
+                               {"turn": 9, "text": "the ladder is behind the barn", "time": at(1)}]
+    ai.memory.save()
+    ai.turn = 10
+    return Runner(ai, states=states)
+
+
+def test_load_cuts_the_log_and_later_notes_at_the_save(ai, tmp_path):
+    seedBranch(ai, tmp_path).loaded("orchard")
+
+    kept = ai.cfg.logPath.read_text().splitlines()
+    assert [json.loads(x)["turn"] for x in kept if x.startswith("{")] == [7, 8]
+    assert "not json at all" in kept
+    (side,) = tmp_path.glob("run-abandoned-*.jsonl")
+    assert [json.loads(x)["turn"] for x in side.read_text().splitlines()] == [9, 10]
+    assert ai.turn == 8
+    disk = json.loads(ai.cfg.memoriesPath.read_text())
+    assert disk["turns_played"] == 8
+    assert [n["text"] for n in disk["notes"]] == ["the miller wants three apples"]
+
+
+def test_load_keeps_later_notes_when_asked(ai, tmp_path):
+    seedBranch(ai, tmp_path).loaded("orchard", keepNotes=True)
+
+    disk = json.loads(ai.cfg.memoriesPath.read_text())
+    assert len(disk["notes"]) == 2
