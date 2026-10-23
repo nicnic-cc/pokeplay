@@ -116,10 +116,14 @@ function where(t) {
 
 // Redraw only on a new turn, and keep open "shown" panels open, or reading one is a race.
 let shownKey = "";
+let lastTurn = null;
+let lastStatus = null;
 function renderTurns(turns) {
   const box = document.getElementById("turns");
-  const now = document.getElementById("now");
   if (!turns.length) return;
+  lastTurn = turns[turns.length - 1];
+  lastPlace = lastTurn.map || "";
+  renderNow();
   const key = turns.map(t => `${t.turn}@${t.time}`).join();
   if (key === shownKey) return;
   shownKey = key;
@@ -139,13 +143,37 @@ function renderTurns(turns) {
     d.append(more);
     box.append(d);
   }
-  const last = turns[turns.length - 1];
-  lastPlace = last.map || "";
-  now.className = ""; now.replaceChildren(
-    el("div", "meta", `Turn ${last.turn} · ${where(last)}`),
-    el("div", "think", thought(last.reply)),
-    el("div", "action", last.action || ""),
-  );
+}
+
+// The turn in flight comes from /status; the log only gets a turn after its move.
+function renderNow() {
+  const now = document.getElementById("now");
+  const st = lastStatus;
+  if (st && st.busy && "doing" in st) {
+    now.className = "";
+    if (st.doing) {
+      now.replaceChildren(
+        el("div", "meta", `Turn ${st.turn} · doing`),
+        el("div", "think", thought(st.doing.reply)),
+        el("div", "action", st.doing.action),
+      );
+    } else {
+      // Keep the last turn readable while the model works: a press is over in 0.3 s.
+      now.replaceChildren(el("div", "meta", `Turn ${st.turn} · thinking… ${Math.floor(st.busy_for || 0)} s`),
+        ...(lastTurn ? loggedTurn(lastTurn) : []));
+    }
+  } else if (lastTurn) {
+    now.className = "";
+    now.replaceChildren(...loggedTurn(lastTurn));
+  }
+}
+
+function loggedTurn(t) {
+  return [
+    el("div", "meta", `Turn ${t.turn} · ${where(t)}`),
+    el("div", "think", thought(t.reply)),
+    el("div", "action", t.action || ""),
+  ];
 }
 
 function renderMemories(m) {
@@ -205,7 +233,7 @@ function renderStatus(st) {
     return;
   }
   const [label, cls] = st.paused ? (st.busy ? ["Pausing…", "paused"] : ["Paused", "paused"])
-    : st.busy ? ["Thinking", "busy"] : ["Playing", "on"];
+    : st.busy && !st.doing ? ["Thinking", "busy"] : ["Playing", "on"];
   badge.textContent = label; badge.className = `badge ${cls}`;
   document.getElementById("turninfo").textContent = `turn ${st.turn}`;
   toggle.textContent = st.paused ? "Resume" : "Pause";
@@ -326,10 +354,28 @@ function setupControls() {
   setInterval(refreshStates, 30000);  // keeps the "min ago" labels true
 }
 
+async function refreshTurns() {
+  renderTurns(await (await fetch("/turns", { cache: "no-store" })).json());
+}
+
+// Fast loop for the turn in flight; a move ending fetches the log at once.
+async function pollStatus() {
+  for (;;) {
+    const wasBusy = !!(lastStatus && lastStatus.busy), wasTurn = lastStatus && lastStatus.turn;
+    try {
+      lastStatus = await (await fetch("/status", { cache: "no-store" })).json();
+    } catch { lastStatus = null; }
+    renderStatus(lastStatus);
+    // A new turn number too: back-to-back turns can skip the idle moment between two polls.
+    if (lastStatus && ((wasBusy && !lastStatus.busy) || (wasTurn != null && lastStatus.turn !== wasTurn))) { try { await refreshTurns(); } catch {} }
+    renderNow();
+    await new Promise(r => setTimeout(r, 500));
+  }
+}
+
 async function poll() {
   for (;;) {
     try {
-      fetch("/status", { cache: "no-store" }).then(r => r.json()).then(renderStatus).catch(() => renderStatus(null));
       const [turns, mem] = await Promise.all([
         fetch("/turns", { cache: "no-store" }).then(r => r.json()),
         fetch("/memories", { cache: "no-store" }).then(r => r.json()),
@@ -358,6 +404,6 @@ async function screen() {
   }
 }
 
-addEventListener("load", () => { setupControls(); screen(); poll(); });
+addEventListener("load", () => { setupControls(); screen(); pollStatus(); poll(); });
 </script>
 </html>

@@ -88,16 +88,25 @@ class Runner:
         self.wasTrainer = False
         self.requestTurns, self.requestSeen, self.requestShown = requestTurns, None, 0
         player.inbox = self.inbox
-        self.busy = False
+        self.busy, self.doing, self.turnStart = False, None, time.monotonic()
         step = player.step
 
         def tracked():  # so a test can wait for the turn in flight to finish after a pause
+            self.turnStart = time.monotonic()  # before busy, so a status that sees busy has a start
             self.busy = True
             try:
                 return step()
             finally:
-                self.busy = False
+                self.busy, self.doing = False, None
         player.step = tracked
+        if getattr(player, "_perform", None):
+            perform = player._perform
+
+            def performing(verb, args, *a, **kw):  # the page shows the think and command while the move runs
+                # One fresh dict, never mutated: the HTTP thread reads it while this thread writes.
+                self.doing = {"reply": player.brain.lastReply, "action": f"{verb} {' '.join(args)}".strip()}
+                return perform(verb, args, *a, **kw)
+            player._perform = performing
         self.notice = None
         observe = player.observe
 
@@ -235,6 +244,7 @@ class Runner:
     def status(self) -> dict:
         req, verdict = self.inbox.request, self.inbox.verdict
         return {"running": self.thread.is_alive(), "paused": self.inbox.paused, "busy": self.busy,
+                "doing": self.doing, "busy_for": round(time.monotonic() - self.turnStart, 1) if self.busy else None,
                 "turn": self.player.turn, "request": req.text if req else None,
                 "verdict": verdict.__dict__ if verdict else None, "notice": self.notice,
                 "request_turns_left": self.requestTurns - self.requestShown if req else None}
