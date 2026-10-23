@@ -21,12 +21,13 @@ USED = {
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
-    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform"),
+    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record"),
+    "Brain": ("__init__", "decide", "_chat"),
 }
 # Seams in the fork: class.method -> the seam it must still call or read.
 SEAMS = {"Actions.move": "_blockedText", "Actions.press": "_pressFirst", "Actions._pressEffect": "_boxEffect",
          "Actions.name": "_onNamed", "Observation._line": "_lineCap", "Observation._dialogBlock": "DIALOG_TEXT_CAP",
-         "Navigator._walk": "self.occupied("}  # not "occupied": _walk also calls _occupiedAhead
+         "PlayerAI._log": "self._record(", "Navigator._walk": "self.occupied("}  # not "occupied": _walk also calls _occupiedAhead
 
 
 def _occupied(nav, ram):
@@ -94,6 +95,21 @@ def _makeStuck(player_ai):
         return fired and len(tried) > 1
 
     return _stuckOnDialog
+
+
+class _Spy:
+    """Stands in for Brain.client: remembers what Ollama said about the last chat, passes the rest through."""
+
+    def __init__(self, client):
+        self._client, self.last = client, {}
+
+    def chat(self, *args, **kwargs):
+        reply = self._client.chat(*args, **kwargs)
+        self.last = {key: reply.get(key) for key in ("done_reason", "prompt_eval_count", "eval_count")}
+        return reply
+
+    def __getattr__(self, name):
+        return getattr(self._client, name)
 
 
 def _onNamed(self, state: dict, result: dict) -> None:
@@ -245,6 +261,33 @@ def install(player_ai):
     Observation._party = _party
 
     PlayerAI._stuckOnDialog = _makeStuck(player_ai)
+
+    Brain = player_ai.Brain
+    brainInit, decide, chat, record = Brain.__init__, Brain.decide, Brain._chat, PlayerAI._record
+
+    @functools.wraps(brainInit)
+    def _brainInit(self, *args, **kwargs):
+        brainInit(self, *args, **kwargs)
+        self.client = _Spy(self.client)
+        self.asks = []  # what Ollama said about each ask of this turn's decide
+
+    @functools.wraps(decide)
+    def _decide(self, *args, **kwargs):
+        self.asks = []
+        return decide(self, *args, **kwargs)
+
+    @functools.wraps(chat)
+    def _chat(self, messages):
+        reply = chat(self, messages)  # a think-fallback calls client.chat twice: one ask, the last answer
+        self.asks.append(self.client.last)
+        return reply
+
+    @functools.wraps(record)
+    def _record(self, *args, **kwargs):
+        asks = list(self.brain.asks)
+        return {**record(self, *args, **kwargs), "asks": asks, "reasks": max(len(asks) - 1, 0)}
+
+    Brain.__init__, Brain.decide, Brain._chat, PlayerAI._record = _brainInit, _decide, _chat, _record
 
     observe = PlayerAI.observe
 
