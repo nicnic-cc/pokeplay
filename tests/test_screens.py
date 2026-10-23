@@ -16,6 +16,7 @@ import hooks
 import naming_screen
 import offmap
 import player_ai
+import rommaps
 from screen_state import measure, yesNoMenu
 
 hooks.install(player_ai)  # as harness/run.py does
@@ -155,3 +156,26 @@ def test_a_door_walk_that_goes_in_is_not_stuck(ai):
     result = ai.actions.execute("goto", ["Pallet", "Town", "Players", "House", "1F"])
     assert "stuck" not in result, result
     assert ai.nav._ramPos()[:2] == (4, 0)
+
+
+def test_people_the_game_hides_are_not_in_places(ai):
+    """In the pewter save Oak's Pallet Town object is hidden (flag 0x2c) and he waits in his lab."""
+    load("pewter")
+    oaks = {e["map"] for e in ai.observe().destinations if e["name"] == "Professor Oak"}
+    assert "3-0-PalletTown" not in oaks and "4-3-PalletTown_ProfessorOaksLab" in oaks, oaks
+
+
+def test_an_item_picked_up_leaves_places_and_comes_back_after_a_load(ai, monkeypatch):
+    """No saved state has a ball picked up yet, so the game's flag reply gets the forest potion's flag added."""
+    potion = ("1-0-ViridianForest", (21, 34))
+    maps = rommaps.load()
+    assert maps, "no ROM in $ROM"
+    flag = next(f for f, m, tile, *_ in maps.flagged if (m, tile) == potion)
+    load("pewter")
+    listed = lambda: {(e["map"], tuple(e["tile"])) for e in ai.observe().destinations if e["kind"] == "item"}
+    assert potion in listed()
+    flags = ai.nav.client.flags
+    monkeypatch.setattr(ai.nav.client, "flags", lambda *a: {"set": flags(*a)["set"] + [hex(flag)]})
+    assert potion not in listed()
+    monkeypatch.undo()  # a Load to a save before the pickup
+    assert potion in listed()

@@ -6,6 +6,7 @@ import functools
 import json
 import os
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 TRACKING = Path(__file__).resolve().parent.parent / "vendor/aiPlaysPokemon/locationTracking"
@@ -62,6 +63,7 @@ class RomMaps:
         self.trainers = TrainerRom(romPath)
         self.rom = self.trainers.data
         self.names = defaultNames(self.rom)
+        self.flagged = []  # (hide flag, map, grid tile, ground, painted, place tile): see show()
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
 
@@ -103,12 +105,17 @@ class RomMaps:
                 continue
             script = obj["script"]
             code = self.rom[script - tiles.ROM_BASE:script - tiles.ROM_BASE + 5] if script else b""
+            ground = grid[y][x]
             if obj["graphics"] == ITEM_BALL and code[:3] == FIND_ITEM:
                 grid[y][x] = pf.ITEM
                 data["items"][f"{y},{x}"] = self._itemName(int.from_bytes(code[3:5], "little"))
+                if obj["flag"]:
+                    self.flagged.append((obj["flag"], name, (x, y), ground, pf.ITEM, (x, y)))
                 continue
             if obj["graphics"] in OBSTACLES:
                 grid[y][x] = OBSTACLES[obj["graphics"]]  # objects in Gen 3, not tiles: the layout shows ground
+                if obj["flag"]:
+                    self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], None))
                 continue
             ids = list(dict.fromkeys(t for t, _ in self.trainers.battlesInScript(script))) if script else []
             if ids:
@@ -121,7 +128,26 @@ class RomMaps:
             if grid[y][x] != pf.WARP:  # one on a warp tile is a scripted visitor, routed round live
                 grid[y][x] = pf.PERSISTENT_OBJECT
             put(self._across(layout, (x, y)), label, category, ids)
+            if obj["flag"]:
+                self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], self._across(layout, (x, y))))
         return data
+
+    def show(self, planner, hidden: set):
+        """Put planner's grids, items and people in step with the game: an object whose hide flag is in hidden
+        (an item ball picked up, a Snorlax gone) is ground, and one whose flag is clear again (after a Load) is back."""
+        if getattr(planner, "_romHidden", None) == hidden:
+            return
+        if not hasattr(planner, "_romIndex"):
+            planner._romIndex = dict(planner.itemIndex), dict(planner.objectIndex)
+        gone = set()
+        for flag, name, (x, y), ground, painted, place in self.flagged:
+            planner.tileData[name]["tiles"][y][x] = ground if flag in hidden else painted
+            if flag in hidden and place:
+                gone.add((name, *place))
+        items, objects = planner._romIndex
+        planner.itemIndex = defaultdict(list, {k: [e for e in v if e not in gone] for k, v in items.items()})
+        planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})
+        planner._romHidden = hidden
 
     @staticmethod
     def _across(layout, tile):

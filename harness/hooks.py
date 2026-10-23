@@ -215,6 +215,18 @@ def _planOnRom(player_ai, maps):
                                 for name, conns in self.pf.connections.items() for c in conns if "press" in c})
 
     Navigator.__init__ = _navInit
+    observe, lastFlag = player_ai.PlayerAI.observe, max(flag for flag, *_ in maps.flagged)
+
+    @functools.wraps(observe)
+    def _observe(self):
+        # once a turn, before places: hide flags change by script (a pickup, an event), not mid-walk
+        try:
+            maps.show(self.nav.pf, {int(f, 16) for f in self.nav.client.flags(0, lastFlag).get("set", [])})
+        except (navigator.MGBAError, ConnectionError, ValueError):
+            pass  # unread flags: keep the last view, as the planner did before
+        return observe(self)
+
+    player_ai.PlayerAI.observe = _observe
 
 
 def _countCrossings(player_ai):
