@@ -46,3 +46,11 @@ def test_a_that_found_nothing_clears_it():
     frozen = [("move up", BLOCKED.format("Up")), ("move up", BLOCKED.format("Up")),
               ("move left", BLOCKED.format("Left"))]
     assert run(frozen + [("press a", NOTHING), ("move up", BLOCKED.format("Up"))])[-1] is False
+
+
+def test_battle_turns_and_a_round_trip_are_not_a_text_box():
+    """Route 1, turns 427-433 of a real run: train ends where it began, a battle in between."""
+    train = ("train", "train: encountered after 9 step(s) - wild encounter after 9 step(s) in grass")
+    battle = [("use tackle", "attacking with TACKLE (move slot 1)")] * 5
+    note = ("note grass here", 'wrote it down: "grass here"')  # sets the last position, as turn 426 did
+    assert run([note, train, *battle, train]) == [False] * 8

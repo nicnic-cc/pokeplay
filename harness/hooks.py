@@ -159,18 +159,21 @@ def _frozenWay(entry: dict, aliases: dict) -> str:
 
 
 def _makeStuck(player_ai):
-    """Upstream's _stuckOnDialog, except one wall bumped again is not a hidden box, and an A that found nothing clears it."""
+    """Upstream's _stuckOnDialog, except one wall bumped again is not a hidden box, and an A that found
+    nothing or a command that walked steps (train ending where it began) clears it."""
     stuck, aliases = player_ai.PlayerAI._stuckOnDialog, player_ai.DIR_ALIASES
 
     def _stuckOnDialog(self, state: dict) -> bool:
         last = self.history[-1] if self.history else {}
-        if "nothing responded" in str(last.get("result", "")):
+        result = str(last.get("result", ""))
+        if "nothing responded" in result or re.search(r"after [1-9]\d* step|walked [1-9]", result):
             self._immobileStreak = 0
+        before = self._immobileStreak
         fired = stuck(self, state)
         tried = self.__dict__.setdefault("_frozenTried", set())
         if self._immobileStreak == 0:
             tried.clear()
-        else:
+        elif self._immobileStreak > before:  # only a walk that went nowhere names a way tried
             tried.add(_frozenWay(last, aliases))
         return fired and len(tried) > 1
 
