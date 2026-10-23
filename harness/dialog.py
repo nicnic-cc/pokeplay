@@ -20,7 +20,7 @@ SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
 YES_NO = " - a YES/NO menu is up{cursor}: answer it with `yes` or `no`"
 MOVED_ON = (" - the box moved on to part {part} of the same long message (its text is in the report). "
-            "Long speeches take many presses; that is normal, keep reading with A")
+            "If the report shows a YES/NO question, answer it with `yes` or `no`; otherwise keep reading with A")
 
 
 def flat(text: str, cap: int) -> str:
