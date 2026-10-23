@@ -1,5 +1,5 @@
-"""harness/tiles.py: painted grids against the ROM's walls and ledges and the ROM fit of their offsets, what a refused
-step ran into, the screen as text.
+"""harness/tiles.py: painted grids against the ROM's walls and ledges and the ROM fit of their offsets, map edges from the
+ROM, what a refused step ran into, the screen as text.
 
 Reads only the ROM and the tileData JSONs, so it leaves the live game alone: docker exec -w /repo pp pytest tests/test_tiles.py
 """
@@ -23,6 +23,7 @@ from tiles import (
     MAP_GROUPS,
     ROM_BASE,
     blockedBy,
+    mapEvents,
     paintedOffset,
     romTiles,
     screenMap,
@@ -166,3 +167,22 @@ def test_seamsFollowTheRom(rom):
     assert edges and back
     assert all(c["fromTile"][0] == 47 and c["toTile"] == [0, c["fromTile"][1] - 10] for c in edges), edges
     assert all(c["toTile"] == [47, c["fromTile"][1] + 10] for c in back), back
+
+
+PROF_OAK = 71  # OBJ_EVENT_GFX_PROF_OAK in pokefirered's event_objects.h
+
+
+def test_mapEventsAtKnownSpots(rom):
+    """Pallet's house door leads into 4-0 (the player's house 1F); Oak stands in his lab; Route 1's sign by the ledge."""
+    assert {"tile": (6, 7), "toMap": (4, 0), "warpId": 1} in mapEvents(rom, 3, 0)["warps"]
+    assert any(o["graphics"] == PROF_OAK for o in mapEvents(rom, 4, 3)["objects"])
+    assert [s["tile"] for s in mapEvents(rom, 3, 19)["signs"]] == [(9, 31)]
+
+
+def test_paintedTrainersAreRomObjects(rom):
+    """Every trainer the Route 3 paint names is on one of the map's object events, with sight to spot the player."""
+    painted = json.loads((TRACKING / "tileData/3-21-Route3.json").read_text())["objectTrainers"]
+    trainers = {o["trainer"]: o for o in mapEvents(rom, 3, 21)["objects"] if o["trainer"] is not None}
+    ids = {i for found in painted.values() for i in found}
+    assert len(ids) == 8 and ids <= trainers.keys(), (ids, trainers.keys())
+    assert all(trainers[i]["sight"] > 0 for i in ids)

@@ -215,7 +215,10 @@ def install(player_ai):
         offset = tiles.mapOffset(mapName, self.pf.tileData)
         if offset is None:
             return calibrate(self, mapName, state)
-        return self.tracker.recordOffset(mapName, offset, persist=False)
+        changed = self.tracker.recordOffset(mapName, offset, persist=False)
+        if changed:
+            print(f"tiles: {mapName} offset {list(offset)} from the ROM fit")
+        return changed
 
     player_ai.Navigator._calibrateOffset = _calibrateOffset
     Pathfinder = sys.modules[player_ai.Navigator.__module__].Pathfinder
