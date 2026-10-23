@@ -33,6 +33,7 @@ TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll 
 
 frame = b""
 newFrame = threading.Condition()
+stilling = threading.Lock()  # one save or load at a time: a second would read the runner paused and never resume it
 
 
 def lastTurns() -> list:
@@ -171,8 +172,12 @@ class Handler(BaseHTTPRequestHandler):
     def load(self, name: str, keepNotes: bool = False):
         if name not in stateNames():
             return self.json(404, {"error": f"no state named {name}"})
-        settled, reply = self.still(f"LOAD {name}", lambda: runner(
-            "POST", "/loaded", json.dumps({"name": name, "keep_notes": keepNotes}).encode()))
+        def tell():
+            code, data = runner("POST", "/loaded", json.dumps({"name": name, "keep_notes": keepNotes}).encode())
+            if code != 200:
+                raise ValueError(f"the game loaded {name} but the runner refused it: {data.get('error', code)}")
+
+        settled, reply = self.still(f"LOAD {name}", tell)
         if not settled:
             return self.json(504, {"error": f"the turn in flight did not finish in {SETTLE_SECONDS} s"})
         if reply != "OK":
@@ -182,21 +187,28 @@ class Handler(BaseHTTPRequestHandler):
     def still(self, command: str, then=None) -> tuple[bool, str]:
         """(settled, reply): wait out the turn in flight, send command (then `then` if OK), put the runner back.
 
-        A save or load in mid-turn would catch an action half done, its log line neither before nor after."""
-        wasPaused = runner("GET", "/status")[1].get("paused", False)
-        runner("POST", "/pause")
-        try:
-            end = time.time() + SETTLE_SECONDS
-            while runner("GET", "/status")[1].get("busy") and time.time() < end:
-                time.sleep(0.3)
-            settled = not runner("GET", "/status")[1].get("busy")
-            reply = stateCommand(command) if settled else ""
-            if reply == "OK" and then:
-                then()
-        finally:
-            if not wasPaused:
-                runner("POST", "/resume")
-        return settled, reply
+        A save or load in mid-turn would catch an action half done, its log line neither before nor after.
+        With the runner down there is no turn to wait out; a load still needs it to hear `then`, so that raises."""
+        with stilling:
+            try:
+                wasPaused = runner("GET", "/status")[1].get("paused", False)
+            except OSError:
+                if then:
+                    raise
+                return True, stateCommand(command)
+            runner("POST", "/pause")
+            try:
+                end = time.time() + SETTLE_SECONDS
+                while runner("GET", "/status")[1].get("busy") and time.time() < end:
+                    time.sleep(0.3)
+                settled = not runner("GET", "/status")[1].get("busy")
+                reply = stateCommand(command) if settled else ""
+                if reply == "OK" and then:
+                    then()
+            finally:
+                if not wasPaused:
+                    runner("POST", "/resume")
+            return settled, reply
 
     def submit(self, raw: bytes):
         """Forward, then wait for the feasibility verdict: the runner only shows the request as active once judged."""
