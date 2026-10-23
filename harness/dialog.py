@@ -4,6 +4,11 @@ Upstream reports a box as an obstacle ("press A until it is gone") and forgets t
 These hooks keep the words: in each press result, and in a block after the conversation ends.
 """
 
+import time
+
+import numpy as np
+from screen_state import BOX_BOTTOM, BOX_LEFT, BOX_RIGHT, BOX_TOP, _load, yesNoMenu
+
 OLD_EXAMPLE = ("THINK: There is a text box on screen, so I need to advance it.\n"
                "ACTION: press a")
 NEW_EXAMPLE = ("THINK: The clerk's box says the bridge north is closed until noon, so I will take the east road.\n"
@@ -16,6 +21,7 @@ BOX_CAP = 512     # characters of an open box in the report: all mgba_server.lua
 PRESS_CAP = 200   # characters of the box in one press result
 TOLD_CAP = 400    # characters of the whole conversation in the block
 TOLD_TURNS = 5    # overworld reports that show the block
+SETTLE_CAP = 2.0  # seconds a page may take to print; the nurse's YES/NO draws ~1 s after the A
 SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
 YES_NO = " - a YES/NO menu is up{cursor}: answer it with `yes` or `no`"
@@ -45,6 +51,30 @@ def menuLine(actions) -> str:
     if not menu.get("open"):
         return ""
     return YES_NO.format(cursor=f", the cursor is on {menu['choice'].upper()}" if menu.get("choice") else "")
+
+
+def ink(frame) -> int:
+    """Pixels in the box that are not its white: letters add ink, the bobbing ▼ only moves it."""
+    box = frame[BOX_TOP:BOX_BOTTOM, BOX_LEFT:BOX_RIGHT].reshape(-1, 3).astype(np.int32)
+    codes = (box[:, 0] << 16) | (box[:, 1] << 8) | box[:, 2]
+    return int(codes.size - np.bincount(np.unique(codes, return_inverse=True)[1]).max())
+
+
+def menuAfterPrint(actions) -> bool:
+    """Wait for the page to finish printing; True if a YES/NO opened at its end, so the next A would answer it."""
+    last, still, end = None, 0, time.monotonic() + SETTLE_CAP
+    while time.monotonic() < end and still < 2:
+        try:
+            frame = _load(actions.client.screenshot())
+        except (RuntimeError, OSError, ValueError):
+            frame = None
+        if frame is None:
+            break  # no frame to watch the printing on: take the menu reading as it stands
+        if yesNoMenu(frame)["open"]:
+            return True
+        now = ink(frame)
+        still, last = (still + 1 if now == last else 0), now
+    return actions._readChoice()["open"]
 
 
 class Conversation:
@@ -111,7 +141,7 @@ class Conversation:
             if kind == "new":
                 said.append(self.lastHeard)
             after = actions._worldMark()
-            if after is None or not after["dialog"] or after["battle"]:
+            if after is None or not after["dialog"] or after["battle"] or menuAfterPrint(actions):
                 break
         out = f"pressed {button}" + (f" x{taps}" if taps > 1 else "")
         if said:

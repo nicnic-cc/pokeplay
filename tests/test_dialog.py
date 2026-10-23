@@ -90,6 +90,9 @@ class FakeActions:
     def screen(self) -> dict:
         return {"dialog_text": self.texts[max(self.step, 0)]}
 
+    def screenshot(self):
+        return None  # no frame, so dialog reads the menu through _readChoice
+
     def _readChoice(self) -> dict:
         return self.menus[max(self.step, 0)]
 
