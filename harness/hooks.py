@@ -180,6 +180,7 @@ def _planOnRom(player_ai, maps):
         self.connections, self.landmarks, self.instances = maps.connections, {}, {}
 
     Pathfinder._loadTileData, Pathfinder._loadConnections = _loadTileData, _loadConnections
+    LocationTracker._loadMapOffsets = lambda self, connectionDataDir: None  # upstream's file is for its map images
     trackerInit, mapFromState = LocationTracker.__init__, LocationTracker._mapFromState
 
     @functools.wraps(trackerInit)
@@ -294,7 +295,7 @@ def _check(player_ai):
     navigator = sys.modules[player_ai.Navigator.__module__]
     for cls, name in (("Pathfinder", "_loadTileData"), ("Pathfinder", "_loadConnections"), ("Pathfinder", "planToTile"),
                       ("LocationTracker", "__init__"), ("LocationTracker", "_mapFromState"),
-                      ("LocationTracker", "_bankNumFromState")):
+                      ("LocationTracker", "_bankNumFromState"), ("LocationTracker", "_loadMapOffsets")):
         if not callable(getattr(getattr(navigator, cls, None), name, None)):
             raise changed(f"Navigator's {cls}.{name}")
     Observation = player_ai.Observation
