@@ -16,7 +16,7 @@ import hooks
 import naming_screen
 import offmap
 import player_ai
-from screen_state import yesNoMenu
+from screen_state import measure, yesNoMenu
 
 hooks.install(player_ai)  # as harness/run.py does
 
@@ -127,3 +127,5 @@ def test_the_nurses_yes_no_menu_is_seen():
         pytest.skip("no tests/states/nurse_yesno.png: save a frame of a Pokemon Center nurse's YES/NO menu there")
     menu = yesNoMenu(str(shot))
     assert menu["open"] and menu["choice"] == "yes"
+    seen = measure(str(shot))  # what the turn's report reads as choiceOpen
+    assert seen["yesNo"] and seen["choice"] == "yes"
