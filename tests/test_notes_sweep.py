@@ -1,0 +1,65 @@
+"""Sweep repros for harness/notes.py: `unnote` with no word characters, and a refreshed note's place after a load.
+
+Pure logic on a memory file in a temp folder, no emulator.
+"""
+
+import copy
+import sys
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+ROOT = Path("/repo")
+VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
+for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking", "/app"):
+    sys.path.insert(0, str(p))
+import hooks
+import notes
+import player_ai
+from objectives import Objective
+from run import Runner
+
+hooks.install(player_ai)
+pytestmark = pytest.mark.noemu
+
+GATE = Objective(id="gate", title="Open the north gate", done={"badges": 8})
+PIER = Objective(id="pier", title="Reach the pier", done={"badges": 8})
+PATCHED: Any = player_ai
+
+
+def memory(tmp_path) -> Any:
+    return player_ai.Memory(path=tmp_path / "memories.json", data=copy.deepcopy(player_ai.Memory.DEFAULTS))
+
+
+def seeded(tmp_path) -> Any:
+    mem = memory(tmp_path)
+    mem.note("the gym door is on the west side", turn=1)
+    mem.note("the miller wants three apples", turn=2)
+    return mem
+
+
+def test_unnote_of_only_punctuation_keeps_every_note(tmp_path):
+    """Words with no letter or digit match nothing: ValueError, and all notes stay."""
+    mem = seeded(tmp_path)
+    with pytest.raises(ValueError):
+        notes.drop(mem, "---")
+    assert len(mem.data["notes"]) == 2
+
+
+@pytest.mark.parametrize("words", ["all", "Everything!"])
+def test_unnote_all_keeps_every_note(tmp_path, words):
+    """'all' and 'everything' would clear every note through Memory.forget: refused."""
+    mem = seeded(tmp_path)
+    with pytest.raises(ValueError):
+        notes.drop(mem, words)
+    assert len(mem.data["notes"]) == 2
+
+
+def test_control_unnote_drops_only_the_matching_note(tmp_path):
+    mem = seeded(tmp_path)
+    assert notes.drop(mem, "gym door").startswith("dropped 1 note")
+    assert [n["text"] for n in mem.data["notes"]] == ["the miller wants three apples"]
+

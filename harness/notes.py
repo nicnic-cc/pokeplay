@@ -56,7 +56,9 @@ def withNotes(text: str, notes: str) -> str:
 def drop(memory, words: str) -> str:
     """The unnote command: Memory.forget on the words; dropping nothing is an error the model sees."""
     words = " ".join(words.split())
-    if len(words) < 3:
+    # forget matches on letters and digits only, and clears every note for "" (in every text), "all" or "everything"
+    squashed = objectives._squash(words)
+    if len(squashed) < 3 or squashed in ("all", "everything"):
         raise ValueError("name the note by a few of its words, e.g. `unnote the gym door`")
     if not (count := memory.forget(words)):
         raise ValueError(f'no note contains "{words}": copy words from one of your notes')
