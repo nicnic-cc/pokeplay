@@ -1,0 +1,181 @@
+"""The planner's map data for every map, built from the ROM in RAM tiles: the tileData grids and connections
+upstream's Pathfinder otherwise loads from hand-made JSON.
+"""
+
+import functools
+import os
+import sys
+from pathlib import Path
+
+TRACKING = Path(__file__).resolve().parent.parent / "vendor/aiPlaysPokemon/locationTracking"
+if str(TRACKING) not in sys.path:
+    sys.path.append(str(TRACKING))
+
+import pathfinder as pf
+import tiles
+from trainerExtractor import TrainerRom, _decode
+
+ITEMS, ITEM_SIZE = 0x083DAED4, 44  # gItems in LeafGreen U v1.1; an entry starts with its name
+FIND_ITEM = bytes([0x1A, 0x00, 0x80])  # setorcopyvar VAR_0x8000, item: how an item ball's finditem starts
+DYNAMIC = 127  # MAP_DYNAMIC: the warp leads back to wherever you came from
+COUNTER, PC = 0x80, 0x83  # behaviours: talk across a counter; a PC you use with A
+ITEM_BALL = 92
+OBSTACLES = {95: pf.CUTTABLE, 96: pf.SMASHABLE_ROCK, 97: pf.STRENGTH_BOULDER, 109: pf.BLOCKED}  # Snorlax
+PEOPLE = {64: ("Nurse", "pokemon_center"), 88: ("Mom", "pokemon_center"), 68: ("Clerk", "mart"),
+          71: ("Professor Oak", "npc"), 76: ("Daisy", "npc"), 72: ("Rival", "npc")}  # by OBJ_EVENT_GFX id
+
+# How a warp fires (pokefirered field_control_avatar.c): a door by pressing Up into it from below
+# (TryDoorWarp); arrows and stairs by pressing their way while standing on them (TryArrowWarp); the rest by
+# stepping onto them (TryStartWarpEventScript). A warp event on any other tile only fires from a script.
+DOOR = 0x69
+PRESS_ON = {0x62: "Right", 0x63: "Left", 0x64: "Up", 0x65: "Down",
+            0x6C: "Right", 0x6D: "Left", 0x6E: "Right", 0x6F: "Left"}
+STEP_ON = {0x60, 0x61, 0x66, 0x67, 0x6A, 0x6B, 0x71}
+STAIRS = {0x61, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F}  # connection type "stairs"; the rest are "door"
+LEDGE_TYPE = {"Down": pf.LEDGE_DOWN, "Left": pf.LEDGE_LEFT, "Right": pf.LEDGE_RIGHT}  # no map has an up ledge
+TOWARD = {(0, -1): "Up", (0, 1): "Down", (-1, 0): "Left", (1, 0): "Right"}
+
+
+def _tileType(collision: int, attr: int) -> int:
+    behaviour = attr & 0x1FF
+    if behaviour in tiles.LEDGES:
+        return LEDGE_TYPE.get(tiles.LEDGES[behaviour], pf.BLOCKED)
+    kind = tiles.KINDS.get(behaviour, ("", tiles.PLAIN))[1]
+    if kind == tiles.WATER:
+        return pf.WATER
+    if collision or kind == tiles.WATERFALL:
+        return pf.BLOCKED
+    return pf.TALL_GRASS if (attr >> 24) & 7 == 1 else pf.WALKABLE  # land encounters, caves included
+
+
+def defaultNames(rom: bytes) -> dict:
+    """(bank, number) -> planner name: the names upstream's files already use, else "bank-number-Map"."""
+    known = {}
+    for stem in [p.stem for p in (TRACKING / "tileData").glob("*.json")]:
+        bank, number, _ = stem.split("-", 2)
+        known[int(bank), int(number)] = stem
+    return {m: known.get(m, f"{m[0]}-{m[1]}-Map") for m in tiles.allMaps(rom)}
+
+
+class RomMaps:
+    """Every map's grid, objects, items and connections, read once from the ROM at romPath."""
+
+    def __init__(self, romPath: str, names: dict | None = None):
+        self.trainers = TrainerRom(romPath)
+        self.rom = self.trainers.data
+        self.names = names or defaultNames(self.rom)
+        self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
+        self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
+
+    def _size(self, bank, number):
+        layout = tiles._layout(self.rom, bank, number)
+        return max(x for x, _ in layout) + 1, max(y for _, y in layout) + 1
+
+    def _itemName(self, item: int) -> str:
+        return _decode(self.rom, ITEMS + ITEM_SIZE * item - tiles.ROM_BASE, 14) or f"item {item}"
+
+    def _map(self, bank, number, name) -> dict:
+        w, h = self._size(bank, number)
+        grid = [[pf.UNKNOWN] * w for _ in range(h)]
+        for x, y, collision, attr in tiles.romAttrs(self.rom, bank, number):
+            grid[y][x] = _tileType(collision, attr)
+        layout = tiles._layout(self.rom, bank, number)
+        for warp in tiles.mapEvents(self.rom, bank, number)["warps"]:
+            x, y = warp["tile"]
+            behaviour = layout[(x, y)][1]
+            if behaviour in PRESS_ON:
+                grid[y][x] = pf.WARP
+            elif behaviour in STEP_ON:
+                grid[y][x] = pf.BLOCKED  # entered only on purpose: a route never walks across a hole or ladder
+        data = {"mapName": name, "widthTiles": w, "heightTiles": h, "tiles": grid,
+                "items": {}, "objects": {}, "objectCategories": {}, "objectTrainers": {}}
+
+        def put(tile, label, category, ids=()):
+            key = f"{tile[1]},{tile[0]}"  # upstream keys these "row,col"
+            data["objects"][key], data["objectCategories"][key] = label, category
+            if ids:
+                data["objectTrainers"][key] = list(ids)
+
+        for (x, y), (_, behaviour) in layout.items():
+            if behaviour == PC:
+                put((x, y), "PC", "pc")
+        for obj in tiles.mapEvents(self.rom, bank, number)["objects"]:
+            x, y = obj["tile"]
+            if not (0 <= x < w and 0 <= y < h):
+                continue
+            script = obj["script"]
+            code = self.rom[script - tiles.ROM_BASE:script - tiles.ROM_BASE + 5] if script else b""
+            if obj["graphics"] == ITEM_BALL and code[:3] == FIND_ITEM:
+                grid[y][x] = pf.ITEM
+                data["items"][f"{y},{x}"] = self._itemName(int.from_bytes(code[3:5], "little"))
+                continue
+            if obj["graphics"] in OBSTACLES:
+                grid[y][x] = OBSTACLES[obj["graphics"]]  # objects in Gen 3, not tiles: the layout shows ground
+                continue
+            ids = list(dict.fromkeys(t for t, _ in self.trainers.battlesInScript(script))) if script else []
+            if ids:
+                _, className = self.trainers.trainerClass(ids[0])
+                label, category = f"{className} {self.trainers.trainerName(ids[0])}".strip(), "trainer"
+            elif obj["graphics"] in PEOPLE:
+                label, category = PEOPLE[obj["graphics"]]
+            else:
+                continue  # unnamed people are routed round live (Navigator.occupied), not planned to
+            grid[y][x] = pf.PERSISTENT_OBJECT
+            put(self._across(layout, (x, y)), label, category, ids)
+        return data
+
+    @staticmethod
+    def _across(layout, tile):
+        """Where to talk to someone from: the counter in front of them if they stand behind one, else their tile."""
+        x, y = tile
+        for dx, dy in TOWARD:
+            ahead, beyond = layout.get((x + dx, y + dy)), layout.get((x + 2 * dx, y + 2 * dy))
+            if ahead and ahead[1] == COUNTER and beyond and not beyond[0]:
+                return x + dx, y + dy
+        return tile
+
+    def _landing(self, bank, number, warpId):
+        """The RAM tile a warp into this map leaves you on: off the doorstep for a door, else the warp tile."""
+        warps = tiles.mapEvents(self.rom, bank, number)["warps"]
+        if warpId >= len(warps):
+            return None
+        x, y = warps[warpId]["tile"]
+        return (x, y + 1) if tiles._layout(self.rom, bank, number)[(x, y)][1] == DOOR else (x, y)
+
+    def _connections(self, bank, number) -> list:
+        """Warps and edges as upstream's connections. fromTile is where the walk ends; "press" is the
+        direction that then crosses (the navigator otherwise guesses it, see Navigator._enterWarp)."""
+        layout, grid = tiles._layout(self.rom, bank, number), self.tileData[self.names[bank, number]]["tiles"]
+        out = []
+        for direction, to, ours, theirs, width in tiles.romSeams(self.rom, bank, number):
+            if to in self.names:
+                out.append({"type": "edge", "direction": direction, "toMap": self.names[to], "width": width,
+                            "fromTile": list(ours), "toTile": list(theirs)})
+        for warp in tiles.mapEvents(self.rom, bank, number)["warps"]:
+            (x, y), (toBank, toNumber) = warp["tile"], warp["toMap"]
+            if toNumber == DYNAMIC or (toBank, toNumber) not in self.names:
+                continue  # dynamic warps lead to the link rooms only
+            landing = self._landing(toBank, toNumber, warp["warpId"])
+            behaviour = layout[(x, y)][1]
+            if landing is None:
+                continue
+            if behaviour == DOOR:
+                starts = [((x, y + 1), "Up")]
+            elif behaviour in PRESS_ON:
+                starts = [((x, y), PRESS_ON[behaviour])]
+            elif behaviour in STEP_ON:
+                starts = [((x - dx, y - dy), way) for (dx, dy), way in TOWARD.items()]
+            else:
+                continue
+            for (fx, fy), press in starts:
+                if 0 <= fy < len(grid) and 0 <= fx < len(grid[0]) and grid[fy][fx] in pf.WALKABLE_TYPES:
+                    out.append({"type": "stairs" if behaviour in STAIRS else "door", "fromTile": [fx, fy],
+                                "toMap": self.names[toBank, toNumber], "toTile": list(landing), "press": press})
+        return out
+
+
+@functools.cache
+def load(romPath: str | None = None) -> RomMaps | None:
+    """RomMaps for the ROM named by $ROM (or romPath), built once; None without a ROM."""
+    romPath = romPath or os.environ.get("ROM")
+    return RomMaps(romPath) if romPath else None

@@ -6,7 +6,6 @@ Reads only the ROM and the tileData JSONs, so it leaves the live game alone: doc
 
 import inspect
 import json
-import struct
 import sys
 from pathlib import Path
 
@@ -20,8 +19,7 @@ sys.path.insert(0, str(REPO / "harness"))
 from tiles import (
     KINDS,
     LEDGES,
-    MAP_GROUPS,
-    ROM_BASE,
+    allMaps,
     blockedBy,
     mapEvents,
     paintedOffset,
@@ -29,7 +27,6 @@ from tiles import (
     screenMap,
 )
 
-GROUPS = 43  # map groups in FireRed/LeafGreen; together they hold 425 maps
 OPEN = {1: "walkable", 3: "tall grass"}  # other painted types follow their own conventions (doors, objects)
 
 
@@ -90,24 +87,6 @@ def test_screenMapShowsTheLedgeAbove(rom):
     assert west.endswith("?") and "." in west     # the sign ends the ledge, open ground past it
     assert marks[me[0] + 1][me[1] + 2] == "P" and "v ^ < > ledge" in legend
     assert screenMap((3, 19, 9, 31), (), rom) == ""  # standing on the sign: not trusted
-
-
-def allMaps(rom):
-    """(bank, number) of every map: each group's table runs up to the next one, the last up to the group list."""
-    tables = [struct.unpack_from("<I", rom, MAP_GROUPS - ROM_BASE + 4 * b)[0] for b in range(GROUPS)]
-    ends = sorted(tables)[1:] + [MAP_GROUPS]
-    def inRom(ptr):
-        return ROM_BASE <= ptr < ROM_BASE + len(rom)
-
-    out = []
-    for b, start in enumerate(tables):
-        end = min(e for e in ends if e > start)
-        for n in range((end - start) // 4):
-            header = struct.unpack_from("<I", rom, start - ROM_BASE + 4 * n)[0]
-            if not inRom(header) or not inRom(struct.unpack_from("<I", rom, header - ROM_BASE)[0]):
-                break
-            out.append((b, n))
-    return out
 
 
 def test_everyTypeTheGameUsesIsNamed(rom):

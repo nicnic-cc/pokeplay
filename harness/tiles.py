@@ -56,8 +56,36 @@ def _header(rom: bytes, bank: int, number: int) -> int:
     return _u32(rom, _u32(rom, MAP_GROUPS + 4 * bank) + 4 * number)
 
 
+GROUPS = 43  # map groups in FireRed/LeafGreen; together they hold 425 maps
+
+
+def allMaps(rom: bytes) -> list:
+    """(bank, number) of every map: each group's table runs up to the next one, the last up to the group list."""
+    tables = [_u32(rom, MAP_GROUPS + 4 * b) for b in range(GROUPS)]
+    ends = sorted(tables)[1:] + [MAP_GROUPS]
+
+    def inRom(ptr):
+        return ROM_BASE <= ptr < ROM_BASE + len(rom)
+
+    out = []
+    for b, start in enumerate(tables):
+        end = min(e for e in ends if e > start)
+        for n in range((end - start) // 4):
+            header = _u32(rom, start + 4 * n)
+            if not inRom(header) or not inRom(_u32(rom, header)):
+                break
+            out.append((b, n))
+    return out
+
+
 def romTiles(rom: bytes, bank: int, number: int):
     """Yield (x, y, collision, behaviour) for every tile of the map's layout."""
+    for x, y, collision, attr in romAttrs(rom, bank, number):
+        yield x, y, collision, attr & 0x1FF
+
+
+def romAttrs(rom: bytes, bank: int, number: int):
+    """Yield (x, y, collision, attributes): behaviour in bits 0-8, encounter type in 24-26 (1 land, 2 water)."""
     u32 = functools.partial(_u32, rom)
     header = _header(rom, bank, number)
     width, height, _, blocks, primary, secondary = struct.unpack_from("<iiIIII", rom, u32(header) - ROM_BASE)
@@ -70,7 +98,7 @@ def romTiles(rom: bytes, bank: int, number: int):
                 attr = u32(attrs[0] + 4 * metatile)
             else:
                 attr = u32(attrs[1] + 4 * (metatile - PRIMARY_METATILES))
-            yield x, y, (block >> 10) & 3, attr & 0x1FF
+            yield x, y, (block >> 10) & 3, attr
 
 
 @functools.cache
