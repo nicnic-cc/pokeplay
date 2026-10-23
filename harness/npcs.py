@@ -18,8 +18,6 @@ STEP = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
 NEAR = 5            # Manhattan tiles the report covers
 # What the screen shows around the player (measured 2026-10-23): 7 tiles each side, 4 rows above, 5 below.
 SEEN_X, SEEN_UP, SEEN_DOWN = 7, 4, 5
-BOX_STOP = ("an event or a person stopped you and a text box is up: read it with A, "
-            "it may say what to do next")
 
 
 @dataclass(frozen=True)
@@ -60,11 +58,6 @@ def read(client, ram) -> list[Person]:
         return []
     return [p for p in people
             if abs(p.tile[0] - ram[2]) <= SEEN_X and -SEEN_UP <= p.tile[1] - ram[3] <= SEEN_DOWN]
-
-
-def standing(tile) -> str:
-    return (f"someone is standing at {tuple(tile)}: talk to them with A or go around "
-            f"(they may move on)")
 
 
 def _offset(dc: int, dr: int) -> str:

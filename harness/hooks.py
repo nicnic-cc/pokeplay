@@ -35,12 +35,13 @@ def _occupied(nav, ram):
 
 def _blockedBy(nav, direction: str) -> str:
     """What a refused step ran into: an open text box, a person, or what the ROM says the tile is."""
+    from navigator import BOX_STOP, STANDING  # the walk's own words; player_ai put navigator on the path
     if nav._boxUp():
-        return "stopped: " + npcs.BOX_STOP
+        return "stopped: " + BOX_STOP
     ram = nav._ramPos()
     fix = nav.locate()
     if ram and fix and nav._occupiedAhead(ram, direction):
-        return "stopped: " + npcs.standing(nav._expectedTile(tuple(fix["tile"]), direction))
+        return "stopped: " + STANDING.format(tile=nav._expectedTile(tuple(fix["tile"]), direction))
     return (ram and tiles.blockedBy(ram, direction)) or "hit something solid"
 
 
