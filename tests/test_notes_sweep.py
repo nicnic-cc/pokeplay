@@ -63,3 +63,19 @@ def test_control_unnote_drops_only_the_matching_note(tmp_path):
     assert notes.drop(mem, "gym door").startswith("dropped 1 note")
     assert [n["text"] for n in mem.data["notes"]] == ["the miller wants three apples"]
 
+
+def test_a_rewritten_note_does_not_carry_a_place_the_save_never_saw(tmp_path):
+    """Written at T0 on A, saved at T1, rewritten on B: cutting after T1 drops it or leaves place A, never B."""
+    mem = memory(tmp_path)
+    mem.place = notes.where("Mossy Lane", GATE)
+    mem.note("the gate sticks in the rain", turn=5)
+    mem.data["notes"][0]["time"] = "2026-03-14T09:00:00"  # T0
+    savedAt = datetime.fromisoformat("2026-03-14T09:30:00")  # T1
+    mem.place = notes.where("Rope Pier", PIER)
+    mem.note("the gate sticks in the rain", turn=40)  # upstream refresh: new turn, same time, our stamp: place B
+    runner = SimpleNamespace(player=SimpleNamespace(memory=mem))
+
+    Runner.cutNotes(runner, savedAt, False)  # type: ignore[arg-type]
+
+    for n in mem.data["notes"]:
+        assert n.get("map") != "Rope Pier" and n.get("goal") != PIER.title, n

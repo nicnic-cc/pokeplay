@@ -4,6 +4,8 @@ A note stays in every report until newer ones push it out, so one that stopped b
 model. No code here decides that a note is stale: the facts go beside it and the model drops it with `unnote`.
 """
 
+from datetime import datetime
+
 import objectives
 
 HEADER = "  Notes you wrote earlier:"  # renderObjective's: the notes are the last lines of its block
@@ -20,9 +22,10 @@ def where(mapName: str, objective) -> dict:
 
 def stamp(notes: list, text: str, place: dict) -> None:
     """Store place with the note Memory.note just wrote or refreshed for text."""
+    now = datetime.now().isoformat(timespec="seconds")  # a refresh keeps the first time: a Load would keep the new place
     for entry in notes:
         if objectives._squash(entry.get("text", "")) == objectives._squash(text):
-            entry.update(place)
+            entry.update(place, time=now)
 
 
 def line(entry: dict, turn: int, done: set) -> str:
