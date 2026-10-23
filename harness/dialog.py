@@ -18,6 +18,7 @@ TOLD_CAP = 400    # characters of the whole conversation in the block
 TOLD_TURNS = 5    # overworld reports that show the block
 SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
+YES_NO = " - a YES/NO menu is up{cursor}: answer it with `yes` or `no`"
 MOVED_ON = (" - the box moved on to part {part} of the same long message (its text is in the report). "
             "Long speeches take many presses; that is normal, keep reading with A")
 
@@ -36,6 +37,14 @@ def withBoxExample(prompt: str) -> str:
 def lineCap(result: str) -> int:
     """How much of a result the history keeps: a box's words need more room than upstream's 180."""
     return 260 if SAYS in result or SAID in result else 180
+
+
+def menuLine(actions) -> str:
+    """A press that leaves a YES/NO up: the box waits on an answer, so its page did not move on."""
+    menu = actions._readChoice()
+    if not menu.get("open"):
+        return ""
+    return YES_NO.format(cursor=f", the cursor is on {menu['choice'].upper()}" if menu.get("choice") else "")
 
 
 class Conversation:
@@ -92,8 +101,8 @@ class Conversation:
             return None
         if button not in ("A", "B"):
             actions._menuTap(button, times)
-            return (f"pressed {button}" + (f" x{times}" if times > 1 else "") +
-                    f" - the text box ignores {button}: only A and B do anything while it is up")
+            return (f"pressed {button}" + (f" x{times}" if times > 1 else "") + (menuLine(actions) or
+                    f" - a plain text box ignores {button}; if the screenshot shows a menu, it moved the cursor"))
         said, kind, taps, after = [], "", 0, before
         for _ in range(times):
             actions._menuTap(button, 1)
@@ -112,7 +121,8 @@ class Conversation:
             return out + " - a battle started"
         if after is not None and not after["dialog"]:
             return out + " - the text box is gone; you can walk again"
-        return out + (MOVED_ON.format(part=self.part) if kind == "same" and not said else " - the box is still up")
+        return out + (menuLine(actions) or
+                      (MOVED_ON.format(part=self.part) if kind == "same" and not said else " - the box is still up"))
 
     def update(self, obs):
         """Called once per observation, after every override: mark a changed text, collect pages, close a run."""

@@ -18,7 +18,7 @@ import tiles
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
-    "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun"),
+    "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
     "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform"),
@@ -151,7 +151,10 @@ def install(player_ai):
 
     @functools.wraps(boxEffect)
     def _boxEffect(self):
-        return self.talk.heard(self.client) or boxEffect(self)  # the box's words, else upstream's line
+        said = self.talk.heard(self.client)  # the box's words, else upstream's line
+        if menu := dialog.menuLine(self):  # a question waits: its page did not move on
+            return (said if dialog.SAYS in said else "") + menu
+        return said or boxEffect(self)
 
     Actions._boxEffect = _boxEffect
 

@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
+ROOT = Path(__file__).parent.parent
+for p in (ROOT / "harness", ROOT / "vendor" / "aiPlaysPokemon", ROOT / "vendor" / "aiPlaysPokemon" / "locationTracking"):
+    sys.path.insert(0, str(p))
 from dialog import Conversation
 
 OLD = "GROCER: Apples are half price today."
@@ -75,8 +77,9 @@ THIRD = "SAILOR: Mind the gulls on the pier."
 class FakeActions:
     """Each A or B tap moves the game one step: the buffer's text after it, and whether a box is still drawn."""
 
-    def __init__(self, texts: list, boxes: list):
+    def __init__(self, texts: list, boxes: list, menus: list | None = None):
         self.texts, self.boxes, self.step = texts, boxes, -1
+        self.menus = menus or [{"open": False, "choice": None}] * len(texts)
         self.observation = SimpleNamespace(choiceOpen=False)
         self.client = self
 
@@ -86,6 +89,9 @@ class FakeActions:
 
     def screen(self) -> dict:
         return {"dialog_text": self.texts[max(self.step, 0)]}
+
+    def _readChoice(self) -> dict:
+        return self.menus[max(self.step, 0)]
 
     def _worldMark(self) -> dict:
         return {"dialog": self.boxes[max(self.step, 0)], "battle": False, "text": "", "ram": (3, 0, 5, 5)}
@@ -112,3 +118,32 @@ def test_a_direction_during_a_box_is_not_reported_as_moving_it_on():
     actions = FakeActions([NEW], [True])
     result = talk.press(actions, "UP", 3, actions._worldMark())
     assert "moved on" not in result and NEW not in result
+
+
+ASK = "MILLER: Shall I grind your wheat?"
+MENU = {"open": True, "choice": "yes"}
+
+
+def test_a_press_that_brings_up_a_yes_no_menu_says_so():
+    """At a live nurse the A that drew her question was told "moved on to part 2", the YES/NO unmentioned."""
+    talk = Conversation()
+    talk.update(obs(OLD, box=False))
+    talk.update(obs(ASK, box=True))
+    actions = FakeActions([ASK], [True], [MENU])
+    result = talk.press(actions, "A", 1, actions._worldMark())
+    assert "moved on" not in result and "YES/NO" in result
+
+
+def test_a_direction_on_a_yes_no_menu_is_not_reported_as_moving_the_box_on():
+    """Upstream's press takes a direction on a seen menu; the hooked _boxEffect must not call it a new page."""
+    import hooks
+    import player_ai
+    hooks.install(player_ai)
+    talk = Conversation()
+    talk.update(obs(OLD, box=False))
+    talk.update(obs(ASK, box=True))
+    talk.hear(ASK)
+    actions = player_ai.Actions.__new__(player_ai.Actions)  # no emulator: only what _boxEffect reads
+    vars(actions).update(talk=talk, client=FakeClient(ASK), _readChoice=lambda: {"open": True, "choice": "no"})
+    result = actions._boxEffect()
+    assert "moved on" not in result and "NO" in result
