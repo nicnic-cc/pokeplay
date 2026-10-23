@@ -29,8 +29,8 @@ USED = {
     "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
     "Actions": ("__init__", "move", "_whereNow", "_requireNoDialog", "press", "_pressEffect", "_worldMark",
                 "_menuTap", "name", "_describeRun"),
-    "Observation": ("_party", "_screenCovered", "_namingBlock"),
-    "PlayerAI": ("observe", "_stuckOnDialog"),
+    "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock"),
+    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform"),
 }
 
 
