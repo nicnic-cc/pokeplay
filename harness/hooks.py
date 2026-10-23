@@ -224,8 +224,9 @@ def _check(player_ai):
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
     Observation = player_ai.Observation
-    if "people" in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, "people"):
-        raise changed("Observation.people")
+    for field in ("people", "screenMap"):
+        if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
+            raise changed(f"Observation.{field}")
     for key, digest in UPSTREAM.items():
         cls, name = key.split(".")
         source = inspect.getsource(getattr(getattr(player_ai, cls), name))
@@ -272,15 +273,16 @@ def install(player_ai):
 
     Observation._namingBlock = _namingBlock
     Observation.people = ""   # a class default: the dataclass has no slots, instances read it
+    Observation.screenMap = ""
 
     party = Observation._party
 
     @functools.wraps(party)
     def _party(self):
         text = party(self)
-        if self.inBattle or not self.people or self._screenCovered():
+        if self.inBattle or self._screenCovered():
             return text
-        return self.people + "\n\n" + text if text else self.people
+        return "\n\n".join(block for block in (self.screenMap, self.people, text) if block)
 
     Observation._party = _party
 
@@ -295,7 +297,9 @@ def install(player_ai):
         self.actions.talk.update(obs)
         if not obs.inBattle:
             ram = self.nav._ramPos(obs.state)
-            obs.people = npcs.report(npcs.read(self.nav.client, ram), ram) if ram else ""
+            people = npcs.read(self.nav.client, ram)
+            obs.people = npcs.report(people, ram) if ram else ""
+            obs.screenMap = tiles.screenMap(ram, {p.tile for p in people}) if ram else ""
         return obs
 
     PlayerAI.observe = _observe

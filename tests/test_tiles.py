@@ -1,4 +1,4 @@
-"""harness/tiles.py: painted grids against the ROM's walls and ledges, and what a refused step ran into.
+"""harness/tiles.py: painted grids against the ROM's walls and ledges, what a refused step ran into, the screen as text.
 
 Reads only the ROM and the tileData JSONs, so it leaves the live game alone: docker exec -w /repo pp pytest tests/test_tiles.py
 """
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.noemu
 REPO = Path(__file__).resolve().parent.parent
 TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
 sys.path.insert(0, str(REPO / "harness"))
-from tiles import KINDS, LEDGES, MAP_GROUPS, ROM_BASE, blockedBy, romTiles
+from tiles import KINDS, LEDGES, MAP_GROUPS, ROM_BASE, blockedBy, romTiles, screenMap
 
 GROUPS = 43  # map groups in FireRed/LeafGreen; together they hold 425 maps
 OPEN = {1: "walkable", 3: "tall grass"}  # other painted types follow their own conventions (doors, objects)
@@ -65,6 +65,19 @@ def test_untrustedPositionNamesNothing(rom):
     """Standing on the sign at (9, 31) can't happen, so the tile ahead isn't named; nor is one off the map."""
     assert blockedBy((3, 19, 9, 31), "Right", rom) is None
     assert blockedBy((3, 19, 14, 0), "Up", rom) is None
+
+
+def test_screenMapShowsTheLedgeAbove(rom):
+    """Route 1 (14, 32): the row above @ is the ledge, and walking it west reaches open ground."""
+    _, *rows, legend = screenMap((3, 19, 14, 32), {(16, 33)}, rom).split("\n")
+    marks = [row.split(" ") for row in rows]
+    me = next((r, c) for r, row in enumerate(marks) for c, m in enumerate(row) if m == "@")
+    above = marks[me[0] - 1]
+    assert above[me[1]] == "v"
+    west = "".join(above[:me[1]]).rstrip("v")
+    assert west.endswith("?") and "." in west     # the sign ends the ledge, open ground past it
+    assert marks[me[0] + 1][me[1] + 2] == "P" and "v ^ < > ledge" in legend
+    assert screenMap((3, 19, 9, 31), (), rom) == ""  # standing on the sign: not trusted
 
 
 def allMaps(rom):
