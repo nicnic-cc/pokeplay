@@ -23,9 +23,10 @@ USED = {
                     "_dialogBlock"),
     "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform"),
 }
-# Seams in the fork: class.method -> the seam method it must still call.
+# Seams in the fork: class.method -> the seam it must still call or read.
 SEAMS = {"Actions.move": "_blockedText", "Actions.press": "_pressFirst", "Actions._pressEffect": "_boxEffect",
-         "Actions.name": "_onNamed"}
+         "Actions.name": "_onNamed", "Observation._line": "_lineCap", "Observation._dialogBlock": "DIALOG_TEXT_CAP",
+         "Navigator._walk": "self.occupied("}  # not "occupied": _walk also calls _occupiedAhead
 
 
 def _occupied(nav, ram):
