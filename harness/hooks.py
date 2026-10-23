@@ -1,13 +1,12 @@
 """Our changes to player_ai, patched in at startup so vendor/ stays close to upstream.
 
 install(player_ai) checks that every method it touches is still as expected, then patches all of
-them; a method copied from upstream is hashed, so an upstream merge that edits it stops the runner
-instead of being shadowed by a stale copy. Only harness/run.py and the tests install it.
+them; SEAMS stops the runner when upstream drops a seam call. Only harness/run.py and the tests
+install it.
 """
 
 import dataclasses
 import functools
-import hashlib
 import inspect
 import re
 
@@ -16,11 +15,6 @@ import npcs
 import offmap
 import tiles
 
-# sha256 of inspect.getsource() of each upstream method copied below. When one fires, re-copy
-# the method from upstream, redo our changes in it, and update the hash.
-UPSTREAM = {
-    "Actions.name": "e2f1c7f97e5d645aef1b2a9c910250bf509e876c3c66e814decff1bf1ab5aa97",
-}
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead"),
@@ -30,7 +24,8 @@ USED = {
     "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform"),
 }
 # Seams in the fork: class.method -> the seam method it must still call.
-SEAMS = {"Actions.move": "_blockedText", "Actions.press": "_pressFirst", "Actions._pressEffect": "_boxEffect"}
+SEAMS = {"Actions.move": "_blockedText", "Actions.press": "_pressFirst", "Actions._pressEffect": "_boxEffect",
+         "Actions.name": "_onNamed"}
 
 
 def _occupied(nav, ram):
@@ -97,31 +92,9 @@ def _makeStuck(player_ai):
     return _stuckOnDialog
 
 
-def _makeName(player_ai):
-    """Upstream's Actions.name, except that the rival gets its own name (harness/offmap.py)."""
-    ActionError, Keyboard, NamingError = player_ai.ActionError, player_ai.Keyboard, player_ai.NamingError
-
-    def name(self, args: list) -> str:
-        obs = self.observation
-        if obs is None or not obs.namingOpen:
-            raise ActionError("nothing is asking for a name right now")
-        wanted = " ".join(args).strip()
-        if not wanted:
-            raise ActionError("name needs the name to type, e.g. `name sprout`")
-        if clash := self.introNames.clash(obs.state, wanted):
-            raise ActionError(clash)
-        try:
-            result = Keyboard(self.client).enter(wanted)
-        except NamingError as exc:
-            raise ActionError(str(exc))
-        note = f" ({result['note']})" if result["note"] else ""
-        if not result["confirmed"]:
-            return (f"typed {result['name']!r}{note}, but the keyboard is still "
-                    f"open - check the screen and press A to accept it")
-        self.introNames.add(obs.state, result["name"])
-        return f"named it {result['name']!r}{note} and confirmed"
-
-    return name
+def _onNamed(self, state: dict, result: dict) -> None:
+    """The seam name calls after the keyboard accepted a name: the rival's may not repeat it."""
+    self.introNames.add(state, result["name"])
 
 
 def _check(player_ai):
@@ -153,11 +126,6 @@ def _check(player_ai):
     if "after" not in inspect.signature(player_ai.Actions._pressEffect).parameters:
         raise RuntimeError("upstream dropped the after parameter of player_ai.Actions._pressEffect: put it "
                            "back in vendor/aiPlaysPokemon")
-    for key, digest in UPSTREAM.items():
-        cls, name = key.split(".")
-        source = inspect.getsource(getattr(getattr(player_ai, cls), name))
-        if hashlib.sha256(source.encode()).hexdigest() != digest:
-            raise changed(key)
 
 
 def install(player_ai):
@@ -194,7 +162,20 @@ def install(player_ai):
         return offmap.pressEffect(before["ram"], after["ram"]) or pressEffect(self, before, after)
 
     Actions._pressEffect = _pressEffect
-    Actions.name = _makeName(player_ai)
+    Actions._onNamed = _onNamed
+
+    name = Actions.name
+
+    @functools.wraps(name)
+    def _name(self, args: list) -> str:
+        """A rival's name equal to the player's is refused before the keyboard types it."""
+        obs = self.observation
+        wanted = " ".join(args).strip()
+        if obs is not None and obs.namingOpen and wanted and (clash := self.introNames.clash(obs.state, wanted)):
+            raise player_ai.ActionError(clash)
+        return name(self, args)
+
+    Actions.name = _name
 
     describe = Actions._describeRun  # goto, heal, train and catch all answer through it
 
