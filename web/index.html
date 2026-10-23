@@ -52,6 +52,8 @@
   .save .save-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .saves .empty { padding: 4px 8px; }
   .row .meta { flex: 1; align-self: center; }
+  .row .keep { flex: none; display: flex; align-items: center; gap: 4px; }
+  .row .keep input { flex: none; margin: 0; }
   input, button { font: inherit; color: var(--text); background: #0d0d0d; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
   button { cursor: pointer; background: var(--line); }
   button:disabled { opacity: .5; cursor: default; }
@@ -74,7 +76,7 @@
       <h3>Saves</h3>
       <div class="row"><input id="save-name" placeholder="name (blank: place and time)" maxlength="60"><button id="save">Save</button></div>
       <div id="saves" class="saves" role="listbox"></div>
-      <div class="row"><span id="picked" class="meta">Pick a save to load.</span><button id="load" disabled>Load</button></div>
+      <div class="row"><span id="picked" class="meta">Pick a save to load.</span><label class="meta keep"><input type="checkbox" id="keep-notes"> Keep notes written after this save</label><button id="load" disabled>Load</button></div>
       <div id="msg"></div>
     </section>
   </div>
@@ -249,10 +251,12 @@ function pick(name) {
 }
 
 async function loadPicked() {
-  if (!picked || !confirm(`Load "${picked}"? The game goes back to that moment.`)) return;
+  const keepNotes = document.getElementById("keep-notes").checked;
+  const notes = keepNotes ? "Notes written since are kept." : "Notes written since are dropped.";
+  if (!picked || !confirm(`Load "${picked}"? The game goes back to that moment, and so do the model's progress and turn log. ${notes}`)) return;
   const load = document.getElementById("load");
   load.disabled = true;
-  if (await act("/load", { name: picked }, `Loading ${picked} (waits for the turn in flight)`)) say(`Loaded ${picked}.`);
+  if (await act("/load", { name: picked, keep_notes: keepNotes }, `Loading ${picked} (waits for the turn in flight)`)) say(`Loaded ${picked}.`);
   load.disabled = false;
 }
 

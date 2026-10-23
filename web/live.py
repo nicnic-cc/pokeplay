@@ -156,7 +156,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/save":
                 return self.save(name)
-            self.load(name)
+            self.load(name, body.get("keep_notes") is True)
         except (OSError, ValueError) as e:
             self.json(502, {"error": f"{type(e).__name__}: {e}"})
 
@@ -166,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, {"ok": True, "name": name})
         self.json(502, {"error": reply})
 
-    def load(self, name: str):
+    def load(self, name: str, keepNotes: bool = False):
         """Wait out the turn in flight, load, then put the runner back as it was."""
         if name not in stateNames():
             return self.json(404, {"error": f"no state named {name}"})
@@ -179,7 +179,7 @@ class Handler(BaseHTTPRequestHandler):
             settled = not runner("GET", "/status")[1].get("busy")
             reply = stateCommand(f"LOAD {name}") if settled else ""
             if reply == "OK":
-                runner("POST", "/loaded", json.dumps({"name": name}).encode())
+                runner("POST", "/loaded", json.dumps({"name": name, "keep_notes": keepNotes}).encode())
         finally:
             if not wasPaused:
                 runner("POST", "/resume")
