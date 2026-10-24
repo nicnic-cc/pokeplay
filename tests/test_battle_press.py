@@ -1,4 +1,4 @@
-"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on, and one on the black screen after it reaches the nurse.
+"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, and one on the black screen after it reaches the nurse.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE) and party_wiped:
 docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_battle_press.py
