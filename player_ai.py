@@ -612,6 +612,8 @@ class Actions:
         a menu the taps go there instead and the command would report success
         for nothing, so wait out a message that moves on by itself, then refuse.
         """
+        if self.client is None:
+            return
         end = time.monotonic() + BOX_WAIT
         while True:
             try:
@@ -1124,9 +1126,10 @@ class Actions:
         It deliberately does not try to work out whether the bag is already
         open, because it cannot: no address the harness knows reports the bag,
         and asking the screenshot is the question the model is already getting
-        wrong. Instead it always opens from the action menu, and the quantity
-        check next turn (PlayerAI._checkPendingItem) says plainly if that landed
-        somewhere unexpected.
+        wrong. Instead it always opens from the action menu, refuses unless
+        that menu is up (_requireActionMenu), and the quantity check next turn
+        (PlayerAI._checkPendingItem) says plainly if the taps landed somewhere
+        unexpected.
         """
         obs = self._requireBattle()
         if not args:
