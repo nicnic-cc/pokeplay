@@ -118,9 +118,9 @@ def namingBlock(state: dict, soFar: str) -> str:
     return "\n".join(lines)
 
 
-# Names the game holds (LeafGreen v1.1): the player's opens SaveBlock2, the rival's sits in SaveBlock1, and
-# PokemonStorage keeps 14 boxes of 30 BoxPokemon after its currentBox byte (padded to 4). NAMING_DEST: where the
-# intro keyboard writes its name (the player's or the rival's slot, measured on both).
+# Names the game holds (LeafGreen v1.1), via pointers as the blocks move between saves: the player's opens SaveBlock2,
+# the rival's is in SaveBlock1, and PokemonStorage keeps 14 boxes of 30 after a currentBox byte (padded to 4).
+# NAMING_DEST: the slot the intro keyboard writes, the player's or the rival's (measured on both).
 SAVE_BLOCK1_PTR, SAVE_BLOCK2_PTR, STORAGE_PTR, NAMING_DEST = 0x03005008, 0x0300500C, 0x03005010, 0x020079A0
 RIVAL_NAME, PERSON_NAME_LEN = 0x3A4C, 8
 BOXES_AT, BOX_SLOTS, BOX_MON_SIZE = 4, 14 * 30, 80
