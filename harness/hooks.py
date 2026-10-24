@@ -456,9 +456,8 @@ def install(player_ai):
     player_ai.Navigator.occupied = _occupied
     maps = rommaps.load()
     if maps is None:
-        print("rommaps: no ROM in $ROM, so the planner keeps upstream's painted maps")
-    else:
-        _planOnRom(player_ai, maps)
+        raise RuntimeError("rommaps: set $ROM to the LeafGreen .gba path; the planner only plans on the ROM's maps")
+    _planOnRom(player_ai, maps)
     _countCrossings(player_ai)
     _waitOutDoors(player_ai)
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
