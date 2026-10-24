@@ -102,18 +102,20 @@ def hold(state: str, idle: float):
     try:
         with emulatorLock():
             live = runnerStatus()  # None: no runner, so there is no live game to keep
-            if live:
-                api("/hold")  # pauses too, and from here /resume is refused
-                waitFor(lambda st: not st["busy"], 180, "the turn in flight to finish")
-                assert stateCommand(f"SAVE {SAVED}") == "OK"
-            ender = None
-            try:
+            ender, saved = None, False
+            try:  # from /hold on, whatever fails (a turn timeout, the SAVE, SIGTERM) still ends in /release
+                if live:
+                    api("/hold")  # pauses too, and from here /resume is refused
+                    waitFor(lambda st: not st["busy"], 180, "the turn in flight to finish")
+                    assert stateCommand(f"SAVE {SAVED}") == "OK"
+                    saved = True
                 ai = newPlayer()
                 loadState(ai, state)
                 ender = serve(ai, idle)
             finally:
                 if live:
-                    putBack(SAVED, wasPaused=True)
+                    if saved:  # without it no test state was loaded, and the old pre-hold save is not this game
+                        putBack(SAVED, wasPaused=True)
                     api("/release")
                     if not live["paused"]:
                         api("/resume")
@@ -140,8 +142,12 @@ def serve(ai: player_ai.PlayerAI, idle: float) -> socket.socket | None:
             except TimeoutError:
                 print("idle timeout", flush=True)
                 return None
-            msg = json.loads(conn.makefile("rb").read())
-            if msg["verb"] == "end":
+            try:
+                msg = json.loads(conn.makefile("rb").read())
+            except (OSError, ValueError):  # an empty or cut-off request: drop it, keep holding
+                conn.close()
+                continue
+            if msg.get("verb") == "end":
                 return conn
             with conn:
                 out = io.StringIO()
@@ -154,7 +160,8 @@ def serve(ai: player_ai.PlayerAI, idle: float) -> socket.socket | None:
                         print(report(ai))
                 except Exception as exc:  # noqa: BLE001 - one bad command must not drop the hold
                     out.write(f"holder error: {exc!r}\n")
-                conn.sendall(out.getvalue().encode())
+                with contextlib.suppress(OSError):  # the client left before its answer: the hold goes on
+                    conn.sendall(out.getvalue().encode())
 
 
 if __name__ == "__main__":
