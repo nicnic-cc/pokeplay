@@ -137,6 +137,7 @@ class Met:
 
     def __init__(self):
         self.last, self.local = None, {}
+        self.lastMap = None  # where self.last was first read or last changed: the game keeps it across a map load
 
     def _store(self, memory) -> dict:
         return memory.data.setdefault("talked", {}) if memory is not None else self.local
@@ -145,14 +146,17 @@ class Met:
         return set(self._store(memory).get(f"{ram[0]}-{ram[1]}", [])) if ram else set()
 
     def check(self, client, memory, people, ram, boxUp: bool) -> None:
-        """Mark the person the game last talked to, when that just changed or a box is up, and they are still
-        within REACH: the value outlives the talk, and a sign's box leaves it as it was."""
+        """Mark the person the game last talked to, when that just changed, or a box is up on the map where it
+        last changed, and they are still within REACH: the value outlives the talk and the map, and a sign's box
+        leaves it as it was."""
         if ram is None:
             return
         now = lastTalked(client)
         changed = now != self.last and self.last is not None  # a first read is old news
+        if now is not None and (changed or self.last is None):
+            self.lastMap = ram[:2]
         self.last = now if now is not None else self.last
-        if now is None or not (changed or boxUp):
+        if now is None or not (changed or (boxUp and self.lastMap == ram[:2])):
             return
         who = next((p for p in people if p.localId == now and not isThing(p)), None)
         if who is None or abs(who.tile[0] - ram[2]) + abs(who.tile[1] - ram[3]) > REACH:

@@ -9,6 +9,7 @@ from datetime import datetime
 import objectives
 
 HEADER = "  Notes you wrote earlier:"  # renderObjective's: the notes are the last lines of its block
+PLACE_KEYS = {"map", "objective", "goal"}  # what where() can store
 OURS = "  Notes you wrote earlier (when a note is no longer true, drop it with `unnote <words from it>`):"
 
 
@@ -21,10 +22,13 @@ def where(mapName: str, objective) -> dict:
 
 
 def stamp(notes: list, text: str, place: dict) -> None:
-    """Store place with the note Memory.note just wrote or refreshed for text."""
+    """Store place with the note Memory.note just wrote or refreshed for text: all of it, so a refresh in a
+    battle (no map) does not keep the old map beside the new time."""
     now = datetime.now().isoformat(timespec="seconds")  # a refresh keeps the first time: a Load would keep the new place
     for entry in notes:
         if objectives._squash(entry.get("text", "")) == objectives._squash(text):
+            for key in PLACE_KEYS - place.keys():
+                entry.pop(key, None)
             entry.update(place, time=now)
 
 
