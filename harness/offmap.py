@@ -13,6 +13,7 @@ INTRO_RAM = (0, 0, 0, 0)
 
 # After a blackout, Task_RushInjuredPokemonToCenter prints "scurried to a POKéMON CENTER" on black (LeafGreen v1.1).
 G_TASKS, TASK_SIZE, SCURRY_TASK = 0x03005090, 40, 0x0807F445
+SCURRY_SETUP = 0  # tState while it makes the text window: up to ~80 ms, and a tap then is dropped too
 SCURRY_PRINTING = (1, 4)  # tState while the text (Center, or home to Mom) prints and waits on its closing \p
 WHITEOUT_CB2 = "080566B9"  # callback2 while the screen is black before the warp
 SCURRY_WAIT = 6.0  # black before the warp (~1 s) plus the print (~2 s), with room to spare
@@ -56,7 +57,8 @@ def throughScurry(actions, button: str) -> dict | None:
     """Tap until the black screen after a blackout takes the press; the world mark from just before that tap.
 
     It drops every button until its text has printed, so one A read "nothing responded". None: not that screen.
-    Stops once the task leaves its print state, so no tap lands on the nurse's first line.
+    Waits through the task's setup state, and stops once it leaves its print state, so no tap lands on the
+    nurse's first line.
     """
     if button not in ("A", "B"):
         return None
@@ -69,6 +71,8 @@ def throughScurry(actions, button: str) -> dict | None:
             black = black or client.screen().get("callback2") == WHITEOUT_CB2
             if not black or mark is not None:
                 return mark
+        elif state == SCURRY_SETUP:
+            pass
         elif state not in SCURRY_PRINTING:
             return mark
         else:
