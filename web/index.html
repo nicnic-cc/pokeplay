@@ -57,6 +57,9 @@
   input, button { font: inherit; color: var(--text); background: #0d0d0d; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
   button { cursor: pointer; background: var(--line); }
   button:disabled { opacity: .5; cursor: default; }
+  .pad { display: grid; grid-template-columns: repeat(3, 44px) 24px repeat(2, 44px); grid-template-rows: repeat(3, 36px); gap: 4px; margin-top: 8px; }
+  .pad button { padding: 0; }
+  .pad .ab { grid-row: 2; border-radius: 999px; }
   #msg { margin-top: 8px; min-height: 1.45em; color: var(--dim); font-size: 12px; }
   #msg.err { color: var(--accent); }
 </style>
@@ -77,6 +80,15 @@
       <div class="row"><input id="save-name" placeholder="name (blank: place and time)" maxlength="60"><button id="save">Save</button></div>
       <div id="saves" class="saves" role="listbox"></div>
       <div class="row"><span id="picked" class="meta">Pick a save to load.</span><label class="meta keep"><input type="checkbox" id="keep-notes"> Keep notes written after this save</label><button id="load" disabled>Load</button></div>
+      <h3>Play by hand <span class="meta">(the first press pauses the model; Resume gives it back)</span></h3>
+      <div class="pad">
+        <button data-button="up" style="grid-area: 1 / 2">▲</button>
+        <button data-button="left" style="grid-area: 2 / 1">◀</button>
+        <button data-button="right" style="grid-area: 2 / 3">▶</button>
+        <button data-button="down" style="grid-area: 3 / 2">▼</button>
+        <button data-button="b" class="ab" style="grid-column: 5">B</button>
+        <button data-button="a" class="ab" style="grid-column: 6">A</button>
+      </div>
       <div id="msg"></div>
     </section>
   </div>
@@ -349,6 +361,17 @@ function setupControls() {
   box.onkeydown = e => { if (e.key === "Enter") submit(); };
   document.getElementById("load").onclick = loadPicked;
   document.getElementById("clear").onclick = async () => { if (await act("/clear", null, "Clearing")) say("Request cleared."); };
+
+  // One press at a time: a press sent while the model's turn finishes would queue behind it.
+  let pressing = false;
+  for (const b of document.querySelectorAll(".pad button")) b.onclick = async () => {
+    if (pressing) return;
+    pressing = true;
+    const name = b.dataset.button.toUpperCase();
+    const paused = lastStatus && lastStatus.paused;
+    if (await act("/press", { button: b.dataset.button }, paused ? `Pressing ${name}` : `Pausing the model, then pressing ${name}`)) say(`Pressed ${name}.`);
+    pressing = false;
+  };
 
   refreshStates();
   setInterval(refreshStates, 30000);  // keeps the "min ago" labels true

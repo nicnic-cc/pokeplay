@@ -26,6 +26,8 @@ MEMORIES = Path(os.environ.get("MEMORIES", "/data/memories.json"))
 STATES = Path(os.environ.get("STATES", "/data/states"))  # same variable and default as harness/savestate.lua
 RUNNER = "http://127.0.0.1:8091"
 SAVESTATE = ("127.0.0.1", 54322)
+MGBA = ("127.0.0.1", 54321)  # upstream's mgba_server.lua takes any number of clients
+BUTTONS = {"up", "down", "left", "right", "a", "b"}
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 SETTLE_SECONDS = 120  # a model turn in flight can take this long before a load may touch the emulator
 TURNS = 20
@@ -101,6 +103,13 @@ def stateCommand(line: str) -> str:
     return reply.decode("utf-8", "replace").strip()
 
 
+def tap(button: str) -> str:
+    """One press through mgba_server.lua; it answers OK or ERR|why."""
+    with socket.create_connection(MGBA, timeout=10) as s:
+        s.sendall(f"TAP|{button.upper()}\n".encode())
+        return s.recv(200).decode("utf-8", "replace").strip()
+
+
 def savedStates() -> list:
     """(name, mtime) of each saved state, newest first."""
     try:
@@ -141,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.path in ("/pause", "/resume", "/clear"):
             return self.forward("POST", self.path)
-        if self.path not in ("/request", "/save", "/load"):
+        if self.path not in ("/request", "/save", "/load", "/press"):
             return self.json(404, {"error": "not found"})
         try:
             body = json.loads(raw or b"{}")
@@ -151,6 +160,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(400, {"error": 'body must be a JSON object like {"name": ...}'})
         if self.path == "/request":
             return self.submit(raw)
+        if self.path == "/press":
+            return self.press(body.get("button"))
         name = body.get("name")
         if not isinstance(name, str) or not NAME.fullmatch(name):
             return self.json(400, {"error": "name must be letters, digits, _ or -"})
@@ -183,6 +194,29 @@ class Handler(BaseHTTPRequestHandler):
         if reply != "OK":
             return self.json(502, {"error": reply})
         self.json(200, runner("GET", "/status")[1])
+
+    def press(self, button):
+        """A human's press: the model is paused first and stays paused, so the two never press over each other."""
+        if button not in BUTTONS:
+            return self.json(400, {"error": f"button must be one of {', '.join(sorted(BUTTONS))}"})
+        with stilling:
+            try:
+                if not runner("GET", "/status")[1].get("paused", True):
+                    runner("POST", "/pause")
+                end = time.time() + SETTLE_SECONDS
+                while runner("GET", "/status")[1].get("busy") and time.time() < end:
+                    time.sleep(0.3)
+                if runner("GET", "/status")[1].get("busy"):
+                    return self.json(504, {"error": f"the turn in flight did not finish in {SETTLE_SECONDS} s"})
+            except (OSError, ValueError):
+                pass  # no runner: nothing plays, so the press can go straight in
+            try:
+                reply = tap(button)
+            except OSError as e:
+                return self.json(502, {"error": f"mGBA unreachable: {e}"})
+        if reply != "OK":
+            return self.json(502, {"error": reply})
+        self.json(200, {"ok": True, "button": button})
 
     def still(self, command: str, then=None) -> tuple[bool, str]:
         """(settled, reply): wait out the turn in flight, send command (then `then` if OK), put the runner back.
