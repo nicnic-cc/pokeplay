@@ -15,13 +15,18 @@ if str(TRACKING) not in sys.path:
 
 import pathfinder as pf
 import tiles
-from trainerExtractor import TrainerRom, _decode
+from encounterExtractor import RomReader
+from trainerExtractor import _CALL, _CALL_IF, _END, _FIXED_LEN, _GOTO, _GOTO_IF, _MAX_SCRIPT_STEPS, TrainerRom, _decode
 
 ITEMS, ITEM_SIZE = 0x083DAED4, 44  # gItems in LeafGreen U v1.1; an entry starts with its name
 FIND_ITEM = bytes([0x1A, 0x00, 0x80])  # setorcopyvar VAR_0x8000, item: how an item ball's finditem starts
 DYNAMIC = 127  # MAP_DYNAMIC: the warp leads back to wherever you came from
 COUNTER, PC = 0x80, 0x83  # behaviours: talk across a counter; a PC you use with A
 ITEM_BALL = 92
+# What a gift ball's script hands over (a starter, the dojo's, Electrode at the Power Plant, the Silph Scope).
+SET_VAR, GIVE_ITEM_VAR = 0x16, 0x8000  # setvar; giveitem's setorcopyvar (FIND_ITEM's 0x1A) loads VAR_0x8000
+SHOW_MON, GIVE_MON, WILD_BATTLE = 0x75, 0x79, 0xB6  # showmonpic, givemon, setwildbattle: species comes first
+SCRIPT_LEN = {**_FIXED_LEN, GIVE_MON: 15}
 OBSTACLES = {95: pf.CUTTABLE, 96: pf.SMASHABLE_ROCK, 97: pf.STRENGTH_BOULDER, 109: pf.BLOCKED}  # Snorlax
 PEOPLE = {64: ("Nurse", "pokemon_center"), 88: ("Mom", "pokemon_center"), 68: ("Clerk", "mart"),
           71: ("Professor Oak", "npc"), 76: ("Daisy", "npc"), 72: ("Rival", "npc")}  # by OBJ_EVENT_GFX id
@@ -64,6 +69,7 @@ class RomMaps:
         self.trainers = TrainerRom(romPath)
         self.rom = self.trainers.data
         self.names = defaultNames(self.rom)
+        self.species = RomReader(romPath)
         self.flagged = []  # (hide flag, map, grid tile, ground, painted, place tile): see show()
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
@@ -74,6 +80,46 @@ class RomMaps:
 
     def _itemName(self, item: int) -> str:
         return _decode(self.rom, ITEMS + ITEM_SIZE * item - tiles.ROM_BASE, 14) or f"item {item}"
+
+    def _giftName(self, script: int) -> str:
+        """The Pokemon or item a ball's script shows, gives or fights first, its vars set on the way; "" if none.
+
+        Walks branches breadth-first like TrainerRom.battlesInScript: the lab's ball sets the species in a var
+        and shows it in a branch.
+        """
+        rom, base = self.rom, tiles.ROM_BASE
+        u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
+        isPtr = lambda at: base <= at < base + len(rom)
+        seen, queue, vars_, steps = set(), [script], {}, 0
+        while queue and steps < _MAX_SCRIPT_STEPS:
+            pc = queue.pop(0)
+            while isPtr(pc) and pc not in seen and steps < _MAX_SCRIPT_STEPS:
+                seen.add(pc)
+                steps += 1
+                op = rom[pc - base]
+                if op == SET_VAR:
+                    vars_[u16(pc + 1)] = u16(pc + 3)
+                elif op == FIND_ITEM[0] and u16(pc + 1) == GIVE_ITEM_VAR:
+                    return self._itemName(u16(pc + 3))
+                elif op in (SHOW_MON, GIVE_MON, WILD_BATTLE):
+                    species = u16(pc + 1)
+                    species = vars_.get(species, 0) if species >= 0x4000 else species
+                    if species:
+                        return self.species.speciesName(species)
+                if op in _END:
+                    break
+                if op in (_CALL, _GOTO, _GOTO_IF, _CALL_IF):
+                    target = int.from_bytes(rom[pc - base + 1 + (op >= _GOTO_IF):][:4], "little")
+                    if isPtr(target):
+                        queue.append(target)
+                    if op == _GOTO:
+                        break
+                    pc += 5 + (op >= _GOTO_IF)
+                elif op in SCRIPT_LEN:
+                    pc += SCRIPT_LEN[op]
+                else:
+                    break
+        return ""
 
     def _map(self, bank, number, name) -> dict:
         w, h = self._size(bank, number)
@@ -107,9 +153,13 @@ class RomMaps:
             script = obj["script"]
             code = self.rom[script - tiles.ROM_BASE:script - tiles.ROM_BASE + 5] if script else b""
             ground = grid[y][x]
-            if obj["graphics"] == ITEM_BALL and code[:3] == FIND_ITEM:
+            item = ""
+            if obj["graphics"] == ITEM_BALL:
+                item = (self._itemName(int.from_bytes(code[3:5], "little")) if code[:3] == FIND_ITEM
+                        else self._giftName(script) if script else "")
+            if item:
                 grid[y][x] = pf.ITEM
-                data["items"][f"{y},{x}"] = self._itemName(int.from_bytes(code[3:5], "little"))
+                data["items"][f"{y},{x}"] = item
                 if obj["flag"]:
                     self.flagged.append((obj["flag"], name, (x, y), ground, pf.ITEM, (x, y)))
                 continue

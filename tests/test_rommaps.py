@@ -86,3 +86,15 @@ def test_fossilsWallOffTheWayNorth(planner, maps):
         assert plan["target"]["map"] == "7-3-CeruleanCity_PokemonCenter_1F", plan["target"]
     finally:
         maps.show(planner, set())
+
+
+def test_everyItemBallIsAPlace(planner, maps):
+    """A ball whose script is not finditem (a starter, a gift, the Silph Scope) is still a place named for what
+    it holds: the objective's hint says `goto bulbasaur`, and a wall there knew no such place."""
+    for (bank, number), name in maps.names.items():
+        for obj in tiles.mapEvents(maps.rom, bank, number)["objects"]:
+            x, y = obj["tile"]
+            if obj["graphics"] == rommaps.ITEM_BALL and obj["script"]:
+                assert maps.tileData[name]["items"].get(f"{y},{x}"), (name, obj["tile"])
+    lab = {mapName for mapName, *_ in planner.itemIndex["bulbasaur"]}
+    assert lab == {"4-3-PalletTown_ProfessorOaksLab"}, lab
