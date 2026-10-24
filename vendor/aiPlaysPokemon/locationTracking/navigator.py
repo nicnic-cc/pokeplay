@@ -3,7 +3,7 @@ Closed-loop navigation runtime for the LLM player.
 
 Ties together the three pieces:
     * mGBA server (button taps + screenshots + GAME_STATE), via MGBAClient,
-    * LocationTracker (template-match the screenshot to a map + tile),
+    * LocationTracker (the map name and tile from the RAM position),
     * Pathfinder (semantic plans: nearest PC, where to catch X, items, landmarks).
 
 The high-level entry points (goTo / goHeal / goCatch / collect) each run a
@@ -17,9 +17,8 @@ player isn't already facing only rotates the avatar. A full tap (16 frames)
 turns and walks; see _step for how a tap that went nowhere is told apart from a
 genuinely blocked tile, and _face for turning without walking.
 
-A battle / dialog (in_battle, or the screenshot stops matching any overworld
-map) is reported as an interruption rather than fought - the operator or a
-battle module handles that.
+A battle (in_battle) or a map the tracker can't name is reported as an
+interruption rather than fought - the operator or a battle module handles that.
 
 Usage:
     from navigator import Navigator
@@ -141,24 +140,6 @@ TURN_FRAMES = 4
 WARP_ENTRY_POLLS = 24
 WARP_SETTLE_POLLS = 20   # ~1s of "has the arrival animation finished yet"
 
-# A warp fade blanks the screen for longer than the step that triggered it, and
-# a flat frame is deliberately unmatchable, so give the fade time to clear
-# before concluding we've lost the player.
-FADE_RETRIES = 8
-FADE_RETRY_DELAY = 0.15
-
-# Calibrating a map's RAM->image offset needs proof the camera is parked: two
-# captures far enough apart that a walk animation would have moved the view
-# between them, close enough that the pair costs a fraction of one step.
-OFFSET_SAMPLES = 2
-OFFSET_SAMPLE_DELAY = 0.08
-
-# Calibration wants a stationary player, and observe() is mostly called mid-walk
-# where captures disagree and it correctly declines. Retry on later observations
-# rather than giving up, but stop eventually so an unmatchable map doesn't pay
-# for two screenshots on every single step forever.
-OFFSET_ATTEMPT_LIMIT = 6
-
 
 class Navigator:
     # Optional callable taking the RAM position (bank, number, x, y) and returning
@@ -185,13 +166,6 @@ class Navigator:
         self.facing = None           # 'Up'/'Down'/'Left'/'Right', None if unknown
         self._lastMap = None
         self._lastTile = None
-        self._wallWarned = set()
-        self._offsetAttempts = {}    # mapName -> calibration tries so far
-        self._offsetSamples = {}     # mapName -> {(ramX, ramY): (dx, dy)}
-        self._offsetProvisional = set()  # applied on one sample, still confirming
-        self._offsetChecked = set()  # maps that are measured, or can't be
-        self._offsetTriedAt = {}     # mapName -> {(ramX, ramY)} already attempted
-        self._offsetGaveUpOn = set()  # maps we've already printed the advice for
         self._warpEntry = {}         # (map, tile) -> direction that crosses it
         self._lastBlocked = None     # (ramPos, direction) of the last refused step
         self._learned = (None, [])   # (mapName, [[col, row, direction]]) refused steps added to its blockedSteps
@@ -294,388 +268,21 @@ class Navigator:
 
     # ── observation ───────────────────────────────────────────────────────
     def observe(self):
-        """One observation: (fix, state). fix is None on battle/dialog/unknown.
+        """One observation: (fix, state). fix is None in battle or on an unknown map.
 
-        `state` is the cheap POSITION dict, not full GAME_STATE. When the map is
-        registered in mapIds.json this costs one small query and no screenshot
-        at all; only unregistered maps pay for a capture and template match.
+        `state` is the cheap POSITION dict, not full GAME_STATE. The fix is the
+        RAM position: the map from its bank and number, the tile from RAM x, y.
         """
         state = self._positionState()
         if state and state.get('in_battle'):
             return None, state
 
         fix = self.tracker.locateFromState(state)
-        if fix is not None and self._calibrateOffset(fix['mapName'], state):
-            # The offset moved, so the tile we just derived was computed against
-            # the old one. Redo it - cheap, and it keeps the very first fix on a
-            # freshly measured map as correct as every later one.
-            fix = self.tracker.locateFromState(state) or fix
-        if fix is None:
-            fix = self._locateByImage(state)
         if fix:
             tile = tuple(fix['tile'])
-            self._checkStandingOnWall(fix['mapName'], tile)
             self._trackWarp(fix['mapName'], tile)
             self._lastTile = tile
         return fix, state
-
-    def _calibrateOffset(self, mapName, state):
-        """Measure this map's RAM->image offset once, then never again.
-
-        The rips in maps/ are not framed alike: interiors carry the half-screen
-        camera border the code's default assumes, the overworld ones carry a
-        2-tile border block instead, so RAM coordinates land several tiles off on
-        every town and route. That is invisible to the RAM fast path - it is
-        internally consistent, just shifted - which is how a wrong tile survives
-        long enough to plan a route through a building.
-
-        Template matching is the independent witness: it reads the tile off the
-        pixels alone, so the gap against RAM is exactly the framing error. The
-        maps this is needed for are the outdoor ones, and those are the ones
-        large enough to match, so the check lands precisely where it works.
-
-        Returns True only when a new offset was recorded, meaning the caller's
-        already-computed tile is stale.
-        """
-        # "Checked" normally means checked for good. The exception is a map
-        # whose offset is provably wrong - one that puts the player somewhere
-        # they cannot be standing. Giving up there is what wedged Route 1: the
-        # player walks in at the southern edge, where the screen straddles two
-        # maps and nothing can be matched, so every attempt fails, the default
-        # (7, 5) lands them off the bottom of a 24x40 rip, and the map stays
-        # unusable for the rest of the run - no tile, no route, no destinations.
-        # A few steps north is all it takes to get a clean match, so the map
-        # earns another round of attempts whenever the player has moved.
-        if mapName in self._offsetChecked:
-            if not self._offsetLooksWrong(mapName, state):
-                return False
-            here = self._ramPos(state)
-            if here is None or here[2:] in self._offsetTriedAt.get(mapName, ()):
-                return False
-            self._offsetChecked.discard(mapName)
-            self._offsetAttempts[mapName] = 0
-        # An entry in mapOffsets.json was measured or set deliberately; leave it
-        # alone - unless it is one this run put there provisionally.
-        if (mapName in self.tracker.mapOffsets
-                and mapName not in self._offsetProvisional):
-            self._offsetChecked.add(mapName)
-            return False
-
-        # Free evidence before paid evidence. If we just walked across a seam,
-        # the connection graph already knows which tile that lands on - no
-        # screenshot, no match - and it knows it exactly where template matching
-        # is blind. Only when the offset in force is provably wrong, so a map
-        # that is working can never be disturbed by a one-sample guess.
-        if self._offsetLooksWrong(mapName, state):
-            seam = self._offsetFromSeam(mapName, state)
-            if seam is not None and self.tracker.recordOffset(mapName, seam,
-                                                             persist=False):
-                self._offsetProvisional.add(mapName)
-                print(f'navigator: {mapName} offset {list(seam)} read off the '
-                      f'{self._lastMap} seam we just crossed - this session '
-                      f'only, until a screenshot agrees.')
-                return True
-
-        if not self.tracker.isMatchable(mapName):
-            self._offsetChecked.add(mapName)
-            return False
-
-        attempts = self._offsetAttempts.get(mapName, 0) + 1
-        self._offsetAttempts[mapName] = attempts
-
-        ram = self._ramPos(state)
-        if ram is not None:
-            self._offsetTriedAt.setdefault(mapName, set()).add(ram[2:])
-        offset = self._sampleOffset(mapName, state) if ram else None
-        if offset is None:
-            self._giveUpOnOffset(mapName, attempts)
-            return False
-
-        # Corroboration, because one confident match is not one correct match.
-        # A room whose floor tiles repeat can match at the wrong offset, at full
-        # confidence, identically every time - and those interiors are precisely
-        # the maps the default already gets right, so a bad measurement here
-        # would break something that works. Two things can vouch for a sample:
-        samples = self._offsetSamples.setdefault(mapName, {})
-        samples[ram[2:]] = offset
-
-        # ...it held at a second, different player position. A map that doesn't
-        # really scroll under the player gives a fixed match location, so its
-        # apparent offset drifts as the player does; a real framing error can't.
-        # This is the one that settles the question.
-        if sum(1 for o in samples.values() if o == offset) >= 2:
-            self._offsetChecked.add(mapName)
-            self._offsetProvisional.discard(mapName)
-            changed = self.tracker.recordOffset(mapName, offset)
-            if changed:
-                print(f'navigator: {mapName} recalibrated - the same offset '
-                      f'measured at two different positions.')
-            return changed
-
-        # ...or it rescues us from a tile the player cannot possibly be standing
-        # on. Weaker evidence - it is one match, not two - but applied straight
-        # away regardless, because the alternative is worse: a wrong offset
-        # wedges the walk loop against a wall, and a player who can't move never
-        # reaches the second position the check above wants.
-        #
-        # Applied for this session only, never written to the file. One match on
-        # a small room is exactly the measurement not to trust - a repeating
-        # floor matches confidently at the wrong place - and "standing in a
-        # wall" is not always a wrong offset: during the opening cutscene the
-        # map id is live before the player's coordinates are, which puts them in
-        # the wall at (0,0) and invites a correction to a game that has not
-        # started. Written out, that guess would follow the save forever, one
-        # square off, walking into the furniture.
-        #
-        # ...or it explains a step the game refused on ground our grid calls
-        # open. Same strength of evidence and the same session-only treatment,
-        # but it reaches the case the wall check cannot see: an offset that is
-        # wrong by several tiles and lands on walkable ground anyway, which is
-        # every mis-framed town rip, and which otherwise stays wrong all run
-        # because a wedged player never reaches the second position.
-        rescue = None
-        if self._offsetFreesAWall(mapName, ram[2:], offset):
-            rescue = 'the default had us standing inside a wall'
-        else:
-            evidence = self._blockedStepEvidence(mapName, state)
-            if evidence is not None and self._offsetExplainsABlock(
-                    mapName, ram[2:], offset, evidence):
-                rescue = (f'the game refused a {evidence[1]} step our grid '
-                          f'called open, and this offset explains it')
-        if rescue is not None:
-            self._offsetProvisional.add(mapName)
-            changed = self.tracker.recordOffset(mapName, offset, persist=False)
-            if changed:
-                print(f'navigator: {mapName} provisionally recalibrated for this '
-                      f'session - {rescue}. It will not be saved unless a second '
-                      f'position agrees.')
-            # A map that keeps rescuing itself and never agrees with itself is
-            # one whose matches aren't trustworthy. Stop paying for captures.
-            self._giveUpOnOffset(mapName, attempts)
-            return changed
-
-        self._giveUpOnOffset(mapName, attempts)
-        return False
-
-    def _sampleOffset(self, mapName, state):
-        """One offset measurement, or None if the player isn't sitting still.
-
-        The camera scrolls smoothly through a step, so a capture caught mid-walk
-        names the tile being left rather than the one being entered - a one-tile
-        error indistinguishable from a mis-framed rip. Two captures a moment
-        apart that agree mean the view is parked and the reading is real.
-        """
-        tiles = []
-        for i in range(OFFSET_SAMPLES):
-            if i:
-                time.sleep(OFFSET_SAMPLE_DELAY)
-            match = self.tracker.matchTile(self._screenshot(), mapName)
-            if match is None:
-                return None
-            tiles.append(match[0])
-        return self.tracker.measureOffset(mapName, tiles, state)
-
-    def _tilePossible(self, mapName, tile):
-        """Could the player be standing here? In bounds, and not inside a wall."""
-        info = self.pf.tileData.get(mapName)
-        if not info:
-            return True                  # no grid to contradict it
-        col, row = tile
-        if not (0 <= row < info['heightTiles'] and 0 <= col < info['widthTiles']):
-            return False
-        return info['tiles'][row][col] != BLOCKED
-
-    def _positionImpossible(self, mapName, state):
-        """Does the offset in force put the player somewhere they can't be?
-
-        Off the edge of the rip, or inside a wall. Either way the offset is
-        wrong - not suspect, wrong - because the game will not hand out a
-        position the player isn't standing on.
-        """
-        ram = self._ramPos(state)
-        if ram is None or mapName not in self.pf.tileData:
-            return False
-        dx, dy = self.tracker.offsetFor(mapName)
-        return not self._tilePossible(mapName, (ram[2] + dx, ram[3] + dy))
-
-    def _blockedStepEvidence(self, mapName, state):
-        """A step the game refused that the grid in force says should have worked.
-
-        The player is standing wherever they are standing, and a tap that moves
-        nobody means the tile ahead is solid. When our grid calls that tile open,
-        the two cannot both be right - and it is never the game that is wrong, so
-        it is our idea of where the player is. Same contradiction
-        _offsetFreesAWall reads off the tile underfoot, except this one is
-        visible from a *walkable-looking* tile, which is the case that check
-        misses entirely.
-
-        That gap is what wedged Pewter City. The rip is framed at the origin like
-        every other town, the default (7, 5) put the player seven columns and
-        five rows from the truth, and both the believed tile and the real one
-        were plain walkable ground - so nothing looked wrong, no correction fired,
-        and the walk loop spent the run replanning a route that kept pressing
-        Left into a sign it could not see.
-
-        Returns (ramTile, direction), or None when there is no contradiction.
-        """
-        if self._lastBlocked is None or mapName not in self.pf.tileData:
-            return None
-        before, direction = self._lastBlocked
-        ram = self._ramPos(state)
-        # Only a refusal we are still standing at the start of says anything
-        # about where we are now.
-        if ram is None or ram != before:
-            return None
-        dx, dy = self.tracker.offsetFor(mapName)
-        ahead = self._expectedTile((ram[2] + dx, ram[3] + dy), direction)
-        if not self._tilePossible(mapName, ahead):
-            return None                  # the grid agrees the step was blocked
-        return (ram[2:], direction)
-
-    def _offsetExplainsABlock(self, mapName, ram, offset, evidence):
-        """True if `offset` accounts for a refused step that ours cannot.
-
-        Weak on its own - plenty of wrong offsets happen to point at a wall - so
-        this only ever earns a session-only correction, and only when the offset
-        in force has already been caught contradicting the game.
-        """
-        blockedFrom, direction = evidence
-        if blockedFrom != ram:
-            return False
-        ahead = self._expectedTile((ram[0] + offset[0], ram[1] + offset[1]),
-                                   direction)
-        return not self._tilePossible(mapName, ahead)
-
-    def _offsetLooksWrong(self, mapName, state):
-        """Is the offset in force provably wrong, rather than merely unproven?
-
-        Two independent things can prove it: it puts the player somewhere they
-        cannot be standing, or it says a step the game just refused should have
-        worked. Either one licenses evidence we would otherwise hold back, since
-        the alternative is not "a safe default" but a known-wrong grid.
-        """
-        return (self._positionImpossible(mapName, state)
-                or self._blockedStepEvidence(mapName, state) is not None)
-
-    def _offsetFromSeam(self, mapName, state):
-        """The offset implied by the map edge we just walked across, or None.
-
-        A connection records the image tile on each side of a seam, so the tile
-        we are standing on now is known without looking at a single pixel - and
-        known precisely where template matching gives up, because at a boundary
-        the screen shows two maps at once and matches neither.
-
-        Edge connections are wide: `toTile` says where you land crossing at
-        `fromTile`, so crossing four tiles further along the seam lands four
-        tiles further along too. Carrying that sideways component across is the
-        difference between a measurement and an offset shifted by however far
-        off-centre we happened to be.
-        """
-        ram = self._ramPos(state)
-        if (ram is None or self._lastMap is None or self._lastTile is None
-                or self._lastMap == mapName):
-            return None
-        # An offset derived across a seam inherits the accuracy of the side we
-        # came from, so a map we were already lost on cannot vouch for the next.
-        if not self._tilePossible(self._lastMap, self._lastTile):
-            return None
-
-        for conn in self.pf.connections.get(self._lastMap, []):
-            if conn.get('toMap') != mapName or conn.get('type') != 'edge':
-                continue
-            fx, fy = conn['fromTile']
-            tx, ty = conn['toTile']
-            horizontal = conn.get('direction') in ('north', 'south')
-            # We have to have left from the seam itself. A crossing that
-            # happened mid-walk leaves _lastTile wherever the walk started, and
-            # a sideways drift into the boundary arrives somewhere this
-            # arithmetic does not predict.
-            if horizontal and self._lastTile[1] != fy:
-                continue
-            if not horizontal and self._lastTile[0] != fx:
-                continue
-            lateral = (self._lastTile[0] - fx if horizontal
-                       else self._lastTile[1] - fy)
-            landing = (tx + lateral, ty) if horizontal else (tx, ty + lateral)
-            return (landing[0] - ram[2], landing[1] - ram[3])
-        return None
-
-    def _offsetFreesAWall(self, mapName, ram, offset):
-        """True if `offset` moves us off an impossible tile onto a walkable one.
-
-        The player is never standing in a wall or off the edge of the map, so
-        when the current offset says otherwise it is the offset that's wrong.
-        """
-        if mapName not in self.pf.tileData:
-            return False
-
-        def standing(off):
-            return self._tilePossible(mapName, (ram[0] + off[0], ram[1] + off[1]))
-
-        return not standing(self.tracker.offsetFor(mapName)) and standing(offset)
-
-    def _giveUpOnOffset(self, mapName, attempts):
-        """Stop paying for captures on a map that won't yield a measurement."""
-        if attempts < OFFSET_ATTEMPT_LIMIT:
-            return
-        self._offsetChecked.add(mapName)
-        held = 'unconfirmed ' if mapName in self._offsetProvisional else ''
-        self._offsetProvisional.discard(mapName)
-        # Re-arming on a fresh position can bring us back here repeatedly, and
-        # the advice doesn't improve on being repeated.
-        if mapName in self._offsetGaveUpOn:
-            return
-        self._offsetGaveUpOn.add(mapName)
-        print(f"navigator: could not confirm {mapName}'s coordinate offset in "
-              f"{attempts} tries - keeping the {held}value "
-              f"{list(self.tracker.offsetFor(mapName))}. If routing on it "
-              f"misbehaves, set it by hand with\n"
-              f"          python mapIdMapper.py --offset {mapName} "
-              f"<imageCol> <imageRow>")
-
-    def _checkStandingOnWall(self, mapName, tile):
-        """Warn if we believe we're standing inside a wall.
-
-        The player can't be on a blocked tile, so this means our idea of where
-        they are is wrong - most often because the map image is cropped tighter
-        than the real map and the RAM coordinates need an entry in
-        mapOffsets.json. Cheap, and it catches the whole class of error.
-        """
-        if mapName in self._wallWarned:
-            return
-        info = self.pf.tileData.get(mapName)
-        if not info:
-            return
-        col, row = tile
-        if not (0 <= row < info['heightTiles'] and 0 <= col < info['widthTiles']):
-            self._wallWarned.add(mapName)
-            print(f"navigator: WARNING position {tile} is outside {mapName} "
-                  f"({info['widthTiles']}x{info['heightTiles']}). The map image "
-                  f"and the game's coordinates disagree - see mapOffsets.json.")
-            return
-        if info['tiles'][row][col] == BLOCKED:
-            self._wallWarned.add(mapName)
-            print(f"navigator: WARNING {mapName} tile {tile} is marked blocked, "
-                  f"but that's where we think we're standing. The map image is "
-                  f"probably offset from the game grid; measure it with\n"
-                  f"          python mapIdMapper.py --offset {mapName} "
-                  f"<imageCol> <imageRow>")
-
-    def _locateByImage(self, state):
-        """Screenshot and template-match, riding out a warp fade if we hit one.
-
-        Walking through a door starts a fade that outlasts the step, and a
-        flat frame is deliberately unmatchable, so a single capture right after
-        a warp reliably fails. Retry briefly before calling it an interruption.
-        """
-        for attempt in range(FADE_RETRIES):
-            fix = self.tracker.locatePlayer(self._screenshot(), gameState=state)
-            if fix is not None:
-                return fix
-            if attempt + 1 < FADE_RETRIES:
-                time.sleep(FADE_RETRY_DELAY)
-                state = self._positionState() or state
-        return None
 
     def locate(self):
         """Observe the world: returns a fix dict or None (battle/dialog/unknown)."""
@@ -757,9 +364,8 @@ class Navigator:
         # Drop the cached facing: if it was stale (a cutscene or NPC spun us)
         # the next attempt re-probes instead of re-deciding "blocked" forever.
         self.facing = None
-        # Keep it: a refused step is a fact about the world that the grid can be
-        # checked against, and _blockedStepEvidence does exactly that. Unless
-        # something stands there: it says nothing about where the walls are.
+        # Keep it: a refused step is a fact about the world. Unless something
+        # stands there: it says nothing about where the walls are.
         if not self._occupiedAhead(before, direction):
             self._lastBlocked = (before, direction)
         return 'blocked'

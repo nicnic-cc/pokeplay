@@ -90,16 +90,17 @@ def test_knownSpots(rom, bank, number, x, y, name):
     assert KINDS[behaviour][0] == name
 
 
-def test_route3OffsetAfterThePewterSeam(rom):
-    """A real run, turn 688: left Pewter at (47, 20), landed on Route 3 at RAM (0, 10); the paint matches RAM there."""
+def test_route3PositionAfterThePewterSeam(rom):
+    """A real run, turn 688: left Pewter at (47, 20), landed on Route 3 at RAM (0, 10); the planner tile is the RAM one."""
     sys.path[:0] = [str(TRACKING.parent), str(TRACKING)]
     import hooks
     import player_ai
     hooks.install(player_ai)
     nav = player_ai.Navigator(connect=False)
     nav._lastMap, nav._lastTile = "3-2-PewterCity", (47, 20)
-    nav._calibrateOffset("3-21-Route3", {"map_bank": 3, "map_number": 21, "x": 0, "y": 10})
-    assert nav.tracker.offsetFor("3-21-Route3") == (0, 0)
+    nav._positionState = lambda: {"map_bank": 3, "map_number": 21, "x": 0, "y": 10}
+    fix, _ = nav.observe()
+    assert (fix["mapName"], tuple(fix["tile"])) == ("3-21-Route3", (0, 10))
 
 
 def test_seamsFollowTheRom(rom):

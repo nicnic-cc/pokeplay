@@ -23,8 +23,8 @@ import tiles
 
 # Every class.method the patches below read, wrap or replace.
 USED = {
-    "Navigator": ("__init__", "_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset",
-                  "_checkStandingOnWall", "nearby", "_enterWarp", "_settleAfterWarp", "beatenTrainers"),
+    "Navigator": ("__init__", "_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead", "nearby",
+                  "_enterWarp", "_settleAfterWarp", "beatenTrainers"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_awaitBox", "_menuTap", "name", "_describeRun", "_readChoice", "goto",
                 "_requireNoDialog", "_boxEffect"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
@@ -254,14 +254,12 @@ def _planOnRom(player_ai, maps):
         self.connections, self.landmarks, self.instances = maps.connections, {}, {}
 
     Pathfinder._loadTileData, Pathfinder._loadConnections = _loadTileData, _loadConnections
-    LocationTracker._loadMapOffsets = lambda self, connectionDataDir: None  # upstream's file is for its map images
     trackerInit, mapFromState = LocationTracker.__init__, LocationTracker._mapFromState
 
     @functools.wraps(trackerInit)
     def _trackerInit(self, *args, **kwargs):
         trackerInit(self, *args, **kwargs)
         self._mapNameByBankNum = dict(maps.names)
-        self.mapOffsets = dict.fromkeys(maps.tileData, (0, 0))
 
     @functools.wraps(mapFromState)
     def _mapFromState(self, gameState):
@@ -269,17 +267,6 @@ def _planOnRom(player_ai, maps):
         return mapFromState(self, gameState) or self._mapNameByBankNum.get(self._bankNumFromState(gameState))
 
     LocationTracker.__init__, LocationTracker._mapFromState = _trackerInit, _mapFromState
-    Navigator._calibrateOffset = lambda self, mapName, state: False  # RAM tiles are the planner's tiles
-    standingOnWall = Navigator._checkStandingOnWall
-    warps = {(name, w["tile"]) for (bank, number), name in maps.names.items()
-             for w in tiles.mapEvents(maps.rom, bank, number)["warps"]}
-
-    @functools.wraps(standingOnWall)
-    def _checkStandingOnWall(self, mapName, tile):
-        if (mapName, tuple(tile)) not in warps:  # coming out, the game stands you on the door a moment
-            standingOnWall(self, mapName, tile)
-
-    Navigator._checkStandingOnWall = _checkStandingOnWall
     navInit = Navigator.__init__
 
     @functools.wraps(navInit)
@@ -395,7 +382,7 @@ def _check(player_ai):
     navigator = sys.modules[player_ai.Navigator.__module__]
     for cls, name in (("Pathfinder", "_loadTileData"), ("Pathfinder", "_loadConnections"), ("Pathfinder", "planToTile"),
                       ("LocationTracker", "__init__"), ("LocationTracker", "_mapFromState"),
-                      ("LocationTracker", "_bankNumFromState"), ("LocationTracker", "_loadMapOffsets")):
+                      ("LocationTracker", "_bankNumFromState")):
         if not callable(getattr(getattr(navigator, cls, None), name, None)):
             raise changed(f"Navigator's {cls}.{name}")
     Observation = player_ai.Observation
