@@ -38,7 +38,12 @@ Output:
 import json
 import os
 import heapq
+import sys
 from collections import defaultdict, deque
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "harness"))
+import rommaps  # noqa: E402
 
 
 # Tile type constants
@@ -266,8 +271,9 @@ class Pathfinder:
         # one walk; only _searchTiles reads it, so the reach cache stays static.
         self.avoid = {}
 
-        self._loadTileData(tileDataDir)
-        self._loadConnections(connectionDataDir)
+        # The ROM's maps, in RAM tiles: the painted ones (_loadTileData, _loadConnections) can be a row off.
+        maps = rommaps.need()
+        self.tileData, self.connections = maps.tileData, maps.connections
         self._loadEncounters(connectionDataDir, encounterDataDir)
         self._buildMapGraph()
         self._buildSemanticIndexes()

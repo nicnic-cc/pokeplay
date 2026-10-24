@@ -18,12 +18,11 @@ import follow
 import notes
 import npcs
 import offmap
-import rommaps
 import tiles
 
 # Every class.method the patches below read, wrap or replace.
 USED = {
-    "Navigator": ("__init__", "_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead", "nearby",
+    "Navigator": ("_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead", "nearby",
                   "_enterWarp", "_settleAfterWarp", "beatenTrainers"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_awaitBox", "_menuTap", "name", "_describeRun", "_readChoice", "goto",
                 "_requireNoDialog", "_boxEffect"),
@@ -241,55 +240,6 @@ def _makeUnnote(player_ai):
     return unnote
 
 
-def _planOnRom(player_ai, maps):
-    """Plan, track and cross warps on the ROM's map data (harness/rommaps.py): every map, in RAM tiles,
-    so no offset is ever measured. Hand-made maps were a row off at Pewter's seam to Route 3."""
-    navigator = sys.modules[player_ai.Navigator.__module__]
-    Pathfinder, LocationTracker, Navigator = navigator.Pathfinder, navigator.LocationTracker, player_ai.Navigator
-
-    def _loadTileData(self, tileDataDir):
-        self.tileData = maps.tileData
-
-    def _loadConnections(self, connectionDataDir):
-        self.connections, self.landmarks, self.instances = maps.connections, {}, {}
-
-    Pathfinder._loadTileData, Pathfinder._loadConnections = _loadTileData, _loadConnections
-    trackerInit, mapFromState = LocationTracker.__init__, LocationTracker._mapFromState
-
-    @functools.wraps(trackerInit)
-    def _trackerInit(self, *args, **kwargs):
-        trackerInit(self, *args, **kwargs)
-        self._mapNameByBankNum = dict(maps.names)
-
-    @functools.wraps(mapFromState)
-    def _mapFromState(self, gameState):
-        # upstream also wants a map image, which only the painted maps have
-        return mapFromState(self, gameState) or self._mapNameByBankNum.get(self._bankNumFromState(gameState))
-
-    LocationTracker.__init__, LocationTracker._mapFromState = _trackerInit, _mapFromState
-    navInit = Navigator.__init__
-
-    @functools.wraps(navInit)
-    def _navInit(self, *args, **kwargs):
-        navInit(self, *args, **kwargs)
-        self._warpEntry.update({(name, tuple(c["fromTile"])): c["press"]  # else _enterWarp guesses it
-                                for name, conns in self.pf.connections.items() for c in conns if "press" in c})
-
-    Navigator.__init__ = _navInit
-    observe, lastFlag = player_ai.PlayerAI.observe, max(flag for flag, *_ in maps.flagged)
-
-    @functools.wraps(observe)
-    def _observe(self):
-        # once a turn, before places: hide flags change by script (a pickup, an event), not mid-walk
-        try:
-            maps.show(self.nav.pf, {int(f, 16) for f in self.nav.client.flags(0, lastFlag).get("set", [])})
-        except (navigator.MGBAError, ConnectionError, ValueError):
-            pass  # unread flags: keep the last view, as the planner did before
-        return observe(self)
-
-    player_ai.PlayerAI.observe = _observe
-
-
 def _countCrossings(player_ai):
     """Places count each step onto another map: _pathToDirections leaves it out (the walk crosses on its own), so
     an exit one step away read '0 steps', as if already there. Only the survey's plans change, never a walk's."""
@@ -380,11 +330,8 @@ def _check(player_ai):
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
     navigator = sys.modules[player_ai.Navigator.__module__]
-    for cls, name in (("Pathfinder", "_loadTileData"), ("Pathfinder", "_loadConnections"), ("Pathfinder", "planToTile"),
-                      ("LocationTracker", "__init__"), ("LocationTracker", "_mapFromState"),
-                      ("LocationTracker", "_bankNumFromState")):
-        if not callable(getattr(getattr(navigator, cls, None), name, None)):
-            raise changed(f"Navigator's {cls}.{name}")
+    if not callable(getattr(navigator.Pathfinder, "planToTile", None)):
+        raise changed("Navigator's Pathfinder.planToTile")
     Observation = player_ai.Observation
     for field in ("people", "screenMap", "toldBlock"):
         if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
@@ -454,10 +401,6 @@ def install(player_ai):
     player_ai.WALK_VERBS.add("talk")  # a talk that went nowhere counts toward the stuck check, as goto does
 
     player_ai.Navigator.occupied = _occupied
-    maps = rommaps.load()
-    if maps is None:
-        raise RuntimeError("rommaps: set $ROM to the LeafGreen .gba path; the planner only plans on the ROM's maps")
-    _planOnRom(player_ai, maps)
     _countCrossings(player_ai)
     _waitOutDoors(player_ai)
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI

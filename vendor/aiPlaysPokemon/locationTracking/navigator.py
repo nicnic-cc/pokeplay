@@ -166,7 +166,9 @@ class Navigator:
         self.facing = None           # 'Up'/'Down'/'Left'/'Right', None if unknown
         self._lastMap = None
         self._lastTile = None
-        self._warpEntry = {}         # (map, tile) -> direction that crosses it
+        # (map, tile) -> direction that crosses it: each ROM warp's press, else _enterWarp guesses it
+        self._warpEntry = {(name, tuple(c["fromTile"])): c["press"]
+                           for name, conns in self.pf.connections.items() for c in conns if "press" in c}
         self._lastBlocked = None     # (ramPos, direction) of the last refused step
         self._learned = (None, [])   # (mapName, [[col, row, direction]]) refused steps added to its blockedSteps
         # Cleared if the server predates POSITION, or the injected client

@@ -261,3 +261,11 @@ def load(romPath: str | None = None) -> RomMaps | None:
     """RomMaps for the ROM named by $ROM (or romPath), built once; None without a ROM."""
     romPath = romPath or os.environ.get("ROM")
     return RomMaps(romPath) if romPath else None
+
+
+def need() -> RomMaps:
+    """load(), or stop: the planner only plans on the ROM's maps (no fallback, decided 2026-10-24)."""
+    maps = load()
+    if maps is None:
+        raise RuntimeError("rommaps: set $ROM to the LeafGreen .gba path; the planner only plans on the ROM's maps")
+    return maps

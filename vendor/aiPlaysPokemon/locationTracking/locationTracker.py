@@ -2,6 +2,11 @@ import cv2  # needed for template matching
 import os  # needed for file path operations
 import json  # needed to read connection / instance data
 import numpy as np  # needed for image processing
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "harness"))
+import rommaps  # noqa: E402
 
 
 class LocationTracker:
@@ -101,7 +106,7 @@ class LocationTracker:
         # Kept apart from _undersizedWarned: sharing one set meant whichever
         # warning fired first silenced the other for that map forever.
         self._ramDisagreeWarned = set()
-        self._loadMapIds(connectionDataDir)
+        self._mapNameByBankNum = dict(rommaps.need().names)  # the ROM's map list, not mapIds.json (_loadMapIds)
 
         # mapName -> (dx, dy) correcting RAM coords onto the image grid.
         self.mapOffsets = {}
@@ -528,17 +533,13 @@ class LocationTracker:
     def _mapFromState(self, gameState):
         """Resolve the authoritative mapName from game RAM, or None.
 
-        Returns None when there's no game state, no bank/number, the pair isn't
-        registered in mapIds.json, or the resolved map has no loaded image. In
-        every None case locatePlayer falls back to template-matching search.
+        Returns None when there's no game state, no bank/number, or the pair
+        isn't one of the ROM's maps. Any map counts, with or without an image.
         """
         bankNum = self._bankNumFromState(gameState)
         if bankNum is None:
             return None
-        mapName = self._mapNameByBankNum.get(bankNum)
-        if mapName is None or mapName not in self.maps:
-            return None
-        return mapName
+        return self._mapNameByBankNum.get(bankNum)
 
     def disambiguateInstance(self, mapName, gameState):
         """
