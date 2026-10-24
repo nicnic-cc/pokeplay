@@ -457,7 +457,7 @@ def install(player_ai):
     Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst
     Actions.unnote = _makeUnnote(player_ai)
-    Actions.talk = _makeTalk(player_ai)
+    Actions.talk = _makeTalk(player_ai)  # execute runs getattr(actions, verb): no other attribute may take a verb's name
     Actions.goto = _makeGoto(player_ai)
 
     boxEffect = Actions._boxEffect
