@@ -87,9 +87,10 @@ def slot(x, y, local, prev=None, flags=0x1, facing=1, group=BANK, number=NUMBER)
 class World:
     """Player and people on the real Pallet Town grid, in planner tiles."""
 
-    def __init__(self, player, people=(), leaveAt=None, eventAt=None):
+    def __init__(self, player, people=(), leaveAt=None, eventAt=None, stepIn=None):
         self.player, self.people = tuple(player), [tuple(p) for p in people]
         self.leaveAt, self.eventAt = leaveAt, eventAt   # clock when people go; tile where a script stops you
+        self.stepIn = stepIn  # (player tile, person tile): someone walks in once the player gets there
         self.clock, self.refused, self.box = 0.0, 0, False
 
     def ram(self, tile):
@@ -111,6 +112,9 @@ class World:
     def step(self, direction):
         dc, dr = STEP[direction]
         nxt = (self.player[0] + dc, self.player[1] + dr)
+        if self.stepIn and self.player == self.stepIn[0]:
+            self.people.append(self.stepIn[1])
+            self.stepIn = None
         if self.player == self.eventAt:
             self.refused, self.box = self.refused + 1, True
             return "blocked"
@@ -128,16 +132,21 @@ class World:
 
 @pytest.fixture
 def make(monkeypatch):
+    built = []
+
     def build(world: World) -> Navigator:
         monkeypatch.setattr(navmod.time, "sleep", world.sleep)
         nav = Navigator.__new__(Navigator)
-        nav.pf, nav.client, nav.facing, nav._lastBlocked = PF, world, None, None
+        nav.pf, nav.client, nav.facing, nav._learned = PF, world, None, (None, [])
+        built.append(nav)
         nav.warpStack, nav.collectedItems = [], set()
         nav.observe, nav._step, nav._boxUp = world.observe, world.step, lambda: world.box
         monkeypatch.setattr(nav, "inferCapabilities", lambda _s: set())
         monkeypatch.setattr(nav, "_gameState", dict)
         return nav
-    return build
+    yield build
+    for nav in built:  # PF is shared: a learned step must not reach the next test
+        nav._forgetLearned(None)
 
 
 def walk(nav, goal=(12, 2)):
@@ -166,7 +175,8 @@ def test_without_the_hook_people_stay_invisible_as_upstream(make):
     nav = make(World((12, 8), people=[(12, 5)]))
     nav.occupied = None
     result = walk(nav)
-    assert result["status"] == "stuck" and "blocked 4x" in result["reason"], result
+    assert result["status"] == "arrived", result  # the bump is learned as a wall and walked round
+    assert nav._learned == (TOWN, [[12, 6, "Up"]])
 
 
 def test_a_person_on_the_path_is_walked_round(make):
@@ -198,18 +208,12 @@ def test_a_scripted_stop_with_a_box_ends_the_walk_at_once(make):
     assert world.refused == 1
 
 
-def test_a_person_ahead_is_not_evidence_against_the_map_offset(monkeypatch):
-    here = (10, 10)
-    for people, recorded in (([(10, 9)], False), ([], True)):
-        world = World((here[0] + DELTA[0], here[1] + DELTA[1]), people=[(10 + DELTA[0], 9 + DELTA[1])] if people else [])
-        monkeypatch.setattr(navmod.time, "sleep", lambda _s: None)
-        nav = Navigator.__new__(Navigator)
-        nav.client, nav.facing, nav._lastBlocked = world, "Up", None
-        nav._tap = lambda *_a, **_k: None
-        monkeypatch.setattr(nav, "_ramPos", lambda *_a: (BANK, NUMBER) + here)
-        monkeypatch.setattr(nav, "_positionState", lambda: None)  # no facing from RAM: the guess stands
-        assert nav._step("Up") == "blocked"
-        assert (nav._lastBlocked is not None) == recorded
+def test_a_person_who_steps_in_the_way_is_not_learned_as_a_wall(make):
+    world = World((12, 8), stepIn=((12, 6), (12, 5)))
+    nav = make(world)
+    result = walk(nav)
+    assert result["status"] == "arrived", result
+    assert world.refused == 1 and nav._learned == (None, [])
 
 
 def names(raw, ram, mapName, beaten=lambda: set()):

@@ -169,7 +169,6 @@ class Navigator:
         # (map, tile) -> direction that crosses it: each ROM warp's press, else _enterWarp guesses it
         self._warpEntry = {(name, tuple(c["fromTile"])): c["press"]
                            for name, conns in self.pf.connections.items() for c in conns if "press" in c}
-        self._lastBlocked = None     # (ramPos, direction) of the last refused step
         self._learned = (None, [])   # (mapName, [[col, row, direction]]) refused steps added to its blockedSteps
         # Cleared if the server predates POSITION, or the injected client
         # doesn't implement it; either way we fall back to GAME_STATE.
@@ -366,10 +365,6 @@ class Navigator:
         # Drop the cached facing: if it was stale (a cutscene or NPC spun us)
         # the next attempt re-probes instead of re-deciding "blocked" forever.
         self.facing = None
-        # Keep it: a refused step is a fact about the world. Unless something
-        # stands there: it says nothing about where the walls are.
-        if not self._occupiedAhead(before, direction):
-            self._lastBlocked = (before, direction)
         return 'blocked'
 
     def _awaitChange(self, before, polls):
@@ -400,7 +395,6 @@ class Navigator:
         # STEP_SETTLE_POLLS - a full second - proving a wall that was never
         # there, which is four times longer than the wait it replaces.
         time.sleep(STEP_ANIMATION)
-        self._lastBlocked = None
         if after[:2] != before[:2]:
             # Crossed onto another map. The id flips at the start of the
             # transition, and the game picks our facing on arrival.
