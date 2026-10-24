@@ -1102,10 +1102,21 @@ class Actions:
             raise ActionError("switch needs a party member, e.g. `switch bulbasaur`")
 
         party = obs.state.get("party") or []
+        active = (obs.state.get("battle") or {}).get("player_active") or {}
+
+        def isOut(pk):
+            return all(pk.get(k) == active.get(k) for k in ("species", "nickname", "level"))
+
+        # The report prints "NOODLE (ZUBAT)", and two party members can share a
+        # nickname: the whole label is listed so that an exact copy of it wins,
+        # and the one already out goes last so a tie on the nickname alone
+        # picks someone who can actually be sent out.
         table = []
-        for i, pk in enumerate(party):
-            table.append((pk.get("nickname") or pk.get("species", "?"), i))
-            table.append((pk.get("species", "?"), i))
+        for i, pk in sorted(enumerate(party), key=lambda e: isOut(e[1])):
+            nick, species = pk.get("nickname") or pk.get("species", "?"), pk.get("species", "?")
+            table.append((f"{nick} ({species})", i))
+            table.append((nick, i))
+            table.append((species, i))
             table.append((str(i + 1), i))
         hit = _bestMatch(" ".join(args), table)
         if hit is None:
@@ -1113,12 +1124,17 @@ class Actions:
         name, index = hit
         if party[index].get("hp", 0) <= 0:
             raise ActionError(f"{name} has fainted and can't be sent out")
+        if active and isOut(party[index]):
+            raise ActionError(f"{name} is already out - name another party member")
 
         self._chooseAction(ACTION_POKEMON)
         # The party screen opens on the first slot and DOWN walks the list; the
-        # per-Pokemon menu that follows opens on SEND OUT / SHIFT.
+        # per-Pokemon menu that follows opens on SEND OUT / SHIFT. The screen
+        # fades in like the bag, and the taps sent during the fade are dropped.
+        time.sleep(BAG_FADE)
         self._menuTap("DOWN", index)
         self._menuTap("A")
+        time.sleep(BAG_MENU_DELAY)
         self._menuTap("A")
         return (f"switching to {name} (party slot {index + 1}) - check the next "
                 f"screenshot, the party menu may still be open")
