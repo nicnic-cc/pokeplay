@@ -109,10 +109,12 @@ def namingBlock(state: dict, soFar: str) -> str:
     return "\n".join(lines)
 
 
-class IntroNames:
-    """Names confirmed on the intro keyboards since the last load: the rival's may not repeat the player's.
+class GivenNames:
+    """Names the model gave: a new one on any keyboard may not repeat one in use.
 
-    The model once named both TOAST; the prompt asked for a different name and it did not listen.
+    The model once named both TOAST, and later a ZUBAT NOODLE beside its IVYSAUR NOODLE: the keyboard hides
+    the party, and the prompt asked for a new name and it did not listen. In use means given since the last
+    load, or a party nickname that is not the species name.
     """
 
     def __init__(self):
@@ -122,13 +124,19 @@ class IntroNames:
     def norm(name: str) -> str:
         return naming_screen.sanitize(name)[0]  # compared as the keyboard will type it, not as asked
 
+    def taken(self, state: dict) -> list:
+        party = [p.get("nickname") or "" for p in state.get("party") or [] if p.get("nickname") != p.get("species")]
+        return list(dict.fromkeys(self.given + [self.norm(n) for n in party if n]))
+
     def clash(self, state: dict, wanted: str) -> str:
         """Why `wanted` is refused on this keyboard, or "" to type it."""
-        if ramOf(state) != INTRO_RAM or self.norm(wanted) not in self.given:
+        if self.norm(wanted) not in self.taken(state):
             return ""
-        return (f"{self.norm(wanted)} is taken: you gave that name on the other keyboard. This one wants a "
-                "different person's name (the top of the screen says whose), so make up another")
-
-    def add(self, state: dict, name: str):
         if ramOf(state) == INTRO_RAM:
-            self.given.append(self.norm(name))
+            return (f"{self.norm(wanted)} is taken: you gave that name on the other keyboard. This one wants a "
+                    "different person's name (the top of the screen says whose), so make up another")
+        return (f"{self.norm(wanted)} is taken: one of your Pokemon or a person already has that name. "
+                f"Names in use: {', '.join(self.taken(state))}. Make up another")
+
+    def add(self, name: str):
+        self.given.append(self.norm(name))

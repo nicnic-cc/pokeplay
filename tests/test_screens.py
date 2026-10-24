@@ -81,6 +81,18 @@ def test_rival_keyboard_refuses_the_name_the_player_took(ai):
         ai.actions.execute("name", ["Toast"])
 
 
+def test_nickname_keyboard_refuses_a_name_the_party_holds(ai):
+    """The model once named a ZUBAT NOODLE beside its IVYSAUR NOODLE: the keyboard hides the party."""
+    load("route3")
+    obs = ai.observe()
+    given = [p["nickname"] for p in obs.state["party"] if p["nickname"] != p["species"]]
+    assert given, obs.state["party"]
+    obs.namingOpen = True  # no saved state has the nickname keyboard up; the refusal comes before any typing
+    ai.actions.observation = obs
+    with pytest.raises(player_ai.ActionError, match=given[0]):
+        ai.actions.execute("name", [given[0].lower()])
+
+
 def test_bedroom_is_on_the_map(ai):
     load("bedroom")
     obs = ai.observe()

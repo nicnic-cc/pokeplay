@@ -164,8 +164,8 @@ class _Spy:
 
 
 def _onNamed(self, state: dict, result: dict) -> None:
-    """The seam name calls after the keyboard accepted a name: the rival's may not repeat it."""
-    self.introNames.add(state, result["name"])
+    """The seam name calls after the keyboard accepted a name: no later name may repeat it."""
+    self.names.add(result["name"])
 
 
 UNNOTE = ("unnote", "unnote <words from a note>",
@@ -511,10 +511,10 @@ def install(player_ai):
 
     @functools.wraps(name)
     def _name(self, args: list) -> str:
-        """A rival's name equal to the player's is refused before the keyboard types it."""
+        """A name already in use is refused before the keyboard types it."""
         obs = self.observation
         wanted = " ".join(args).strip()
-        if obs is not None and obs.namingOpen and wanted and (clash := self.introNames.clash(obs.state, wanted)):
+        if obs is not None and obs.namingOpen and wanted and (clash := self.names.clash(obs.state, wanted)):
             raise player_ai.ActionError(clash)
         return name(self, args)
 
@@ -538,7 +538,7 @@ def install(player_ai):
     def _init(self, *args, **kwargs):
         init(self, *args, **kwargs)
         self.boxes = dialog.Conversation()        # what boxes said
-        self.introNames = offmap.IntroNames()     # the rival gets its own name
+        self.names = offmap.GivenNames()          # no name given twice
         self.met = npcs.Met()                     # who the model has talked to
 
     Actions.__init__ = _init
