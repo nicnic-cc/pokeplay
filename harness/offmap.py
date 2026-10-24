@@ -26,7 +26,8 @@ def markOffMap(obs, state: dict):
     if state.get("in_battle") or ramOf(state) != INTRO_RAM:
         return
     obs.dialogOpen, obs.dialogDoubted, obs.choiceOpen = True, False, False
-    obs.dialogText, obs.dialogTextLive = NOT_ON_MAP, True
+    obs.dialogText, obs.dialogTextLive = "", False  # NOTE carries the harness's words; "It says:" quotes only the game
+    obs.note = " ".join(n for n in (NOT_ON_MAP, obs.note) if n)
     obs.noDialogNotice, obs.lostOnMap = False, False
     obs.fix, obs.destinations, obs.hidden = None, [], 0
     obs.objectiveText = ""

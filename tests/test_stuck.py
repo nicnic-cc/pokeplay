@@ -1,5 +1,6 @@
 """hooks.install's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
-is) and its _describeRun wrap (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there).
+is) and its _describeRun wrap (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
+and _boxToNote (upstream's own sentence in dialogText goes to NOTE, not the quoted box text).
 
 Pure logic on fake turns, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_stuck.py
 """
@@ -99,3 +100,14 @@ def test_a_goto_to_where_you_stand_says_so():
     assert "arrived" not in said and "already" in said, said
     talked = {**here, "reason": "reached target and pressed A"}
     assert "arrived after 0 step(s)" in actions._describeRun(talked)
+
+
+@pytest.mark.parametrize("said", ["Your Pokemon have all fainted. The game is ending the battle.",
+                                  "Several turns of trying to walk in different directions have not moved you."])
+def test_harness_sentence_is_a_note_not_box_text(said):
+    obs = player_ai.Observation(turn=1, state={}, fix=None, dialogOpen=True, dialogText=said, dialogTextLive=True,
+                                note="Older warning.")
+    hooks._boxToNote(obs)
+    block = obs._dialogBlock()
+    assert "It says" not in block and "A TEXT BOX IS OPEN" in block
+    assert obs.note.endswith(" Older warning.") and said.split(".")[0] in obs.note

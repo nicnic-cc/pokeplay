@@ -165,7 +165,7 @@ class Conversation:
         if obs.dialogDoubted:
             self.doubted = True  # most likely scenery, so its "words" are an earlier box's
             return
-        # A real box has gStringVar4 text that is not the harness's own wording (dialogTextLive is set for those).
+        # A real box has gStringVar4 text; dialogTextLive marks a battle message, read live (harness words go to NOTE).
         real = obs.dialogOpen and bool(obs.dialogText) and not obs.dialogTextLive
         if real:
             if fresh:

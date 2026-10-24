@@ -362,6 +362,20 @@ def _waitOutDoors(player_ai):
 
     Navigator._enterWarp = _enterWarp
 
+# How upstream's observe starts the sentences it writes into dialogText when the game shows none of its own,
+# and what NOTE says instead (None: upstream's). Its "nothing else can happen" alone had the model `wait` a dozen turns.
+HARNESS_BOX = {"Your Pokemon have all fainted.": "Your Pokemon have all fainted. Press A to move the game's messages on "
+                                                  "until you are back at a Pokemon Center: waiting does not move them.",
+               "Several turns of trying to walk": None}
+
+
+def _boxToNote(obs):
+    """Upstream's own sentence goes to NOTE, so the box block's "It says:" quotes only the game."""
+    start = next((s for s in HARNESS_BOX if obs.dialogText.startswith(s)), None)
+    if start is not None:
+        obs.note = " ".join(n for n in (HARNESS_BOX[start] or obs.dialogText, obs.note) if n)
+        obs.dialogText, obs.dialogTextLive = "", False
+
 
 def _check(player_ai):
     """Raise RuntimeError naming the first upstream piece that is not as these hooks expect."""
@@ -407,6 +421,10 @@ def _check(player_ai):
         if method is None or seam not in inspect.getsource(method):
             raise RuntimeError(f"upstream dropped the call to {seam} in player_ai.{key}: put it back in "
                                f"vendor/aiPlaysPokemon")
+    for start in HARNESS_BOX:
+        if start not in inspect.getsource(player_ai.PlayerAI.observe):
+            raise RuntimeError(f"upstream reworded {start!r} in player_ai.PlayerAI.observe: update HARNESS_BOX "
+                               f"in harness/hooks.py")
     # a substring check can't tell: upstream's _pressEffect already has a local named after
     if "after" not in inspect.signature(player_ai.Actions._pressEffect).parameters:
         raise RuntimeError("upstream dropped the after parameter of player_ai.Actions._pressEffect: put it "
@@ -540,7 +558,9 @@ def install(player_ai):
     @functools.wraps(dialogBlock)
     def _dialogBlock(self):
         text = dialogBlock(self)
-        return text if self.dialogDoubted else text + "\n" + dialog.READ_IT  # the doubted block returns early
+        if self.dialogDoubted or not self.dialogText:  # the doubted block returns early; nothing quoted, nothing to read
+            return text
+        return text + "\n" + dialog.READ_IT
 
     Observation._dialogBlock = _dialogBlock
 
@@ -607,6 +627,7 @@ def install(player_ai):
     @functools.wraps(observe)
     def _observe(self):
         obs = observe(self)
+        _boxToNote(obs)
         offmap.markOffMap(obs, obs.state)  # title and intro are not the map
         self.actions.boxes.update(obs)
         if self.memory is not None:  # after observe: its objective block has advanced the walkthrough
