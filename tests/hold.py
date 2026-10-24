@@ -7,6 +7,8 @@ In the box, start the holder in the background, then send it commands one call a
   docker exec -w /repo pp python3 tests/hold.py end
 While held the runner is paused and refuses /resume. end, --idle seconds (600) with no command, or SIGTERM put the
 live game back and resume the runner if it was playing. The holder's own output goes to /tmp/pp-hold.log.
+The game runs on between a command's report and `save`: a moment that passes without A (a blackout after its last
+message) is gone by then, so save one command earlier.
 """
 
 import argparse
@@ -63,8 +65,6 @@ def holderAlive() -> bool:
         return False
 
 
-def ask(msg: dict) -> str:
-    """Send one request to the holder; wait for it while it is still starting (pausing waits out the turn in flight)."""
 def holderStarting() -> bool:
     """A `start` still importing has not written its PID yet; the client imports as long, so it would race it."""
     for cmd in Path("/proc").glob("[0-9]*/cmdline"):
@@ -75,6 +75,8 @@ def holderStarting() -> bool:
     return False
 
 
+def ask(msg: dict) -> str:
+    """Send one request to the holder; wait for it while it is still starting (pausing waits out the turn in flight)."""
     end = time.time() + 240
     while not SOCK.exists():
         if not (holderAlive() or holderStarting()) or time.time() > end:
