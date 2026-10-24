@@ -179,3 +179,17 @@ def test_an_item_picked_up_leaves_places_and_comes_back_after_a_load(ai, monkeyp
     assert potion not in listed()
     monkeypatch.undo()  # a Load to a save before the pickup
     assert potion in listed()
+
+
+def test_bag_potion_is_used_when_the_bag_reopens_on_another_pocket(ai):
+    """The battle bag reopens on the pocket and line it was left at (here KEY ITEMS, on CANCEL), so taps counted
+    from ITEMS closed it and the Potion stayed in the bag."""
+    load("battle_bag_on_key_items")
+    ai.actions.observation = ai.observe()
+    before = ai.client.game_state()
+    hp = before["party"][0]["hp"]
+    ai.actions.execute("bag", ["potion"])
+    time.sleep(3)
+    after = ai.client.game_state()
+    potions = [i["quantity"] for i in after["bag"]["items"] if i["name"] == "POTION"]
+    assert not potions and after["party"][0]["hp"] > hp, (potions, after["party"][0]["hp"])
