@@ -86,6 +86,12 @@ def romTiles(rom: bytes, bank: int, number: int):
 
 def romAttrs(rom: bytes, bank: int, number: int):
     """Yield (x, y, collision, attributes): behaviour in bits 0-8, encounter type in 24-26 (1 land, 2 water)."""
+    for x, y, block, attr in _romBlocks(rom, bank, number):
+        yield x, y, (block >> 10) & 3, attr
+
+
+def _romBlocks(rom: bytes, bank: int, number: int):
+    """Yield (x, y, block, attributes): the block holds metatile (bits 0-9), collision (10-11), elevation (12-15)."""
     u32 = functools.partial(_u32, rom)
     header = _header(rom, bank, number)
     width, height, _, blocks, primary, secondary = struct.unpack_from("<iiIIII", rom, u32(header) - ROM_BASE)
@@ -98,7 +104,7 @@ def romAttrs(rom: bytes, bank: int, number: int):
                 attr = u32(attrs[0] + 4 * metatile)
             else:
                 attr = u32(attrs[1] + 4 * (metatile - PRIMARY_METATILES))
-            yield x, y, (block >> 10) & 3, attr
+            yield x, y, block, attr
 
 
 @functools.cache
@@ -110,6 +116,11 @@ def _rom() -> bytes:
 @functools.cache
 def _layout(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): (collision, behaviour) for x, y, collision, behaviour in romTiles(rom, bank, number)}
+
+
+@functools.cache
+def _heights(rom: bytes, bank: int, number: int) -> dict:
+    return {(x, y): block >> 12 for x, y, block, _ in _romBlocks(rom, bank, number)}
 
 
 SEAM_SIDES = {1: "south", 2: "north", 3: "west", 4: "east"}  # MapConnection.direction; 5 and 6 are dive/emerge
@@ -190,6 +201,27 @@ BARRIER_SIDE = {0x30: "Right", 0x31: "Left", 0x32: "Up", 0x33: "Down"}
 OPPOSITE = {"Up": "Down", "Down": "Up", "Left": "Right", "Right": "Left"}
 
 
+@functools.cache
+def refusedSteps(rom: bytes, bank: int, number: int) -> dict:
+    """(x, y, direction) -> "barrier" or "height" for each step between two tiles the game refuses for that; walls,
+    ledges and water are their own rules. Follows IsMetatileDirectionallyImpassable and IsElevationMismatchAt
+    (pokefirered). Per map, not per step: a cache keyed on a fresh copy of the ROM compares all of it per lookup."""
+    layout, heights, out = _layout(rom, bank, number), _heights(rom, bank, number), {}
+    for (x, y), here in layout.items():
+        for direction, (dx, dy) in STEP.items():
+            ahead = layout.get((x + dx, y + dy))
+            if ahead is None:
+                continue  # off the edge is the next map
+            if BARRIER_SIDE.get(here[1]) == direction or BARRIER_SIDE.get(ahead[1]) == OPPOSITE[direction]:
+                out[x, y, direction] = "barrier"
+            elif ahead[1] in LEDGES or {KINDS.get(b, ("", PLAIN))[1] for b in (here[1], ahead[1])} & {WATER, WATERFALL}:
+                continue
+            # 0 goes anywhere; 15 keeps the height you had, and no open tile in the ROM has it
+            elif (a := heights[x, y]) != 0 and (b := heights[x + dx, y + dy]) not in (0, 15) and a != b:
+                out[x, y, direction] = "height"
+    return out
+
+
 def _trusted(ram: tuple, rom: bytes | None) -> dict | None:
     """The layout of ram's map, or None if there is no ROM or ram stands on a wall in it."""
     rom = _rom() if rom is None else rom
@@ -218,13 +250,14 @@ def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | Non
     ahead = layout and layout.get((x + dx, y + dy))
     if not layout or ahead is None:
         return None  # off the edge is the next map
-    here = layout[(x, y)]
+    rom = _rom() if rom is None else rom
     collision, behaviour = ahead
     name, kind = KINDS.get(behaviour, ("", PLAIN))
+    refused = refusedSteps(rom, ram[0], ram[1]).get((x, y, direction))
     if (jump := LEDGES.get(behaviour)) and jump != direction:
         return (f"hit a one-way ledge: it can only be jumped going {jump}, never climbed going {direction}. "
                 f"Walk along it to where it ends")
-    if BARRIER_SIDE.get(here[1]) == direction or BARRIER_SIDE.get(behaviour) == OPPOSITE[direction]:
+    if refused == "barrier":
         return f"hit a barrier: this edge can't be crossed going {direction}"
     if kind == WATER:
         return "hit water: you can't cross it without Surf"
@@ -232,7 +265,11 @@ def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | Non
         return "hit a waterfall: you can't climb it without Waterfall"
     if collision and kind == CHECK:
         return f"hit something to check with A ({name}): it is solid, but A while facing it reads it"
-    return "hit something solid" if collision else None
+    if collision:
+        return "hit something solid"
+    if refused == "height":
+        return f"hit a change in height: the ground ahead is on another level, so this edge can't be crossed going {direction}"
+    return None
 
 
 GRASS = {0x02, 0xD1}

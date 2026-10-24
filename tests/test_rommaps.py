@@ -4,6 +4,7 @@ Reads only the ROM and the tileData JSONs, so it leaves the live game alone: doc
 """
 
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
 sys.path.insert(0, str(REPO / "harness"))
 import rommaps
 import tiles
-from pathfinder import WALKABLE_TYPES, Pathfinder
+from pathfinder import BLOCKED, LEDGE_HOP_DIRECTION, WALKABLE_TYPES, Pathfinder
 
 
 @pytest.fixture(scope="module")
@@ -71,6 +72,39 @@ def test_talksAcrossTheCounter(planner, maps, fromMap, fromTile, category, insid
     dx, dy = tiles.STEP[face]
     assert tiles._layout(maps.rom, *map(int, inside.split("-")[:2]))[(x + dx, y + dy)][1] == rommaps.COUNTER
 
+def test_plannerStepsAreTheGames(planner, maps):
+    """Every step between two open, dry tiles of every map: the planner takes it exactly when the game does. A
+    planner that walked a barrier sent goto at Mt Moon B2F's fence about 50 times. Not compared, on purpose: a
+    tile the planner paints over (warp, person, item ball, boulder) and a ledge, which have their own rules."""
+    wrong = []
+    for (bank, number), name in maps.names.items():
+        layout, grid = tiles._layout(maps.rom, bank, number), planner._mapGrid(name)
+        painted = grid[0]
+        for (x, y), (collision, behaviour) in layout.items():
+            if collision or painted[y][x] not in WALKABLE_TYPES:
+                continue  # a wall, water, ledge, or a tile the planner paints over
+            allowed = {tile for tile, _ in planner._walkableNeighbors(grid, (x, y), set())}
+            for direction, (dx, dy) in tiles.STEP.items():
+                ahead = layout.get((x + dx, y + dy))
+                if ahead is None or ahead[0] or painted[y + dy][x + dx] not in WALKABLE_TYPES:
+                    continue
+                if painted[y + dy][x + dx] in LEDGE_HOP_DIRECTION or painted[y][x] == BLOCKED:
+                    continue
+                game = (x, y, direction) not in tiles.refusedSteps(maps.rom, bank, number)
+                if game != ((x + dx, y + dy) in allowed):
+                    wrong.append((name, (x, y), direction, "game allows" if game else "game refuses"))
+    assert not wrong, f"{len(wrong)} steps differ, first: {wrong[:5]}"
+
+
+def test_tm46IsReachedFromAbove(planner):
+    """Mt Moon B2F's TM46 stands behind a fence seen from the south: the way in is down B1F's ladder, never
+    across the fence from row 14 to row 13."""
+    plan = planner.planToItem("TM46", "1-3-MtMoon_B2F", (28, 15))
+    assert plan["found"], plan["reason"]
+    steps = plan["path"]
+    assert any(m == "1-2-MtMoon_B1F" for m, *_ in steps), steps
+    for (m, x, y), (n, x2, y2) in pairwise(steps):
+        assert not (m == n == "1-3-MtMoon_B2F" and (y, y2) == (14, 13)), ((x, y), (x2, y2))
 
 
 def test_fossilsWallOffTheWayNorth(planner, maps):

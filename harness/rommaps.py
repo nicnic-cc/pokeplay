@@ -134,7 +134,10 @@ class RomMaps:
                 grid[y][x] = pf.WARP
             elif behaviour in STEP_ON:
                 grid[y][x] = pf.BLOCKED  # entered only on purpose: a route never walks across a hole or ladder
-        data = {"mapName": name, "widthTiles": w, "heightTiles": h, "tiles": grid,
+        # The steps the game refuses between open tiles, from the rule the "hit ..." words use, so the two agree.
+        blocked = [[x, y, way] for x, y, way in tiles.refusedSteps(self.rom, bank, number)
+                   if not layout[x, y][0] and not layout[x + tiles.STEP[way][0], y + tiles.STEP[way][1]][0]]
+        data = {"mapName": name, "widthTiles": w, "heightTiles": h, "tiles": grid, "blockedSteps": blocked,
                 "items": {}, "objects": {}, "objectCategories": {}, "objectTrainers": {}}
 
         def put(tile, label, category, ids=()):

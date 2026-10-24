@@ -44,6 +44,7 @@ def test_ledgeNorthOfRoute1Start(rom):
     ((3, 0, 8, 16), "Down", "hit water"),                    # Pallet Town's pond
     ((3, 19, 9, 32), "Up", "hit something to check with A (sign)"),  # Route 1's sign by the ledge
     ((3, 0, 5, 8), "Up", "hit something solid"),            # Pallet Town, a house wall
+    ((5, 4, 1, 5), "Down", "hit a change in height"),       # Viridian Pokemon Center 1F, onto the escalator
 ])
 def test_whatStoppedTheStep(rom, ram, direction, said):
     assert (blockedBy(ram, direction, rom) or "").startswith(said)
