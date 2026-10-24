@@ -137,10 +137,12 @@ class Conversation:
         for _ in range(times):
             actions._menuTap(button, 1)
             taps += 1
-            kind = self.hear(self.read(actions.client))
+            after = actions._worldMark()
+            if after is not None:
+                after = actions._awaitBox(before, after)  # a box that closes and reopens is still talking
+            kind = self.hear(self.read(actions.client))  # after the wait: a reopened box's words
             if kind == "new":
                 said.append(self.lastHeard)
-            after = actions._worldMark()
             if after is None or not after["dialog"] or after["battle"] or menuAfterPrint(actions):
                 break
         out = f"pressed {button}" + (f" x{taps}" if taps > 1 else "")

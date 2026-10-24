@@ -100,6 +100,9 @@ class FakeActions:
     def _worldMark(self) -> dict:
         return {"dialog": self.boxes[max(self.step, 0)], "battle": False, "text": "", "ram": (3, 0, 5, 5)}
 
+    def _awaitBox(self, before: dict, after: dict) -> dict:
+        return after  # each fake step is already settled
+
 
 def openBox() -> Conversation:
     talk = Conversation()

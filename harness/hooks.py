@@ -25,7 +25,7 @@ import tiles
 USED = {
     "Navigator": ("__init__", "_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset",
                   "_checkStandingOnWall", "nearby", "_enterWarp", "_settleAfterWarp", "beatenTrainers"),
-    "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice", "goto",
+    "Actions": ("__init__", "_pressEffect", "_worldMark", "_awaitBox", "_menuTap", "name", "_describeRun", "_readChoice", "goto",
                 "_requireNoDialog", "_boxEffect"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
