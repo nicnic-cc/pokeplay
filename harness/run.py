@@ -94,7 +94,8 @@ class Runner:
         self.requestTurns, self.requestSeen, self.requestShown = requestTurns, None, 0
         player.inbox = self.inbox
         self.busy, self.doing, self.turnStart = False, None, time.monotonic()
-        self.held = False  # tests/hold.py has the emulator: /resume is refused until it lets go
+        self.held = False  # a test or the page's save/load has the emulator: /resume is refused until it lets go
+        self.holdResumes = False  # /release resumes: the runner was playing at /hold and nobody paused since
         step = player.step
 
         def tracked():  # so a test can wait for the turn in flight to finish after a pause
@@ -305,12 +306,19 @@ def handlerFor(runner: Runner):
                 else:
                     runner.loaded(text, keepNotes=body.get("keep_notes") is True)
             elif self.path == "/hold":
+                if not runner.held:
+                    runner.holdResumes = not inbox.paused
                 inbox.pause()
                 runner.held = True
             elif self.path == "/release":
-                runner.held = False
+                if runner.held and runner.holdResumes:
+                    inbox.resume()
+                runner.held = runner.holdResumes = False
             elif self.path == "/resume" and runner.held:  # else the model plays on from a test state
-                return self._send(409, {"error": "tests/hold.py holds the emulator: end the hold to resume"})
+                return self._send(409, {"error": "a test or a save holds the emulator: resume once it lets go"})
+            elif self.path == "/pause":  # a Pause during a hold outlasts it
+                inbox.pause()
+                runner.holdResumes = False
             elif self.path in ("/pause", "/resume", "/stop", "/clear"):
                 getattr(inbox, self.path[1:])()
             else:

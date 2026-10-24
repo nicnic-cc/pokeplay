@@ -56,15 +56,19 @@ def stateCommand(line: str) -> str:
 
 
 @contextlib.contextmanager
-def emulatorLock():
-    """Hold the one emulator from the pause until the live game is back; a second run waits here."""
+def emulatorLock(wait: bool = True):
+    """Hold the one emulator from the pause until the live game is back; a second run waits here.
+
+    The page's save, load and presses take it too, with wait=False: BlockingIOError while a test run has it."""
     with open(LOCK, "w") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            if not wait:
+                raise
             print("waiting for another test run to put the live game back", flush=True)
             fcntl.flock(f, fcntl.LOCK_EX)
-        yield
+        yield f
 
 
 def pytest_configure(config):
@@ -76,16 +80,29 @@ def liveGame(request):
     if all(item.get_closest_marker("noemu") for item in request.session.items):
         yield
         return
-    with emulatorLock():
+    with emulatorLock() as lock:
         if runnerStatus() is None:
-            yield
+            yield lock
             return
         pauseAndSettle()
         assert stateCommand("SAVE pretest") == "OK"
-        yield
+        yield lock
         api("/pause")
         pauseAndSettle()
         assert stateCommand("LOAD pretest") == "OK"
         api("/loaded", {"name": "pretest"})  # else the model's next report names the last test save
         api("/clear")
         api("/resume")
+
+
+@pytest.fixture
+def pageUnlocked(liveGame):
+    """The page refuses save, load and presses while a test run has the emulator lock: let go of it for one test."""
+    if liveGame is None:
+        yield
+        return
+    fcntl.flock(liveGame, fcntl.LOCK_UN)
+    try:
+        yield
+    finally:
+        fcntl.flock(liveGame, fcntl.LOCK_EX)

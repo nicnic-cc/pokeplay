@@ -18,7 +18,7 @@ HERE = Path(__file__).parent
 sys.path[:0] = ["/app", "/app/locationTracking", str(HERE.parent / "harness"), str(HERE)]
 import hooks
 import player_ai
-from conftest import api, emulatorLock, pauseAndSettle, runnerStatus, stateCommand
+from conftest import api, emulatorLock, runnerStatus, stateCommand, waitFor
 
 STATES, BOX_STATES = HERE / "states", Path("/data/states")
 DELAY = 1.5  # harness/run.py --delay: the next report's screenshot comes this long after the press
@@ -35,10 +35,13 @@ def main():
     hooks.install(player_ai)
     with emulatorLock():
         live = runnerStatus()  # None: no runner, so there is no live game to keep
-        if live:
-            pauseAndSettle()
-            assert stateCommand("SAVE pre-oneturn") == "OK"
-        try:
+        saved = False
+        try:  # from /hold on, whatever fails still ends in /release
+            if live:
+                api("/hold")  # pauses, and /resume is refused until /release
+                waitFor(lambda st: not st["busy"], 180, "the turn in flight to finish")
+                assert stateCommand("SAVE pre-oneturn") == "OK"
+                saved = True
             ai = newPlayer()
             loadState(ai, args.state)
             print(play(ai, args.command))
@@ -47,7 +50,9 @@ def main():
             print(report(ai))
         finally:
             if live:
-                putBack("pre-oneturn", live["paused"])
+                if saved:
+                    putBack("pre-oneturn")
+                api("/release")  # resumes only if the runner was playing and nobody paused since
 
 
 def newPlayer() -> player_ai.PlayerAI:
@@ -90,12 +95,10 @@ def saveAs(name: str) -> str:
     return f"saved tests/states/{name}.ss0"
 
 
-def putBack(saved: str, wasPaused: bool):
-    """Load the live game saved before, tell the runner, and resume it if it was playing."""
+def putBack(saved: str):
+    """Load the live game saved before and tell the runner; the caller's /release resumes it."""
     assert stateCommand(f"LOAD {saved}") == "OK"
     api("/loaded", {"name": saved})  # else the model's next report names the last test save
-    if not wasPaused:
-        api("/resume")
 
 
 if __name__ == "__main__":

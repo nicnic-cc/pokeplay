@@ -11,9 +11,16 @@ import urllib.error
 import pytest
 
 sys.path.insert(0, "/repo/web")
+import conftest
 import live
 
 pytestmark = pytest.mark.noemu
+
+
+@pytest.fixture(autouse=True)
+def ownLock(monkeypatch, tmp_path):
+    """The page takes the emulator lock, which this run's liveGame may hold: give it one of its own."""
+    monkeypatch.setattr(conftest, "LOCK", str(tmp_path / "emu.lock"))
 
 
 def handler():
@@ -58,9 +65,9 @@ def test_a_second_still_does_not_send_while_the_runner_is_unpaused(monkeypatch):
 
     def fakeRunner(method, path, body=None):
         with lock:
-            if path == "/pause":
+            if path in ("/pause", "/hold"):
                 world["paused"] = True
-            elif path == "/resume":
+            elif path in ("/resume", "/release"):
                 world["paused"] = False
                 events.append("resume")
             elif path == "/status":

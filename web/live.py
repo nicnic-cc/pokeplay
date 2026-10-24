@@ -3,17 +3,22 @@
 The page fetches one JPEG at a time: Safari shows a broken image for an MJPEG stream that Chrome plays.
 """
 
+import contextlib
 import json
 import os
 import re
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
+from conftest import emulatorLock  # noqa: E402 - the lock tests take while their own game is loaded
 
 PORT = 8090
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",
@@ -36,6 +41,7 @@ TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll 
 frame = b""
 newFrame = threading.Condition()
 stilling = threading.Lock()  # one save or load at a time: a second would read the runner paused and never resume it
+TESTING = (409, {"error": "a test run (pytest, one_turn.py, hold.py) has the emulator: save, load and presses wait until it ends"})
 
 
 def lastTurns() -> list:
@@ -103,13 +109,6 @@ def stateCommand(line: str) -> str:
     return reply.decode("utf-8", "replace").strip()
 
 
-def held() -> bool:
-    try:
-        return runner("GET", "/status")[1].get("held", False)
-    except (OSError, ValueError):
-        return False  # no runner, no hold
-
-
 def tap(button: str) -> str:
     """One press through mgba_server.lua; it answers OK or ERR|why."""
     with socket.create_connection(MGBA, timeout=10) as s:
@@ -159,8 +158,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.forward("POST", self.path)
         if self.path not in ("/request", "/save", "/load", "/press"):
             return self.json(404, {"error": "not found"})
-        if self.path != "/request" and held():  # the hold puts its own game back over whatever happens here
-            return self.json(409, {"error": "tests/hold.py holds the emulator: save, load and presses wait until it ends"})
         try:
             body = json.loads(raw or b"{}")
         except json.JSONDecodeError:
@@ -182,9 +179,9 @@ class Handler(BaseHTTPRequestHandler):
             self.json(502, {"error": f"{type(e).__name__}: {e}"})
 
     def save(self, name: str):
-        settled, reply = self.still(f"SAVE {name}")
-        if not settled:
-            return self.json(504, {"error": f"the turn in flight did not finish in {SETTLE_SECONDS} s"})
+        problem, reply = self.still(f"SAVE {name}")
+        if problem:
+            return self.json(*problem)
         if reply != "OK":
             return self.json(502, {"error": reply})
         self.json(200, {"ok": True, "name": name})
@@ -197,9 +194,9 @@ class Handler(BaseHTTPRequestHandler):
             if code != 200:
                 raise ValueError(f"the game loaded {name} but the runner refused it: {data.get('error', code)}")
 
-        settled, reply = self.still(f"LOAD {name}", tell)
-        if not settled:
-            return self.json(504, {"error": f"the turn in flight did not finish in {SETTLE_SECONDS} s"})
+        problem, reply = self.still(f"LOAD {name}", tell)
+        if problem:
+            return self.json(*problem)
         if reply != "OK":
             return self.json(502, {"error": reply})
         self.json(200, runner("GET", "/status")[1])
@@ -208,7 +205,11 @@ class Handler(BaseHTTPRequestHandler):
         """A human's press: the model is paused first and stays paused, so the two never press over each other."""
         if button not in BUTTONS:
             return self.json(400, {"error": f"button must be one of {', '.join(sorted(BUTTONS))}"})
-        with stilling:
+        with stilling, contextlib.ExitStack() as stack:
+            try:
+                stack.enter_context(emulatorLock(wait=False))
+            except BlockingIOError:
+                return self.json(*TESTING)
             try:
                 if not runner("GET", "/status")[1].get("paused", True):
                     runner("POST", "/pause")
@@ -227,31 +228,37 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(502, {"error": reply})
         self.json(200, {"ok": True, "button": button})
 
-    def still(self, command: str, then=None) -> tuple[bool, str]:
-        """(settled, reply): wait out the turn in flight, send command (then `then` if OK), put the runner back.
+    def still(self, command: str, then=None) -> tuple[tuple | None, str]:
+        """(problem, reply): wait out the turn in flight, send command (then `then` if OK), put the runner back.
 
+        problem is (code, body) for the page when nothing was sent: a test run has the emulator, or the turn ran on.
         A save or load in mid-turn would catch an action half done, its log line neither before nor after.
-        With the runner down there is no turn to wait out; a load still needs it to hear `then`, so that raises."""
-        with stilling:
+        With the runner down there is no turn to wait out; a load still needs it to hear `then`, so that raises.
+        The emulator lock is held to the end: a test that loads its own game waits until this is done."""
+        with stilling, contextlib.ExitStack() as stack:
             try:
-                wasPaused = runner("GET", "/status")[1].get("paused", False)
+                stack.enter_context(emulatorLock(wait=False))
+            except BlockingIOError:
+                return TESTING, ""
+            try:
+                runner("GET", "/status")
             except OSError:
                 if then:
                     raise
-                return True, stateCommand(command)
-            runner("POST", "/pause")
+                return None, stateCommand(command)
+            runner("POST", "/hold")  # pauses; /release resumes only if it was playing and nobody paused since
             try:
                 end = time.time() + SETTLE_SECONDS
                 while runner("GET", "/status")[1].get("busy") and time.time() < end:
                     time.sleep(0.3)
                 settled = not runner("GET", "/status")[1].get("busy")
+                problem = None if settled else (504, {"error": f"the turn in flight did not finish in {SETTLE_SECONDS} s"})
                 reply = stateCommand(command) if settled else ""
                 if reply == "OK" and then:
                     then()
             finally:
-                if not wasPaused:
-                    runner("POST", "/resume")
-            return settled, reply
+                runner("POST", "/release")
+            return problem, reply
 
     def submit(self, raw: bytes):
         """Forward, then wait for the feasibility verdict: the runner only shows the request as active once judged."""

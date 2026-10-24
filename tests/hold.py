@@ -6,7 +6,7 @@ In the box, start the holder in the background, then send it commands one call a
   docker exec -w /repo pp python3 tests/hold.py save NAME       (as one_turn.py --save)
   docker exec -w /repo pp python3 tests/hold.py end
 While held the runner is paused and refuses /resume. end, --idle seconds (600) with no command, or SIGTERM put the
-live game back and resume the runner if it was playing. The holder's own output goes to /tmp/pp-hold.log.
+live game back and resume the runner if it was playing and nobody paused it meanwhile. The holder's own output goes to /tmp/pp-hold.log.
 The game runs on between a command's report and `save`: a moment that passes without A (a blackout after its last
 message) is gone by then, so save one command earlier.
 """
@@ -115,10 +115,8 @@ def hold(state: str, idle: float):
             finally:
                 if live:
                     if saved:  # without it no test state was loaded, and the old pre-hold save is not this game
-                        putBack(SAVED, wasPaused=True)
-                    api("/release")
-                    if not live["paused"]:
-                        api("/resume")
+                        putBack(SAVED)
+                    api("/release")  # resumes only if the runner was playing and nobody paused since
                 print("the live game is back", flush=True)
                 if ender:  # `end` returns only once the game is back, so its caller can check /status at once
                     with ender:

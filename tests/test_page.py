@@ -47,7 +47,7 @@ def test_bad_state_names_are_refused():
     assert page("/load", {"name": "no_such_state_here"})[0] == 404
 
 
-def test_save_then_load_returns_to_the_same_tile():
+def test_save_then_load_returns_to_the_same_tile(pageUnlocked):
     if not (STATES / "bedroom.ss0").exists():
         pytest.skip("no tests/states/bedroom.ss0: remake it with tests/make_states.py")
     Path("/data/states").mkdir(parents=True, exist_ok=True)
