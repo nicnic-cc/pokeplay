@@ -93,6 +93,20 @@ def test_nickname_keyboard_refuses_a_name_the_party_holds(ai):
         ai.actions.execute("name", [given[0].lower()])
 
 
+@pytest.mark.parametrize("state, held", [("pc_boxed", "NOODLE"),  # a ZUBAT named NOODLE in box 1
+                                         ("route3", "AAAAAAA")])  # the player's name, and the rival's
+def test_nickname_keyboard_refuses_a_name_the_game_holds(ai, state, held):
+    """In use is more than the party and names given since the last load: the boxes, the player and the rival."""
+    load(state)
+    obs = ai.observe()
+    obs.state["party"] = []  # only the game's RAM can know the name
+    obs.namingOpen = True
+    ai.actions.observation = obs
+    ai.actions.names.given.clear()
+    with pytest.raises(player_ai.ActionError, match=held):
+        ai.actions.execute("name", [held.lower()])
+
+
 def test_bedroom_is_on_the_map(ai):
     load("bedroom")
     obs = ai.observe()

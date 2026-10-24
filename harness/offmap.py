@@ -4,10 +4,14 @@ Upstream takes that for a real map and offers walking; these hooks tell the mode
 Map 0,0 is a link-battle room no single-player game can be in, so the test needs no per-ROM screen ids.
 """
 
+import functools
+import os
 import struct
 import time
 
 import naming_screen
+from mgba_client import gen3_decode
+from rommaps import RomReader
 
 INTRO_RAM = (0, 0, 0, 0)
 
@@ -113,12 +117,44 @@ def namingBlock(state: dict, soFar: str) -> str:
     return "\n".join(lines)
 
 
+# Names the game holds (LeafGreen v1.1): the player's opens SaveBlock2, the rival's sits in SaveBlock1, and
+# PokemonStorage keeps 14 boxes of 30 BoxPokemon after its currentBox byte (padded to 4).
+SAVE_BLOCK1_PTR, SAVE_BLOCK2_PTR, STORAGE_PTR = 0x03005008, 0x0300500C, 0x03005010
+RIVAL_NAME, PERSON_NAME_LEN = 0x3A4C, 8
+BOXES_AT, BOX_SLOTS, BOX_MON_SIZE = 4, 14 * 30, 80
+NICKNAME, NICKNAME_LEN, FLAGS = 8, 10, 19  # flags: bit 0 bad egg, bit 1 has a species, bit 2 egg
+HAS_SPECIES, NOT_A_MON = 0x2, 0x5
+
+
+@functools.cache
+def speciesNames() -> frozenset:
+    """Every species name, as a Pokemon nobody nicknamed is called."""
+    rom = RomReader(os.environ["ROM"])
+    return frozenset(rom.speciesName(sid) for sid in range(1, 440))
+
+
+def heldNames(client, intro: bool) -> list:
+    """Names in use in the game's RAM that the party does not show: boxed nicknames, and once past the intro
+    the player's and the rival's (on the intro keyboards the player's is a preset; GivenNames covers those)."""
+    ptr = lambda at: struct.unpack("<I", client.peek(at, 4))[0]
+    names = []
+    if not intro:
+        names += [gen3_decode(client.read_range(ptr(SAVE_BLOCK2_PTR), PERSON_NAME_LEN)),
+                  gen3_decode(client.read_range(ptr(SAVE_BLOCK1_PTR) + RIVAL_NAME, PERSON_NAME_LEN))]
+    boxes = client.read_range(ptr(STORAGE_PTR) + BOXES_AT, BOX_SLOTS * BOX_MON_SIZE)
+    for at in range(0, len(boxes), BOX_MON_SIZE):
+        mon = boxes[at:at + BOX_MON_SIZE]
+        if mon[FLAGS] & HAS_SPECIES and not mon[FLAGS] & NOT_A_MON:
+            names.append(gen3_decode(mon[NICKNAME:NICKNAME + NICKNAME_LEN]))
+    return [n for n in names if n.strip() and n not in speciesNames()]
+
+
 class GivenNames:
     """Names the model gave: a new one on any keyboard may not repeat one in use.
 
     The model once named both TOAST, and later a ZUBAT NOODLE beside its IVYSAUR NOODLE: the keyboard hides
     the party, and the prompt asked for a new name and it did not listen. In use means given since the last
-    load, or a party nickname that is not the species name.
+    load, a party or boxed nickname that is not the species name, or the player's or rival's name (heldNames).
     """
 
     def __init__(self):
@@ -128,19 +164,19 @@ class GivenNames:
     def norm(name: str) -> str:
         return naming_screen.sanitize(name)[0]  # compared as the keyboard will type it, not as asked
 
-    def taken(self, state: dict) -> list:
+    def taken(self, state: dict, held: list = ()) -> list:
         party = [p.get("nickname") or "" for p in state.get("party") or [] if p.get("nickname") != p.get("species")]
-        return list(dict.fromkeys(self.given + [self.norm(n) for n in party if n]))
+        return list(dict.fromkeys(self.given + [self.norm(n) for n in [*party, *held] if n]))
 
-    def clash(self, state: dict, wanted: str) -> str:
-        """Why `wanted` is refused on this keyboard, or "" to type it."""
-        if self.norm(wanted) not in self.taken(state):
+    def clash(self, state: dict, wanted: str, held: list = ()) -> str:
+        """Why `wanted` is refused on this keyboard, or "" to type it. `held`: heldNames."""
+        if self.norm(wanted) not in self.taken(state, held):
             return ""
         if ramOf(state) == INTRO_RAM:
             return (f"{self.norm(wanted)} is taken: you gave that name on the other keyboard. This one wants a "
                     "different person's name (the top of the screen says whose), so make up another")
         return (f"{self.norm(wanted)} is taken: one of your Pokemon or a person already has that name. "
-                f"Names in use: {', '.join(self.taken(state))}. Make up another")
+                f"Names in use: {', '.join(self.taken(state, held))}. Make up another")
 
     def add(self, name: str):
         self.given.append(self.norm(name))
