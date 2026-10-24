@@ -32,7 +32,7 @@ USED = {
     "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record", "_objectiveBlock", "_exits"),
     "Brain": ("__init__", "decide", "_chat"),
 }
-# Seams in the fork: class.method -> the seam it must still call or read.
+# Seams the patches rely on: class.method -> what it must still call or read.
 SEAMS = {"Actions.move": "_blockedText", "Actions.press": "_pressFirst", "Actions._pressEffect": "_boxEffect",
          "Actions.name": "_onNamed", "Observation._line": "_lineCap", "Observation._dialogBlock": "DIALOG_TEXT_CAP",
          "PlayerAI._log": "self._record(", "Navigator._walk": "self.occupied("}  # not "occupied": _walk also calls _occupiedAhead
