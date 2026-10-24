@@ -113,12 +113,27 @@ def _rom() -> bytes:
     return open(path, "rb").read() if path else b""
 
 
-@functools.cache
+def _romCache(f):
+    """functools.cache, keyed on the ROM's hash instead of its bytes. A caller holding its own copy of the ROM
+    (a second RomMaps reads the file again) has equal bytes in another object, and a cache keyed on bytes
+    compares all 16 MB on every hit. Python keeps a bytes object's hash once computed, so this costs nothing."""
+    cache = {}
+
+    @functools.wraps(f)
+    def cached(rom: bytes, *args):
+        key = (hash(rom), len(rom), *args)
+        if key not in cache:
+            cache[key] = f(rom, *args)
+        return cache[key]
+    return cached
+
+
+@_romCache
 def _layout(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): (collision, behaviour) for x, y, collision, behaviour in romTiles(rom, bank, number)}
 
 
-@functools.cache
+@_romCache
 def _heights(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): block >> 12 for x, y, block, _ in _romBlocks(rom, bank, number)}
 
@@ -166,7 +181,7 @@ HIDDEN_ITEM = 7  # BgEvent.kind; 1-4 can only be read facing north, south, east,
 FACING = {0: None, 1: "Up", 2: "Down", 3: "Right", 4: "Left"}
 
 
-@functools.cache
+@_romCache
 def mapEvents(rom: bytes, bank: int, number: int) -> dict:
     """The map's events from its ROM header, in RAM tiles: warps (doors, stairs), objects (people, trainers,
     item balls), signs and hidden items. Struct layouts: MapEvents and friends in pokefirered's global.fieldmap.h."""
@@ -201,11 +216,11 @@ BARRIER_SIDE = {0x30: "Right", 0x31: "Left", 0x32: "Up", 0x33: "Down"}
 OPPOSITE = {"Up": "Down", "Down": "Up", "Left": "Right", "Right": "Left"}
 
 
-@functools.cache
+@_romCache
 def refusedSteps(rom: bytes, bank: int, number: int) -> dict:
     """(x, y, direction) -> "barrier" or "height" for each step between two tiles the game refuses for that; walls,
     ledges and water are their own rules. Follows IsMetatileDirectionallyImpassable and IsElevationMismatchAt
-    (pokefirered). Per map, not per step: a cache keyed on a fresh copy of the ROM compares all of it per lookup."""
+    (pokefirered). Per map, not per step."""
     layout, heights, out = _layout(rom, bank, number), _heights(rom, bank, number), {}
     for (x, y), here in layout.items():
         for direction, (dx, dy) in STEP.items():
