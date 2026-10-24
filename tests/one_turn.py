@@ -4,6 +4,7 @@ is `press`), wait the runner's turn delay, print the result and the next turn's 
 In the box: docker exec -w /repo pp python3 tests/one_turn.py STATE COMMAND... [--save NAME]
 e.g. one_turn.py bedroom a, or one_turn.py bedroom goto Pallet Town
 --save NAME writes the game as it is after the press to tests/states/NAME.ss0, so that moment can be replayed.
+Several commands in a row, inspected between them: tests/hold.py.
 """
 
 import argparse
@@ -33,42 +34,68 @@ def main():
         sys.exit(f"no tests/states/{args.state}.ss0 (ls tests/states)")
     hooks.install(player_ai)
     with emulatorLock():
-        play(args)
-
-
-def play(args):
-    live = runnerStatus()  # None: no runner, so there is no live game to keep
-    if live:
-        pauseAndSettle()
-        assert stateCommand("SAVE pre-oneturn") == "OK"
-    try:
-        tmp = Path(tempfile.mkdtemp())
-        cfg = player_ai.Config()
-        cfg.memoriesPath, cfg.logPath, cfg.screenshotPath = tmp / "m.json", tmp / "run.jsonl", tmp / "shot.png"
-        ai = player_ai.PlayerAI(cfg)
-        # test_ names: the runner's boot skips them when it picks the newest state
-        shutil.copy(STATES / f"{args.state}.ss0", BOX_STATES / f"test_{args.state}.ss0")
-        assert stateCommand(f"LOAD test_{args.state}") == "OK"
-        time.sleep(0.5)
-        ai.actions.observation = ai.observe()
-        line = " ".join(args.command)
-        verb, words = ("press", args.command) if len(args.command) == 1 else player_ai.parseCommand(line) or (line, [])
-        try:
-            print("RESULT:", ai.actions.execute(verb, words))
-        except player_ai.ActionError as exc:  # the runner tells the model this, as here
-            print(f"RESULT: that didn't work: {exc}")
-        time.sleep(DELAY)
-        if args.save:
-            assert stateCommand(f"SAVE test_{args.save}") == "OK"
-            shutil.copy(BOX_STATES / f"test_{args.save}.ss0", STATES / f"{args.save}.ss0")
-            print(f"saved tests/states/{args.save}.ss0")
-        print(ai.observe().render(cfg, ai.history))
-    finally:
+        live = runnerStatus()  # None: no runner, so there is no live game to keep
         if live:
-            assert stateCommand("LOAD pre-oneturn") == "OK"
-            api("/loaded", {"name": "pre-oneturn"})  # else the model's next report names the last test save
-            if not live["paused"]:
-                api("/resume")
+            pauseAndSettle()
+            assert stateCommand("SAVE pre-oneturn") == "OK"
+        try:
+            ai = newPlayer()
+            loadState(ai, args.state)
+            print(play(ai, args.command))
+            if args.save:
+                print(saveAs(args.save))
+            print(report(ai))
+        finally:
+            if live:
+                putBack("pre-oneturn", live["paused"])
+
+
+def newPlayer() -> player_ai.PlayerAI:
+    tmp = Path(tempfile.mkdtemp())
+    cfg = player_ai.Config()
+    cfg.memoriesPath, cfg.logPath, cfg.screenshotPath = tmp / "m.json", tmp / "run.jsonl", tmp / "shot.png"
+    return player_ai.PlayerAI(cfg)
+
+
+def loadState(ai: player_ai.PlayerAI, state: str):
+    # test_ names: the runner's boot skips them when it picks the newest state
+    shutil.copy(STATES / f"{state}.ss0", BOX_STATES / f"test_{state}.ss0")
+    assert stateCommand(f"LOAD test_{state}") == "OK"
+    time.sleep(0.5)
+
+
+def play(ai: player_ai.PlayerAI, command: list[str]) -> str:
+    """One command as PlayerAI.step plays it, minus the model: its history entry is what the next report lists."""
+    ai.turn += 1
+    ai.actions.turn = ai.turn
+    obs = ai.observe()
+    ai.actions.observation = obs
+    line = " ".join(command)
+    verb, words = ("press", command) if len(command) == 1 else player_ai.parseCommand(line) or (line, [])
+    result = ai._perform(verb, words, obs)
+    ai._setPursuit(verb, words, result, obs.state)
+    ai.history.append({"turn": ai.turn, "action": f"{verb} {' '.join(words)}".strip(), "result": result,
+                       "think": "", "inBattle": obs.inBattle})
+    time.sleep(DELAY)
+    return f"RESULT: {result}"
+
+
+def report(ai: player_ai.PlayerAI) -> str:
+    return ai.observe().render(ai.cfg, ai.history)
+
+
+def saveAs(name: str) -> str:
+    assert stateCommand(f"SAVE test_{name}") == "OK"
+    shutil.copy(BOX_STATES / f"test_{name}.ss0", STATES / f"{name}.ss0")
+    return f"saved tests/states/{name}.ss0"
+
+
+def putBack(saved: str, wasPaused: bool):
+    """Load the live game saved before, tell the runner, and resume it if it was playing."""
+    assert stateCommand(f"LOAD {saved}") == "OK"
+    api("/loaded", {"name": saved})  # else the model's next report names the last test save
+    if not wasPaused:
+        api("/resume")
 
 
 if __name__ == "__main__":

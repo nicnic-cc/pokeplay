@@ -94,6 +94,7 @@ class Runner:
         self.requestTurns, self.requestSeen, self.requestShown = requestTurns, None, 0
         player.inbox = self.inbox
         self.busy, self.doing, self.turnStart = False, None, time.monotonic()
+        self.held = False  # tests/hold.py has the emulator: /resume is refused until it lets go
         step = player.step
 
         def tracked():  # so a test can wait for the turn in flight to finish after a pause
@@ -253,7 +254,8 @@ class Runner:
     def status(self) -> dict:
         req, verdict = self.inbox.request, self.inbox.verdict
         shown = self.requestShown if req is self.requestSeen else 0  # ageRequest counts a new request from its first observe
-        return {"running": self.thread.is_alive(), "paused": self.inbox.paused, "busy": self.busy,
+        return {"running": self.thread.is_alive(), "paused": self.inbox.paused, "held": self.held,
+                "busy": self.busy,
                 "doing": self.doing, "busy_for": round(time.monotonic() - self.turnStart, 1) if self.busy else None,
                 "turn": self.player.turn, "request": req.text if req else None,
                 "verdict": verdict.__dict__ if verdict else None, "notice": self.notice,
@@ -302,6 +304,13 @@ def handlerFor(runner: Runner):
                     return self._send(409, {"error": "a turn is in flight"})
                 else:
                     runner.loaded(text, keepNotes=body.get("keep_notes") is True)
+            elif self.path == "/hold":
+                inbox.pause()
+                runner.held = True
+            elif self.path == "/release":
+                runner.held = False
+            elif self.path == "/resume" and runner.held:  # else the model plays on from a test state
+                return self._send(409, {"error": "tests/hold.py holds the emulator: end the hold to resume"})
             elif self.path in ("/pause", "/resume", "/stop", "/clear"):
                 getattr(inbox, self.path[1:])()
             else:
