@@ -103,6 +103,13 @@ def stateCommand(line: str) -> str:
     return reply.decode("utf-8", "replace").strip()
 
 
+def held() -> bool:
+    try:
+        return runner("GET", "/status")[1].get("held", False)
+    except (OSError, ValueError):
+        return False  # no runner, no hold
+
+
 def tap(button: str) -> str:
     """One press through mgba_server.lua; it answers OK or ERR|why."""
     with socket.create_connection(MGBA, timeout=10) as s:
@@ -152,6 +159,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.forward("POST", self.path)
         if self.path not in ("/request", "/save", "/load", "/press"):
             return self.json(404, {"error": "not found"})
+        if self.path != "/request" and held():  # the hold puts its own game back over whatever happens here
+            return self.json(409, {"error": "tests/hold.py holds the emulator: save, load and presses wait until it ends"})
         try:
             body = json.loads(raw or b"{}")
         except json.JSONDecodeError:
