@@ -92,3 +92,23 @@ def test_a_on_the_scurried_screen_opens_the_nurse(delay):
     result = ai._perform("press", ["a"], obs)
     assert "nothing responded" not in result, result
     assert ai.client.peek(0x03000EB1, 1)[0] != 0, result  # dialog.FIELD_BOX: the nurse's box is up
+
+
+def test_the_nurse_after_a_blackout_heals_then_lets_go():
+    """The heal animates under her unchanged first line, and her last page's A closes a box still fading: neither is "part N"."""
+    ai = newPlayer()
+    loadState(ai, "party_wiped")
+    results = []
+    for _ in range(12):
+        obs = ai.observe()
+        ai.actions.observation = obs
+        results.append(ai._perform("press", ["a"], obs))
+        if "First, you should restore" in results[-1] or len(results) > 9:
+            break
+    for _ in range(3):  # the heal, her second page, the box closing
+        obs = ai.observe()
+        ai.actions.observation = obs
+        results.append(ai._perform("press", ["a"], obs))
+    tail = results[-5:]
+    assert "healed" in results[-3] and "part 2" not in results[-3], tail
+    assert "text box is gone" in results[-1], tail

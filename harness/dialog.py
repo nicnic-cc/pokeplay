@@ -22,12 +22,15 @@ PRESS_CAP = 200   # characters of the box in one press result
 TOLD_CAP = 400    # characters of the whole conversation in the block
 TOLD_TURNS = 5    # overworld reports that show the block
 SETTLE_CAP = 2.0  # seconds a page may take to print; the nurse's YES/NO draws ~1 s after the A
+BUSY_CAP = 5.0    # seconds an unchanged box may hide the game at work; the nurse's heal takes ~3.4 s
+ARROW = 24        # right-hand columns of the box the bobbing ▼ moves in
 FIELD_BOX = 0x03000EB1  # 0 unless a field message box is up; set with the box's text in gStringVar4
 SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
 YES_NO = " - a YES/NO menu is up{cursor}: answer it with `yes` or `no`"
 MOVED_ON = (" - the box moved on to part {part} of the same long message (its text is in the report). "
             "If the report shows a YES/NO question, answer it with `yes` or `no`; otherwise keep reading with A")
+BUSY = " - the box has not changed yet; the game is busy behind it, press A again"
 
 
 def flat(text: str, cap: int) -> str:
@@ -59,6 +62,24 @@ def ink(frame) -> int:
     box = frame[BOX_TOP:BOX_BOTTOM, BOX_LEFT:BOX_RIGHT].reshape(-1, 3).astype(np.int32)
     codes = (box[:, 0] << 16) | (box[:, 1] << 8) | box[:, 2]
     return int(codes.size - np.bincount(np.unique(codes, return_inverse=True)[1]).max())
+
+
+def boxCrop(client):
+    """The box's pixels without the ▼, or None with no frame: an A that turned a page changes them."""
+    try:
+        return _load(client.screenshot())[BOX_TOP:BOX_BOTTOM, BOX_LEFT:BOX_RIGHT - ARROW].copy()
+    except (RuntimeError, OSError, ValueError, TypeError):
+        return None
+
+
+def awaitChange(client, crop, wasUp) -> None:
+    """Wait while the box looks as it did before the A: the game is at work behind it (the nurse's heal) or closing it."""
+    end = time.monotonic() + BUSY_CAP
+    while time.monotonic() < end:
+        now = boxCrop(client)
+        if now is None or not np.array_equal(now, crop) or (wasUp and Conversation.fieldByte(client) == 0):
+            return
+        time.sleep(0.1)
 
 
 def menuAfterPrint(actions) -> bool:
@@ -104,11 +125,15 @@ class Conversation:
             return ""
 
     @staticmethod
-    def fieldBox(client) -> bool:
+    def fieldByte(client):
         try:
-            return client.peek(FIELD_BOX, 1)[0] != 0
+            return client.peek(FIELD_BOX, 1)[0]
         except (RuntimeError, OSError, ValueError, IndexError):
-            return False  # unknown: the beforeBox check alone decides, as before
+            return None
+
+    @classmethod
+    def fieldBox(cls, client) -> bool:
+        return bool(cls.fieldByte(client))  # unknown is False: the beforeBox check alone decides, as before
 
     def hear(self, text: str, live: bool = False) -> str:
         """Note a page; "new" for words not seen yet, "same" for the next page of one long message, "" for none.
@@ -144,13 +169,22 @@ class Conversation:
             return (f"pressed {button}" + (f" x{times}" if times > 1 else "") + (menuLine(actions) or
                     f" - a plain text box ignores {button}; if the screenshot shows a menu, it moved the cursor"))
         said, kind, taps, after = [], "", 0, before
+        client, gone = actions.client, False
         for _ in range(times):
+            crop, wasUp = boxCrop(client), self.fieldByte(client)
             actions._menuTap(button, 1)
             taps += 1
             after = actions._worldMark()
             if after is not None:
                 after = actions._awaitBox(before, after)  # a box that closes and reopens is still talking
-            kind = self.hear(self.read(actions.client), self.fieldBox(actions.client))  # after the wait: a reopened box's words
+            text = self.read(client)
+            if text == self.lastHeard and crop is not None:
+                awaitChange(client, crop, wasUp)
+                text = self.read(client)
+            if text == self.lastHeard and wasUp and self.fieldByte(client) == 0:
+                gone = True  # the game took the box down while its picture fades; the old words stay in the buffer
+                break
+            kind = self.hear(text, self.fieldBox(client))  # after the wait: a reopened box's words
             if kind == "new":
                 said.append(self.lastHeard)
             if after is None or not after["dialog"] or after["battle"] or menuAfterPrint(actions):
@@ -161,8 +195,10 @@ class Conversation:
                 f'"{flat(t, PRESS_CAP // len(said))}"' for t in said)
         if after is not None and after["battle"]:
             return out + " - a battle started"
-        if after is not None and not after["dialog"]:
+        if gone or (after is not None and not after["dialog"]):
             return out + " - the text box is gone; you can walk again"
+        if kind == "same" and not said and np.array_equal(boxCrop(client), crop):
+            return out + BUSY
         return out + (menuLine(actions) or
                       (MOVED_ON.format(part=self.part) if kind == "same" and not said else " - the box is still up"))
 
