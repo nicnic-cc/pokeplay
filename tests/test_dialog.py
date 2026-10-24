@@ -18,11 +18,14 @@ NEW = "FERRYMAN: The boat leaves at dusk."
 
 
 class FakeClient:
-    def __init__(self, text: str):
-        self.text = text
+    def __init__(self, text: str, fieldBox: int = 0):
+        self.text, self.fieldBox = text, fieldBox  # fieldBox: the game's field message mode byte, 0 when none is up
 
     def screen(self) -> dict:
         return {"dialog_text": self.text}
+
+    def peek(self, addr: int, length: int = 16) -> bytes:
+        return bytes([self.fieldBox])
 
 
 def obs(raw: str, box: bool, doubted: bool = False):
@@ -52,6 +55,17 @@ def test_text_left_from_an_earlier_box_is_not_passed_off_as_this_one():
     assert talk.heard(FakeClient(OLD)) == ""
     talk.update(obs(OLD, box=True))
     assert closeAndRead(talk, OLD) == ""
+
+
+def test_a_fresh_box_with_the_words_of_the_last_one_is_told():
+    """Oak repeats his speech in lab_starters.ss0: the buffer held it before his box opened, and it went unquoted."""
+    talk = Conversation()
+    talk.update(obs(OLD, box=False))
+    assert OLD in talk.heard(FakeClient(OLD, fieldBox=2))
+    opened = obs(OLD, box=True)
+    talk.update(opened)
+    assert opened.dialogTextLive  # no "may be older" hedge on words the game just printed
+    assert OLD in closeAndRead(talk, OLD)
 
 
 def test_paging_through_one_message_does_not_repeat_its_words():
@@ -93,6 +107,9 @@ class FakeActions:
 
     def screenshot(self):
         return None  # no frame, so dialog reads the menu through _readChoice
+
+    def peek(self, addr: int, length: int = 16) -> bytes:
+        return b"\x00"  # no field message mode: only the beforeBox check decides
 
     def _readChoice(self) -> dict:
         return self.menus[max(self.step, 0)]

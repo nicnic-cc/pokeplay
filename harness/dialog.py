@@ -22,6 +22,7 @@ PRESS_CAP = 200   # characters of the box in one press result
 TOLD_CAP = 400    # characters of the whole conversation in the block
 TOLD_TURNS = 5    # overworld reports that show the block
 SETTLE_CAP = 2.0  # seconds a page may take to print; the nurse's YES/NO draws ~1 s after the A
+FIELD_BOX = 0x03000EB1  # 0 unless a field message box is up; set with the box's text in gStringVar4
 SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
 YES_NO = " - a YES/NO menu is up{cursor}: answer it with `yes` or `no`"
@@ -102,9 +103,18 @@ class Conversation:
         except (RuntimeError, OSError, ValueError):  # MGBAError is a RuntimeError; a refused read must not fail the press
             return ""
 
-    def hear(self, text: str) -> str:
-        """Note a page; "new" for words not seen yet, "same" for the next page of one long message, "" for none."""
-        if not text.strip() or text == self.beforeBox:
+    @staticmethod
+    def fieldBox(client) -> bool:
+        try:
+            return client.peek(FIELD_BOX, 1)[0] != 0
+        except (RuntimeError, OSError, ValueError, IndexError):
+            return False  # unknown: the beforeBox check alone decides, as before
+
+    def hear(self, text: str, live: bool = False) -> str:
+        """Note a page; "new" for words not seen yet, "same" for the next page of one long message, "" for none.
+
+        live: the game says a field message box is up, so the buffer is its text even if it equals the old one."""
+        if not text.strip() or (text == self.beforeBox and not live):
             return ""  # what the buffer held before this box opened: an earlier box's words
         if text == self.lastHeard:
             self.part += 1
@@ -116,7 +126,7 @@ class Conversation:
     def heard(self, client) -> str:
         """The press result when a press opened a box: what it says. "" if the game cannot say, so upstream's answer stands."""
         text = self.read(client)
-        kind = self.hear(text)
+        kind = self.hear(text, self.fieldBox(client))
         if kind == "same":
             return MOVED_ON.format(part=self.part)
         return f' - {SAYS}"{flat(text, PRESS_CAP)}"' if kind else ""
@@ -140,7 +150,7 @@ class Conversation:
             after = actions._worldMark()
             if after is not None:
                 after = actions._awaitBox(before, after)  # a box that closes and reopens is still talking
-            kind = self.hear(self.read(actions.client))  # after the wait: a reopened box's words
+            kind = self.hear(self.read(actions.client), self.fieldBox(actions.client))  # after the wait: a reopened box's words
             if kind == "new":
                 said.append(self.lastHeard)
             if after is None or not after["dialog"] or after["battle"] or menuAfterPrint(actions):
@@ -170,8 +180,8 @@ class Conversation:
         # A real box has gStringVar4 text; dialogTextLive marks a battle message, read live (harness words go to NOTE).
         real = obs.dialogOpen and bool(obs.dialogText) and not obs.dialogTextLive
         if real:
-            if fresh:
-                obs.dialogTextLive = True  # changed text is current, so upstream's "may be older" hedge stays off
+            if fresh or obs.dialogText == self.lastHeard:
+                obs.dialogTextLive = True  # changed or heard text is current, so upstream's "may be older" hedge stays off
             if obs.dialogText != self.beforeBox:
                 self.add(obs.dialogText)
             self.running = True
