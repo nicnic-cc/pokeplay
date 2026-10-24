@@ -600,9 +600,39 @@ class Actions:
             self._menuTap("DOWN")
 
     def _chooseAction(self, slot: int):
+        self._requireActionMenu()
         self._resetCursor()
         self._cursorTo(slot)
         self._menuTap("A")
+
+    def _requireActionMenu(self):
+        """Refuse a battle command unless "What will X do?" is up with nothing over it.
+
+        Every battle command taps blind from the action menu. Over a message or
+        a menu the taps go there instead and the command would report success
+        for nothing, so wait out a message that moves on by itself, then refuse.
+        """
+        end = time.monotonic() + BOX_WAIT
+        while True:
+            try:
+                menu = battleMenu(self.client.screen().get("callback2"))
+                text = battleText(self.client)
+            except (MGBAError, ValueError):
+                return  # no witness: tap as before, the next turn's checks say what landed
+            if menu == "" and text.startswith("What will"):
+                return
+            if time.monotonic() >= end:
+                break
+            time.sleep(MENU_TAP_DELAY)
+        if menu:
+            raise ActionError(f"the {menu} is open over the battle - `press b` "
+                              f"closes it, then try again")
+        if text.startswith("TYPE/"):
+            raise ActionError("the move menu is open - `use <move>` picks from "
+                              "it only after `press b` goes back to the action "
+                              "menu")
+        raise ActionError("the battle is still showing a message, not \"What "
+                          "will ... do?\" - `press a` moves it on, then try again")
 
     def _requireBattle(self):
         obs = self.observation
@@ -2271,6 +2301,12 @@ class Observation:
         and no ball is wanted - and out of one it answers the only question
         training actually raises, which is "what now?" after the battle ends.
         """
+        if self.inBattle and self.liveRequest:
+            # An ask from the operator outranks the training plan, and it may
+            # be the ball this block would otherwise forbid.
+            return ("YOU CAME OUT HERE TO TRAIN, BUT WHAT JUST CAME IN COMES "
+                    "FIRST.\n  If it asks for something in this fight, do it; "
+                    "otherwise win it.")
         if self.inBattle:
             return ("YOU CAME OUT HERE TO TRAIN, AND THIS IS THE FIGHT.\n"
                     "  Win it - the experience is the point, and nothing here "
