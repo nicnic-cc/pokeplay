@@ -61,6 +61,21 @@ def test_blackout_presses_report_the_battle_moving_on():
     assert not any(results[i] == results[i - 1] == results[i - 2] for i in range(2, len(results))), results
 
 
+def test_the_a_that_ends_the_battle_says_so():
+    """The A on "whited out!" starts a fade with the battle flag still set for ~1.9 s: not one more page."""
+    ai = newPlayer()
+    loadState(ai, "party_wiped")
+    results = []
+    for _ in range(8):
+        obs = ai.observe()
+        ai.actions.observation = obs
+        results.append(ai._perform("press", ["a"], obs))
+        time.sleep(2.5)
+        if not ai.client.game_state().get("in_battle"):
+            break
+    assert "battle is over" in results[-1], results
+
+
 @pytest.mark.parametrize("delay", [0.0, 2.0])  # still black before the warp; the text half printed
 def test_a_on_the_scurried_screen_opens_the_nurse(delay):
     """The black "scurried to a POKéMON CENTER" text drops every A until it has printed; the press waits that out."""
