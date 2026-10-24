@@ -156,6 +156,8 @@ class Met:
         if now is not None and (changed or self.last is None):
             self.lastMap = ram[:2]
         self.last = now if now is not None else self.last
+        # Missed on purpose: on a new map, talking to someone with the last talk's local id leaves the value as
+        # it was, the same as a sign's box does, so they stay "not talked to yet".
         if now is None or not (changed or (boxUp and self.lastMap == ram[:2])):
             return
         who = next((p for p in people if p.localId == now and not isThing(p)), None)
