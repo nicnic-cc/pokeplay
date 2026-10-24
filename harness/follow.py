@@ -1,0 +1,83 @@
+"""The talk command, and goto to someone on screen: walk up to a person where they stand now and press A.
+
+The planner's index holds where people spawn; people walk off it, and the A went to an empty tile. This follows
+the person by their object slot on every step of navigator._run and checks a box opened before calling it talked.
+"""
+
+import npcs
+import rommaps
+import tiles
+
+TRIES = 3  # walks after a person who stepped away before the A
+SIDES = ((0, -1, "Down"), (0, 1, "Up"), (-1, 0, "Right"), (1, 0, "Left"))  # where to stand, which way to face
+COUNTER = rommaps.COUNTER
+
+
+def onScreen(nav, labels):
+    """(person, label, distance) for each person on screen, nearest first; things (item balls, signs) left out."""
+    ram = nav._ramPos()
+    if ram is None:
+        return ram, []
+    people = [p for p in npcs.read(nav.client, ram) if not npcs.isThing(p)]
+    if not people:
+        return ram, []
+    names = labels(people, ram)
+    near = [(p, names[p.localId], abs(p.tile[0] - ram[2]) + abs(p.tile[1] - ram[3])) for p in people]
+    return ram, sorted(near, key=lambda n: n[2])
+
+
+def _counters(ram) -> set:
+    maps = rommaps.load()
+    if maps is None or ram is None:
+        return set()
+    return {t for t, (_, behaviour) in tiles._layout(maps.rom, ram[0], ram[1]).items() if behaviour == COUNTER}
+
+
+def planTo(nav, localId: int):
+    """A planFn for navigator._run: the shortest walk to a free tile beside the person (or across a counter from
+    them), read from their live tile each pass, ending with a turn toward them and A."""
+    def plan(curMap, curTile, caps):
+        ram = nav._ramPos()
+        who = next((p for p in npcs.read(nav.client, ram) if p.localId == localId), None) if ram else None
+        if who is None:
+            return nav.pf._failPlan(curMap, None, "they are no longer on screen")
+        shift = (curTile[0] - ram[2], curTile[1] - ram[3])
+        target = (who.tile[0] + shift[0], who.tile[1] + shift[1])
+        taken = set(nav.pf.avoid.get(curMap, ()))
+        counters = {(x + shift[0], y + shift[1]) for x, y in _counters(ram)}
+        grid, best = nav.pf.tileData.get(curMap, {}).get("tiles") or [], None
+        for dc, dr, face in SIDES:
+            side = (target[0] + dc, target[1] + dr)
+            if side in counters:
+                side = (side[0] + dc, side[1] + dr)  # the game reaches across a counter
+            open_ = 0 <= side[1] < len(grid) and 0 <= side[0] < len(grid[0]) and nav.pf._isWalkable(
+                grid[side[1]][side[0]], caps)
+            if side in taken or not open_:  # planToTile would plan onto a solid goal (a sign) and bump it
+                continue
+            found = nav.pf.planToTile(curMap, curTile, curMap, side, capabilities=caps, warpStack=nav.warpStack)
+            if found["found"] and (best is None or len(found["directions"]) < len(best["directions"])):
+                best = {**found, "interact": {"face": face, "press": "A"},
+                        "target": {"map": curMap, "tile": list(target)}}
+        return best or nav.pf._failPlan(curMap, target, "no free tile next to them can be reached")
+    return plan
+
+
+def talkTo(actions, person, label: str) -> str:
+    """Walk to person and press A, again while they keep stepping away; the box's words like press gives them."""
+    nav, steps = actions.nav, 0
+    for _ in range(TRIES):
+        result = nav._run(planTo(nav, person.localId), f"talk to {label}", actions.cfg.moveBudget)
+        steps += result["steps"]
+        if result["status"] != "arrived":
+            return actions._describeRun(result)
+        if nav._boxUp():
+            actions.lastStatus = "arrived"
+            return f"walked {steps} step(s) to {label} and pressed A{actions._boxEffect()}"
+    ram, near = onScreen(nav, lambda people, ram: {p.localId: "" for p in people})
+    now = next((n for n in near if n[0].localId == person.localId), None)
+    actions.lastStatus = "stuck"
+    if now is None or ram is None:
+        return f"{label} walked off the screen while you followed them ({steps} step(s))"
+    dc, dr = now[0].tile[0] - ram[2], now[0].tile[1] - ram[3]
+    return (f"{label} kept moving and no box opened after {TRIES} tries ({steps} step(s)); "
+            f"they are now {npcs._offset(dc, dr) or 'where you stand'}")

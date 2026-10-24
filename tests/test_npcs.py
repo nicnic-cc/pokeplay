@@ -299,3 +299,19 @@ def test_people_not_talked_to_are_marked_until_the_game_says_they_were():
     other, kept = npcs.Met(), Saved()
     other.check(game, kept, people, far, boxUp=True)
     assert other.ids(kept, far) == set()
+
+
+def test_a_follow_plans_beside_where_the_person_stands_now(make, monkeypatch):
+    import follow
+    world = World((6, 10), people=[(5, 15)])  # Pallet Town: the sign at (5, 14) is above them
+    nav = make(world)
+    monkeypatch.setattr(nav, "_ramPos", lambda *_a: (BANK, NUMBER, *world.ram(world.player)))
+    nav.pf.avoid = {}
+    plan = follow.planTo(nav, 1)
+    first = plan(TOWN, world.player, set())
+    assert first["target"]["tile"] == [5, 15] and first["path"][-1][1:] == (4, 15), first  # nearest free side; up is the sign
+    assert first["interact"] == {"face": "Right", "press": "A"}
+    world.people = [(9, 15)]  # they walked off: the next pass plans to where they are now
+    assert plan(TOWN, world.player, set())["target"]["tile"] == [9, 15]
+    world.people = []
+    assert not plan(TOWN, world.player, set())["found"]

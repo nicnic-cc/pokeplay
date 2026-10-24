@@ -14,6 +14,7 @@ import sys
 import time
 
 import dialog
+import follow
 import notes
 import npcs
 import offmap
@@ -22,9 +23,10 @@ import tiles
 
 # Every class.method the patches below read, wrap or replace.
 USED = {
-    "Navigator": ("__init__", "_boxUp", "_ramPos", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset",
+    "Navigator": ("__init__", "_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead", "_calibrateOffset",
                   "_checkStandingOnWall", "nearby", "_enterWarp", "_settleAfterWarp", "beatenTrainers"),
-    "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice"),
+    "Actions": ("__init__", "_pressEffect", "_worldMark", "_menuTap", "name", "_describeRun", "_readChoice", "goto",
+                "_requireNoDialog", "_boxEffect"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
     "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record", "_objectiveBlock", "_exits"),
@@ -107,7 +109,7 @@ def _keepExits(found: list, own: set, category: str, limit: int) -> list:
 
 def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
     """The seam press calls first: a text box is read page by page (harness/dialog.py)."""
-    return self.talk.press(self, button, times, before)
+    return self.boxes.press(self, button, times, before)
 
 
 def _frozenWay(entry: dict, aliases: dict) -> str:
@@ -166,6 +168,61 @@ def _onNamed(self, state: dict, result: dict) -> None:
 UNNOTE = ("unnote", "unnote <words from a note>",
           ("Drop a note you wrote that is no longer true, named by words from it, e.g. `unnote the gym door`. "
            "Every note containing those words goes."))
+
+
+TALK = ("talk", "talk [person]",
+        ("Walk up to someone on screen and talk to them, even while they move: `talk` picks the nearest, "
+         "`talk <name>` the one named in PEOPLE NEAR YOU, e.g. `talk scientist`."),
+        ("speak",), "overworld")
+
+
+def _onScreenNames(actions):
+    """follow.onScreen with this turn's names for each person."""
+    obs = actions.observation
+    fix = obs.fix if obs is not None else None
+    return follow.onScreen(actions.nav, lambda people, ram: _names(actions.nav, people, ram, fix))
+
+
+def _makeTalk(player_ai):
+    """The talk command: walk to the nearest person on screen, or the one named, and press A (harness/follow.py)."""
+    def talk(self, args: list) -> str:
+        self._requireNoDialog()
+        _, near = _onScreenNames(self)
+        if not near:
+            raise player_ai.ActionError("nobody is on screen to talk to")
+        words = " ".join(args)
+        if not words:
+            person, label, _ = near[0]
+        else:
+            hit = player_ai._bestMatch(words, [(label, (p, label)) for p, label, _ in near])
+            if hit is None:
+                raise player_ai.ActionError(f"nobody on screen is called {words!r}; on screen: "
+                                            + ", ".join(dict.fromkeys(label for _, label, _ in near)))
+            person, label = hit[1]
+        self.lastTarget = label
+        return follow.talkTo(self, person, label)
+
+    return talk
+
+
+def _makeGoto(player_ai):
+    """goto to someone on screen follows them where they stand now; anywhere else is upstream's goto."""
+    goto = player_ai.Actions.goto
+
+    @functools.wraps(goto)
+    def _goto(self, args: list) -> str:
+        words = " ".join(args)
+        if words:
+            self._requireNoDialog()
+            _, near = _onScreenNames(self)
+            # near-exact only: a place's name must never walk to a person
+            hit = player_ai._bestMatch(words, [(label, (p, label)) for p, label, _ in near], cutoff=0.9)
+            if hit is not None:
+                self.lastTarget = hit[1][1]
+                return follow.talkTo(self, *hit[1])
+        return goto(self, args)
+
+    return _goto
 
 
 def _makeUnnote(player_ai):
@@ -329,13 +386,16 @@ def _check(player_ai):
         if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
             raise changed(f"Observation.{field}")
     for name in ("DIALOG_TEXT_CAP", "SYSTEM_PROMPT", "COMMANDS", "VERB_LOOKUP", "FUZZY_POOL", "friendlyMapName",
-                 "RETURN_TARGET", "EXIT_CATEGORY"):
+                 "RETURN_TARGET", "EXIT_CATEGORY", "WALK_VERBS", "_bestMatch"):
         if not hasattr(player_ai, name):
             raise changed(name)
     if not navigator.STANDING.startswith("someone"):  # _blockedBy puts the person's name in its place
         raise changed("navigator.STANDING")
-    if hasattr(player_ai.Actions, "unnote") or "unnote" in player_ai.VERB_LOOKUP:
-        raise changed("Actions.unnote")
+    for verb, *_ in (UNNOTE, TALK):
+        if hasattr(player_ai.Actions, verb) or verb in player_ai.VERB_LOOKUP:
+            raise changed(f"Actions.{verb}")
+    if any(alias in player_ai.VERB_LOOKUP for alias in TALK[3]):
+        raise changed("VERB_LOOKUP")
     for name in ("note", "forget", "notes"):  # player_ai's Memory and renderObjective come from objectives.py
         if not hasattr(player_ai.Memory, name):
             raise changed(f"Memory.{name}")
@@ -378,9 +438,12 @@ def install(player_ai):
     Memory.note = _note
     commands = list(player_ai.COMMANDS)  # read at call time; the parser's tables were built at import
     commands.insert(next(i for i, c in enumerate(commands) if c.name == "note") + 1, player_ai.Command(*UNNOTE))
+    commands.insert(next(i for i, c in enumerate(commands) if c.name == "goto") + 1, player_ai.Command(*TALK))
     player_ai.COMMANDS = tuple(commands)
-    player_ai.VERB_LOOKUP["unnote"] = "unnote"
-    player_ai.FUZZY_POOL.append("unnote")
+    for word, verb in ({"unnote": "unnote", "talk": "talk"} | dict.fromkeys(TALK[3], "talk")).items():
+        player_ai.VERB_LOOKUP[word] = verb
+        player_ai.FUZZY_POOL.append(word)
+    player_ai.WALK_VERBS.add("talk")  # a talk that went nowhere counts toward the stuck check, as goto does
 
     player_ai.Navigator.occupied = _occupied
     maps = rommaps.load()
@@ -394,6 +457,8 @@ def install(player_ai):
     Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst
     Actions.unnote = _makeUnnote(player_ai)
+    Actions.talk = _makeTalk(player_ai)
+    Actions.goto = _makeGoto(player_ai)
 
     boxEffect = Actions._boxEffect
 
@@ -401,7 +466,7 @@ def install(player_ai):
     def _boxEffect(self):
         ram = self.nav._ramPos()
         self.met.check(self.client, self.memory, npcs.read(self.client, ram), ram, True)  # who opened it
-        said = self.talk.heard(self.client)  # the box's words, else upstream's line
+        said = self.boxes.heard(self.client)  # the box's words, else upstream's line
         if menu := dialog.menuLine(self):  # a question waits: its page did not move on
             return (said if dialog.SAYS in said else "") + menu
         return said or boxEffect(self)
@@ -451,7 +516,7 @@ def install(player_ai):
     @functools.wraps(init)
     def _init(self, *args, **kwargs):
         init(self, *args, **kwargs)
-        self.talk = dialog.Conversation()         # what boxes said
+        self.boxes = dialog.Conversation()        # what boxes said
         self.introNames = offmap.IntroNames()     # the rival gets its own name
         self.met = npcs.Met()                     # who the model has talked to
 
@@ -543,7 +608,7 @@ def install(player_ai):
     def _observe(self):
         obs = observe(self)
         offmap.markOffMap(obs, obs.state)  # title and intro are not the map
-        self.actions.talk.update(obs)
+        self.actions.boxes.update(obs)
         if self.memory is not None:  # after observe: its objective block has advanced the walkthrough
             mapName = player_ai.friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
             self.memory.place = notes.where(mapName, self.book.current(self.memory))

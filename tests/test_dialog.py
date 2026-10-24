@@ -10,6 +10,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).parent.parent
 for p in (ROOT / "harness", ROOT / "vendor" / "aiPlaysPokemon", ROOT / "vendor" / "aiPlaysPokemon" / "locationTracking"):
     sys.path.insert(0, str(p))
+import npcs
 from dialog import Conversation
 
 OLD = "GROCER: Apples are half price today."
@@ -147,6 +148,7 @@ def test_a_direction_on_a_yes_no_menu_is_not_reported_as_moving_the_box_on():
     talk.update(obs(ASK, box=True))
     talk.hear(ASK)
     actions = player_ai.Actions.__new__(player_ai.Actions)  # no emulator: only what _boxEffect reads
-    vars(actions).update(talk=talk, client=FakeClient(ASK), _readChoice=lambda: {"open": True, "choice": "no"})
+    vars(actions).update(boxes=talk, client=FakeClient(ASK), _readChoice=lambda: {"open": True, "choice": "no"},
+                         nav=SimpleNamespace(_ramPos=lambda: None), met=npcs.Met(), memory=None)
     result = actions._boxEffect()
     assert "moved on" not in result and "NO" in result
