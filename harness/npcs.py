@@ -183,5 +183,5 @@ def report(people, ram, names=None, talked=None) -> str:
         lines.append((dist, f"- {name}, {_offset(dc, dr)}{facing}"))
     if not lines:
         return ""
-    return ("PEOPLE NEAR YOU  (to talk: stand next to them, face them, press A)\n"
+    return ("PEOPLE NEAR YOU  (to talk to one: talk <name>)\n"
             + "\n".join(text for _, text in sorted(lines)))
