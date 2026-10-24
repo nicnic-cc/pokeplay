@@ -8,6 +8,7 @@ import functools
 import os
 import struct
 import time
+from collections.abc import Sequence
 
 import naming_screen
 from mgba_client import gen3_decode
@@ -118,8 +119,9 @@ def namingBlock(state: dict, soFar: str) -> str:
 
 
 # Names the game holds (LeafGreen v1.1): the player's opens SaveBlock2, the rival's sits in SaveBlock1, and
-# PokemonStorage keeps 14 boxes of 30 BoxPokemon after its currentBox byte (padded to 4).
-SAVE_BLOCK1_PTR, SAVE_BLOCK2_PTR, STORAGE_PTR = 0x03005008, 0x0300500C, 0x03005010
+# PokemonStorage keeps 14 boxes of 30 BoxPokemon after its currentBox byte (padded to 4). NAMING_DEST: where the
+# intro keyboard writes its name (the player's or the rival's slot, measured on both).
+SAVE_BLOCK1_PTR, SAVE_BLOCK2_PTR, STORAGE_PTR, NAMING_DEST = 0x03005008, 0x0300500C, 0x03005010, 0x020079A0
 RIVAL_NAME, PERSON_NAME_LEN = 0x3A4C, 8
 BOXES_AT, BOX_SLOTS, BOX_MON_SIZE = 4, 14 * 30, 80
 NICKNAME, NICKNAME_LEN, FLAGS = 8, 10, 19  # flags: bit 0 bad egg, bit 1 has a species, bit 2 egg
@@ -133,14 +135,13 @@ def speciesNames() -> frozenset:
     return frozenset(rom.speciesName(sid) for sid in range(1, 440))
 
 
-def heldNames(client, intro: bool) -> list:
-    """Names in use in the game's RAM that the party does not show: boxed nicknames, and once past the intro
-    the player's and the rival's (on the intro keyboards the player's is a preset; GivenNames covers those)."""
+def heldNames(client) -> list:
+    """Names in use in the game's RAM that the party does not show: boxed nicknames, and the player's and the
+    rival's but for the one this keyboard replaces (on the intro keyboards it holds a preset, KAZ or RED)."""
     ptr = lambda at: struct.unpack("<I", client.peek(at, 4))[0]
-    names = []
-    if not intro:
-        names += [gen3_decode(client.read_range(ptr(SAVE_BLOCK2_PTR), PERSON_NAME_LEN)),
-                  gen3_decode(client.read_range(ptr(SAVE_BLOCK1_PTR) + RIVAL_NAME, PERSON_NAME_LEN))]
+    dest = ptr(NAMING_DEST)
+    people = (ptr(SAVE_BLOCK2_PTR), ptr(SAVE_BLOCK1_PTR) + RIVAL_NAME)
+    names = [gen3_decode(client.read_range(at, PERSON_NAME_LEN)) for at in people if at != dest]
     boxes = client.read_range(ptr(STORAGE_PTR) + BOXES_AT, BOX_SLOTS * BOX_MON_SIZE)
     for at in range(0, len(boxes), BOX_MON_SIZE):
         mon = boxes[at:at + BOX_MON_SIZE]
@@ -164,11 +165,11 @@ class GivenNames:
     def norm(name: str) -> str:
         return naming_screen.sanitize(name)[0]  # compared as the keyboard will type it, not as asked
 
-    def taken(self, state: dict, held: list = ()) -> list:
+    def taken(self, state: dict, held: Sequence[str] = ()) -> list:
         party = [p.get("nickname") or "" for p in state.get("party") or [] if p.get("nickname") != p.get("species")]
         return list(dict.fromkeys(self.given + [self.norm(n) for n in [*party, *held] if n]))
 
-    def clash(self, state: dict, wanted: str, held: list = ()) -> str:
+    def clash(self, state: dict, wanted: str, held: Sequence[str] = ()) -> str:
         """Why `wanted` is refused on this keyboard, or "" to type it. `held`: heldNames."""
         if self.norm(wanted) not in self.taken(state, held):
             return ""

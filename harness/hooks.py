@@ -515,7 +515,7 @@ def install(player_ai):
         obs = self.observation
         wanted = " ".join(args).strip()
         if obs is not None and obs.namingOpen and wanted and (clash := self.names.clash(
-                obs.state, wanted, offmap.heldNames(self.client, offmap.ramOf(obs.state) == offmap.INTRO_RAM))):
+                obs.state, wanted, offmap.heldNames(self.client))):
             raise player_ai.ActionError(clash)
         return name(self, args)
 

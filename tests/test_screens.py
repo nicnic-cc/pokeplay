@@ -94,7 +94,8 @@ def test_nickname_keyboard_refuses_a_name_the_party_holds(ai):
 
 
 @pytest.mark.parametrize("state, held", [("pc_boxed", "NOODLE"),  # a ZUBAT named NOODLE in box 1
-                                         ("route3", "AAAAAAA")])  # the player's name, and the rival's
+                                         ("route3", "AAAAAAA"),  # the player's name, and the rival's
+                                         ("intro_rival_naming", "TOAST")])  # the player's, after a load
 def test_nickname_keyboard_refuses_a_name_the_game_holds(ai, state, held):
     """In use is more than the party and names given since the last load: the boxes, the player and the rival."""
     load(state)
@@ -105,6 +106,12 @@ def test_nickname_keyboard_refuses_a_name_the_game_holds(ai, state, held):
     ai.actions.names.given.clear()
     with pytest.raises(player_ai.ActionError, match=held):
         ai.actions.execute("name", [held.lower()])
+
+
+def test_intro_keyboard_does_not_hold_its_own_preset(ai):
+    """The player's keyboard opens on a preset name (KAZ): it is the one being replaced, not one in use."""
+    load("intro_naming")
+    assert "KAZ" not in offmap.heldNames(ai.client)
 
 
 def test_bedroom_is_on_the_map(ai):
