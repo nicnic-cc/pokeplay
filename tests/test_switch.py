@@ -31,6 +31,24 @@ def test_same_nickname_switches_to_the_named_species(name):
     assert _active(ai).upper() == "ZUBAT"
 
 
+def test_switching_back_finds_the_first_one_where_the_menu_moved_it():
+    ai = newPlayer()
+    loadState(ai, "battle_two_noodles")
+    for name, species in (("zubat", "ZUBAT"), ("ivysaur", "IVYSAUR")):
+        for _ in range(40):  # the previous switch's turn plays out first
+            obs = ai.observe()
+            ai.actions.observation = obs
+            result = ai._perform("switch", [name], obs)
+            if "switching to" in result:
+                break
+            time.sleep(0.5)
+        for _ in range(40):
+            if _active(ai).upper() == species:
+                break
+            time.sleep(0.5)
+        assert _active(ai).upper() == species, result
+
+
 def test_the_one_already_out_is_refused():
     ai = newPlayer()
     loadState(ai, "battle_two_noodles")

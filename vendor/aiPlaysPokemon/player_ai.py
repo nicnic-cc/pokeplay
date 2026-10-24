@@ -168,6 +168,11 @@ BATTLE_CURSORS = 0x02023FF8
 BATTLE_MENUS = {"08107F31": "bag", "0811EBF1": "party menu",
                 SUMMARY_CALLBACK: "summary screen"}
 BATTLE_MAIN = "08011115"
+# The party menu in battle lists the party in battle order, the one out first,
+# while GAME_STATE's party keeps the save's order. gBattlePartyCurrentOrder
+# holds that order: 3 bytes, one party index per nibble, high nibble first
+# (01 23 45 at the start of a battle, 10 23 45 after slot 1 and 2 swap).
+BATTLE_PARTY_ORDER = 0x0203B0DC
 
 
 def battleMenu(callback2: str | None) -> str | None:
@@ -1132,12 +1137,18 @@ class Actions:
         # per-Pokemon menu that follows opens on SEND OUT / SHIFT. The screen
         # fades in like the bag, and the taps sent during the fade are dropped.
         time.sleep(BAG_FADE)
-        self._menuTap("DOWN", index)
+        self._menuTap("DOWN", self._battleMenuRow(index))
         self._menuTap("A")
         time.sleep(BAG_MENU_DELAY)
         self._menuTap("A")
         return (f"switching to {name} (party slot {index + 1}) - check the next "
                 f"screenshot, the party menu may still be open")
+
+    def _battleMenuRow(self, index: int) -> int:
+        """The party menu row in battle of party slot `index` (see BATTLE_PARTY_ORDER)."""
+        raw = self.client.peek(BATTLE_PARTY_ORDER, 3)
+        order = [n for b in raw for n in (b >> 4, b & 0x0F)]
+        return order.index(index) if index in order else index
 
     def bag(self, args: list) -> str:
         """Open the bag - and, given an item name, use that item in one go.
