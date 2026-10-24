@@ -207,6 +207,7 @@ def test_a_person_ahead_is_not_evidence_against_the_map_offset(monkeypatch):
         nav.client, nav.facing, nav._lastBlocked = world, "Up", None
         nav._tap = lambda *_a, **_k: None
         monkeypatch.setattr(nav, "_ramPos", lambda *_a: (BANK, NUMBER) + here)
+        monkeypatch.setattr(nav, "_positionState", lambda: None)  # no facing from RAM: the guess stands
         assert nav._step("Up") == "blocked"
         assert (nav._lastBlocked is not None) == recorded
 
