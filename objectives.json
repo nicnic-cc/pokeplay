@@ -11,14 +11,14 @@
       "done": { "map": "4-3-PalletTown_ProfessorOaksLab" },
       "skip_if": { "party": 1 },
       "places": {
-        "hide": ["Professor Oak", "Oaks Lab", "bulbasaur", "charmander", "squritle"],
+        "hide": ["Professor Oak", "Oaks Lab", "bulbasaur", "charmander", "squirtle"],
         "reason": "Professor Oak and the three starter Pokemon are in the lab but are not available to you yet - Oak is out on Route 1 and nothing in the lab will respond until he brings you there himself. Walking to the lab now is a dead end. Head north instead."
       }
     },
     {
       "id": "pick-starter",
       "title": "Choose your first Pokemon",
-      "detail": "Three starters are sitting on the table in Oak's lab. They appear in your destination list as items: bulbasaur, charmander and squritle. Walk to one and take it. Bulbasaur is the easiest start - it is Grass/Poison and the first two gyms are Rock and Water.",
+      "detail": "Three starters are sitting on the table in Oak's lab. They appear in your destination list as items: bulbasaur, charmander and squirtle. Walk to one and take it. Bulbasaur is the easiest start - it is Grass/Poison and the first two gyms are Rock and Water.",
       "hint": "`goto bulbasaur` walks you to the table and picks it up.",
       "completion": "you have at least one Pokemon",
       "done": { "party": 1 }

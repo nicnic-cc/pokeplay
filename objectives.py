@@ -390,7 +390,7 @@ class Objective:
             key = _squash(pattern)
             if not key:
                 continue
-            # Names match loosely (the map data spells one starter "squritle");
+            # Names match loosely ("Oaks Lab" is part of a map's full name);
             # categories must match exactly, so hiding "item" can't also swallow
             # an NPC whose name happens to contain it.
             if key == target or key in target or key == cat:
