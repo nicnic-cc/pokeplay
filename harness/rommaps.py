@@ -25,6 +25,7 @@ ITEM_BALL = 92
 OBSTACLES = {95: pf.CUTTABLE, 96: pf.SMASHABLE_ROCK, 97: pf.STRENGTH_BOULDER, 109: pf.BLOCKED}  # Snorlax
 PEOPLE = {64: ("Nurse", "pokemon_center"), 88: ("Mom", "pokemon_center"), 68: ("Clerk", "mart"),
           71: ("Professor Oak", "npc"), 76: ("Daisy", "npc"), 72: ("Rival", "npc")}  # by OBJ_EVENT_GFX id
+THINGS = {int(k) for k in json.loads(Path(__file__).with_name("sprites.json").read_text())["things"]}
 
 # How a warp fires (pokefirered field_control_avatar.c): a door by pressing Up into it from below
 # (TryDoorWarp); arrows and stairs by pressing their way while standing on them (TryArrowWarp); the rest by
@@ -112,8 +113,10 @@ class RomMaps:
                 if obj["flag"]:
                     self.flagged.append((obj["flag"], name, (x, y), ground, pf.ITEM, (x, y)))
                 continue
-            if obj["graphics"] in OBSTACLES:
-                grid[y][x] = OBSTACLES[obj["graphics"]]  # objects in Gen 3, not tiles: the layout shows ground
+            if obj["graphics"] in OBSTACLES or obj["graphics"] in THINGS:
+                # objects in Gen 3, not tiles: the layout shows ground. Things never walk, so they are walls
+                # here: seen only live, Mt Moon's fossils turned heal back and forth as they came on screen.
+                grid[y][x] = OBSTACLES.get(obj["graphics"], pf.BLOCKED)
                 if obj["flag"]:
                     self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], None))
                 continue
@@ -148,6 +151,7 @@ class RomMaps:
         planner.itemIndex = defaultdict(list, {k: [e for e in v if e not in gone] for k, v in items.items()})
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})
         planner._romHidden = hidden
+        planner._reachCache.clear()  # reach was flooded on the old grids
 
     @staticmethod
     def _across(layout, tile):

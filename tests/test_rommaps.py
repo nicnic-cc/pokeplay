@@ -71,3 +71,18 @@ def test_talksAcrossTheCounter(planner, maps, fromMap, fromTile, category, insid
     dx, dy = tiles.STEP[face]
     assert tiles._layout(maps.rom, *map(int, inside.split("-")[:2]))[(x + dx, y + dy)][1] == rommaps.COUNTER
 
+
+
+def test_fossilsWallOffTheWayNorth(planner, maps):
+    """Mt Moon's fossils block the gap north until one is taken: a plan that walked through them made heal turn
+    back each time they came on screen, and step forward again when they left it."""
+    b2f = "1-3-MtMoon_B2F"
+    for start in ((14, 12), (14, 11)):
+        plan = planner.planToObjectCategory("pokemon_center", b2f, start)
+        assert plan["target"]["map"] == "16-0-Route4_PokemonCenter_1F", (start, plan["target"])
+    maps.show(planner, {0x2F, 0x30})  # both hide flags set: the fossils are gone
+    try:
+        plan = planner.planToObjectCategory("pokemon_center", b2f, (14, 12))
+        assert plan["target"]["map"] == "7-3-CeruleanCity_PokemonCenter_1F", plan["target"]
+    finally:
+        maps.show(planner, set())
