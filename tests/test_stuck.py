@@ -27,13 +27,13 @@ NOTHING = ("pressed A - nothing responded. There is no text box on screen and no
 
 
 def run(turns):
-    """What _stuckOnDialog says after each (action, result) turn, standing still the whole time."""
+    """What _stuckOnDialog says after each (action, result[, in_battle]) turn, standing still the whole time."""
     ai = player_ai.PlayerAI.__new__(player_ai.PlayerAI)  # no emulator: only what the check reads
     ai.history, ai._lastRam, ai._immobileStreak = [], None, 0
     said = []
-    for action, result in turns:
+    for action, result, *battle in turns:
         ai.history.append({"action": action, "result": result})
-        said.append(player_ai.PlayerAI._stuckOnDialog(ai, STATE))
+        said.append(player_ai.PlayerAI._stuckOnDialog(ai, {**STATE, "in_battle": bool(battle and battle[0])}))
     return said
 
 
@@ -59,6 +59,15 @@ def test_battle_turns_and_a_round_trip_are_not_a_text_box():
     battle = [("use tackle", "attacking with TACKLE (move slot 1)")] * 5
     note = ("note grass here", 'wrote it down: "grass here"')  # sets the last position, as turn 426 did
     assert run([note, train, *battle, train]) == [False] * 8
+
+
+def test_a_walk_into_a_battle_is_not_a_text_box():
+    """Route 1, turns 434-446 of a real run: the warning stood in as the battle's text box all fight long."""
+    into = ("move left", "walked 0 of 1 tile(s) Left, then hit something solid. "
+            "Location unknown now (battle, dialog or a fade).", True)
+    battle = [("use tackle", "attacking with TACKLE (move slot 1)", True)] * 3
+    after = ("move up", BLOCKED.format("Up"))
+    assert run([("move up", BLOCKED.format("Up")), into, *battle, after]) == [False] * 6
 
 
 def test_stuck_gotos_in_two_directions_are_a_hidden_box():
