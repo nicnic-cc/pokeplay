@@ -79,7 +79,7 @@ def test_plannerStepsAreTheGames(planner, maps):
     wrong = []
     for (bank, number), name in maps.names.items():
         layout, grid = tiles._layout(maps.rom, bank, number), planner._mapGrid(name)
-        painted = grid[0]
+        painted, refused = grid[0], tiles.refusedSteps(maps.rom, bank, number)
         for (x, y), (collision, behaviour) in layout.items():
             if collision or painted[y][x] not in WALKABLE_TYPES:
                 continue  # a wall, water, ledge, or a tile the planner paints over
@@ -90,7 +90,7 @@ def test_plannerStepsAreTheGames(planner, maps):
                     continue
                 if painted[y + dy][x + dx] in LEDGE_HOP_DIRECTION or painted[y][x] == BLOCKED:
                     continue
-                game = (x, y, direction) not in tiles.refusedSteps(maps.rom, bank, number)
+                game = (x, y, direction) not in refused
                 if game != ((x + dx, y + dy) in allowed):
                     wrong.append((name, (x, y), direction, "game allows" if game else "game refuses"))
     assert not wrong, f"{len(wrong)} steps differ, first: {wrong[:5]}"
