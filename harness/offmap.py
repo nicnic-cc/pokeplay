@@ -1,12 +1,21 @@
-"""Before the game reaches the map (title, menus, Oak's speech) RAM reads map 0,0 at tile 0,0.
+"""Before the game reaches the map (title, menus, Oak's speech) RAM reads map 0,0 at tile 0,0; after a blackout, a black screen.
 
 Upstream takes that for a real map and offers walking; these hooks tell the model it is not on the map yet.
 Map 0,0 is a link-battle room no single-player game can be in, so the test needs no per-ROM screen ids.
 """
 
+import struct
+import time
+
 import naming_screen
 
 INTRO_RAM = (0, 0, 0, 0)
+
+# After a blackout, Task_RushInjuredPokemonToCenter prints "scurried to a POKéMON CENTER" on black (LeafGreen v1.1).
+G_TASKS, TASK_SIZE, SCURRY_TASK = 0x03005090, 40, 0x0807F445
+SCURRY_PRINTING = (1, 4)  # tState while the text (Center, or home to Mom) prints and waits on its closing \p
+WHITEOUT_CB2 = "080566B9"  # callback2 while the screen is black before the warp
+SCURRY_WAIT = 6.0  # black before the warp (~1 s) plus the print (~2 s), with room to spare
 
 NOT_ON_MAP = ("The game has not reached the map yet: this is the title screen, a menu or the opening "
               "speech. There is nowhere to walk. Look at the screenshot and press A to move it on. "
@@ -31,6 +40,43 @@ def markOffMap(obs, state: dict):
     obs.noDialogNotice, obs.lostOnMap = False, False
     obs.fix, obs.destinations, obs.hidden = None, [], 0
     obs.objectiveText = ""
+
+
+def scurryState(client) -> int | None:
+    """The blackout task's tState, or None when it is not running."""
+    raw = bytes(client.peek(G_TASKS, TASK_SIZE * 16))
+    for i in range(16):
+        func, active = struct.unpack_from("<IB", raw, i * TASK_SIZE)
+        if active == 1 and func == SCURRY_TASK:
+            return struct.unpack_from("<h", raw, i * TASK_SIZE + 8)[0]
+    return None
+
+
+def throughScurry(actions, button: str) -> dict | None:
+    """Tap until the black screen after a blackout takes the press; the world mark from just before that tap.
+
+    It drops every button until its text has printed, so one A read "nothing responded". None: not that screen.
+    Stops once the task leaves its print state, so no tap lands on the nurse's first line.
+    """
+    if button not in ("A", "B"):
+        return None
+    client, mark, black = actions.client, None, False
+    end = time.monotonic() + SCURRY_WAIT
+    while time.monotonic() < end:
+        state = scurryState(client)
+        if state is None:
+            # CB2_WhiteOut: black before the warp (a battle's or field poison's); the task starts ~0.1 s after it
+            black = black or client.screen().get("callback2") == WHITEOUT_CB2
+            if not black or mark is not None:
+                return mark
+        elif state not in SCURRY_PRINTING:
+            return mark
+        else:
+            mark = actions._worldMark()
+            actions._menuTap(button, 1)
+            continue
+        time.sleep(0.05)
+    return mark
 
 
 def pressEffect(before: tuple, after: tuple) -> str:

@@ -108,7 +108,10 @@ def _keepExits(found: list, own: set, category: str, limit: int) -> list:
 
 
 def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
-    """The seam press calls first: a text box is read page by page (harness/dialog.py)."""
+    """The seam press calls first: the black screen after a blackout (offmap.throughScurry), then a text box
+    read page by page (harness/dialog.py)."""
+    if (mark := offmap.throughScurry(self, button)) is not None:
+        return f"pressed {button}" + self._pressEffect(mark)
     return self.boxes.press(self, button, times, before)
 
 

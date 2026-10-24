@@ -1,4 +1,4 @@
-"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on.
+"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on, and one on the black screen after it reaches the nurse.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE) and party_wiped:
 docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_battle_press.py
@@ -59,3 +59,21 @@ def test_blackout_presses_report_the_battle_moving_on():
     assert "battle moved on" in results[0], results
     assert "battle is over" in results[-1], results
     assert not any(results[i] == results[i - 1] == results[i - 2] for i in range(2, len(results))), results
+
+
+@pytest.mark.parametrize("delay", [0.0, 2.0])  # still black before the warp; the text half printed
+def test_a_on_the_scurried_screen_opens_the_nurse(delay):
+    """The black "scurried to a POKéMON CENTER" text drops every A until it has printed; the press waits that out."""
+    ai = newPlayer()
+    loadState(ai, "party_wiped")
+    for _ in range(10):
+        if not ai.client.game_state().get("in_battle"):
+            break
+        ai.client.tap("A")
+        time.sleep(1.5)
+    time.sleep(delay)
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("press", ["a"], obs)
+    assert "nothing responded" not in result, result
+    assert ai.client.peek(0x03000EB1, 1)[0] != 0, result  # dialog.FIELD_BOX: the nurse's box is up
