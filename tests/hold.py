@@ -65,9 +65,19 @@ def holderAlive() -> bool:
 
 def ask(msg: dict) -> str:
     """Send one request to the holder; wait for it while it is still starting (pausing waits out the turn in flight)."""
+def holderStarting() -> bool:
+    """A `start` still importing has not written its PID yet; the client imports as long, so it would race it."""
+    for cmd in Path("/proc").glob("[0-9]*/cmdline"):
+        with contextlib.suppress(OSError):
+            args = cmd.read_bytes().split(b"\0")
+            if any(a.endswith(b"hold.py") for a in args) and b"start" in args:
+                return True
+    return False
+
+
     end = time.time() + 240
     while not SOCK.exists():
-        if not holderAlive() or time.time() > end:
+        if not (holderAlive() or holderStarting()) or time.time() > end:
             tail = LOG.read_text()[-2000:] if LOG.exists() else ""
             sys.exit(f"no hold: start one with docker exec -d pp python3 /repo/tests/hold.py start STATE\n{tail}")
         time.sleep(0.5)
