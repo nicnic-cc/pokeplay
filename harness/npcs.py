@@ -24,6 +24,11 @@ _SPRITES = json.loads((Path(__file__).with_name("sprites.json")).read_text())
 PEOPLE = {int(k): v for k, v in _SPRITES["people"].items()}
 THINGS = {int(k): v for k, v in _SPRITES["things"].items()}  # item balls, signs, cut trees: no one to talk to
 UNKNOWN = "a person"
+# gSpecialVar_LastTalked: local id of the last object the player talked to, or that walked up to battle.
+# pokefirered.sym's address, measured on LeafGreen v1.1 (Oak 4, rival 8, a starter ball 5).
+LAST_TALKED = 0x020370D2
+REACH = 2           # Manhattan tiles to someone just talked to: 2 across a counter
+NOT_YET = " (not talked to yet)"
 NOT_NAMES = ("landmark", "pc")  # index categories that never name a person
 
 
@@ -119,8 +124,47 @@ def _offset(dc: int, dr: int) -> str:
     return ", ".join(parts)
 
 
-def report(people, ram, names=None) -> str:
-    """People within NEAR tiles of the player, nearest first, each by names[localId]; empty when there are none."""
+def lastTalked(client) -> int | None:
+    try:
+        return struct.unpack("<H", bytes(client.read_range(LAST_TALKED, 2)))[0]
+    except (OSError, ValueError, RuntimeError, struct.error):  # RuntimeError: MGBAError
+        return None
+
+
+class Met:
+    """Who the model has talked to, per map (bank-number) by local id: in Memory's data when there is one, so it
+    survives a restart and a Load, and starts over with a new game; else for this run only."""
+
+    def __init__(self):
+        self.last, self.local = None, {}
+
+    def _store(self, memory) -> dict:
+        return memory.data.setdefault("talked", {}) if memory is not None else self.local
+
+    def ids(self, memory, ram) -> set:
+        return set(self._store(memory).get(f"{ram[0]}-{ram[1]}", [])) if ram else set()
+
+    def check(self, client, memory, people, ram, boxUp: bool) -> None:
+        """Mark the person the game last talked to, when that just changed or a box is up, and they are still
+        within REACH: the value outlives the talk, and a sign's box leaves it as it was."""
+        now = lastTalked(client)
+        changed = now != self.last and self.last is not None  # a first read is old news
+        self.last = now if now is not None else self.last
+        if now is None or ram is None or not (changed or boxUp):
+            return
+        who = next((p for p in people if p.localId == now and not isThing(p)), None)
+        if who is None or abs(who.tile[0] - ram[2]) + abs(who.tile[1] - ram[3]) > REACH:
+            return
+        seen = self._store(memory).setdefault(f"{ram[0]}-{ram[1]}", [])
+        if now not in seen:
+            seen.append(now)
+            if memory is not None:
+                memory.save()
+
+
+def report(people, ram, names=None, talked=None) -> str:
+    """People within NEAR tiles of the player, nearest first, each by names[localId] and marked when not in
+    talked (local ids); empty when there are none. A beaten trainer was talked to."""
     names = names or {}
     lines = []
     for p in people:
@@ -131,6 +175,8 @@ def report(people, ram, names=None) -> str:
         sx, sy = STEP.get(p.facing, (0, 0))
         faces = (sx and not dr and dc * sx < 0) or (sy and not dc and dr * sy < 0)
         name = names.get(p.localId) or THINGS.get(p.gfx) or PEOPLE.get(p.gfx, UNKNOWN)
+        if talked is not None and not isThing(p) and p.localId not in talked and not name.endswith("(beaten)"):
+            name += NOT_YET
         facing = "" if isThing(p) else f", facing {'you' if faces else p.facing.lower()}"
         lines.append((dist, f"- {name}, {_offset(dc, dr)}{facing}"))
     if not lines:

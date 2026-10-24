@@ -257,3 +257,45 @@ def test_a_bump_names_who_is_in_the_way(make, monkeypatch):
     monkeypatch.setattr(nav, "locate", lambda: {"mapName": TOWN, "tile": world.player})
     said = hooks._blockedBy(nav, "Up")
     assert said.startswith("stopped: a girl is standing at (12, 5)"), said  # slot() draws everyone as gfx 7
+
+
+class Game:
+    """The last-talked variable and the object table, as the client reads them."""
+
+    def __init__(self, raw, talked):
+        self.raw, self.talked = raw, talked
+
+    def read_range(self, addr, length):
+        return struct.pack("<H", self.talked) if addr == npcs.LAST_TALKED else self.raw[:length]
+
+
+class Saved:
+    def __init__(self):
+        self.data, self.saves = {}, 0
+
+    def save(self):
+        self.saves += 1
+
+
+def test_people_not_talked_to_are_marked_until_the_game_says_they_were():
+    ram, memory = (4, 3, 6, 4), Saved()
+    game = Game(LAB, 4)  # the lab state was saved just after Oak spoke
+    people, said = names(LAB, ram, LAB_MAP)
+    met = npcs.Met()
+    met.check(game, memory, people, ram, boxUp=False)
+    report = npcs.report(people, ram, said, met.ids(memory, ram))
+    assert "- Professor Oak (not talked to yet), 1 up" in report, report  # a first read is old news
+    assert "an item ball, 2 right" in report  # things are never marked
+    game.talked = 5
+    met.check(game, memory, people, ram, boxUp=True)
+    assert met.ids(memory, ram) == set()  # a ball is not a person
+    game.talked = 8
+    met.check(game, memory, people, ram, boxUp=False)  # the value changed: the rival was talked to
+    game.talked = 4
+    met.check(game, memory, people, ram, boxUp=True)
+    assert met.ids(memory, ram) == {4, 8} and memory.data["talked"] == {"4-3": [8, 4]} and memory.saves == 2
+    assert "(not talked to yet)" not in npcs.report(people, ram, said, met.ids(memory, ram))
+    far = (4, 3, 6, 8)  # Oak is 5 away: a box up now is someone else's
+    other, kept = npcs.Met(), Saved()
+    other.check(game, kept, people, far, boxUp=True)
+    assert other.ids(kept, far) == set()

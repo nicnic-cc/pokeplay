@@ -63,7 +63,9 @@ def _blockedBy(nav, direction: str) -> str:
         said = STANDING.format(tile=nav._expectedTile(tuple(fix["tile"]), direction))
         people = npcs.read(nav.client, ram)
         if who := npcs.ahead(people, ram, direction):
-            said = said.replace("someone", _names(nav, people, ram, fix)[who.localId], 1)
+            name = _names(nav, people, ram, fix)[who.localId]
+            said = (f"{name} is in the way at {who.tile}: check it with A or go around" if npcs.isThing(who)
+                    else said.replace("someone", name, 1))
         return "stopped: " + said
     return (ram and tiles.blockedBy(ram, direction)) or "hit something solid"
 
@@ -397,6 +399,8 @@ def install(player_ai):
 
     @functools.wraps(boxEffect)
     def _boxEffect(self):
+        ram = self.nav._ramPos()
+        self.met.check(self.client, self.memory, npcs.read(self.client, ram), ram, True)  # who opened it
         said = self.talk.heard(self.client)  # the box's words, else upstream's line
         if menu := dialog.menuLine(self):  # a question waits: its page did not move on
             return (said if dialog.SAYS in said else "") + menu
@@ -449,6 +453,7 @@ def install(player_ai):
         init(self, *args, **kwargs)
         self.talk = dialog.Conversation()         # what boxes said
         self.introNames = offmap.IntroNames()     # the rival gets its own name
+        self.met = npcs.Met()                     # who the model has talked to
 
     Actions.__init__ = _init
 
@@ -548,7 +553,10 @@ def install(player_ai):
         if not obs.inBattle:
             ram = self.nav._ramPos(obs.state)
             people = npcs.read(self.nav.client, ram)
-            obs.people = npcs.report(people, ram, _names(self.nav, people, ram, obs.fix)) if ram else ""
+            met = self.actions.met
+            met.check(self.nav.client, self.memory, people, ram, obs.dialogOpen)
+            obs.people = (npcs.report(people, ram, _names(self.nav, people, ram, obs.fix), met.ids(self.memory, ram))
+                          if ram else "")
             obs.screenMap = tiles.screenMap(ram, {p.tile for p in people}) if ram else ""
         return obs
 
