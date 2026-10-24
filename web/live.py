@@ -241,12 +241,13 @@ class Handler(BaseHTTPRequestHandler):
             except BlockingIOError:
                 return TESTING, ""
             try:
-                runner("GET", "/status")
+                joined = runner("GET", "/status")[1].get("held")  # a test run's hold (pageUnlocked): its /release is not ours
             except OSError:
                 if then:
                     raise
                 return None, stateCommand(command)
-            runner("POST", "/hold")  # pauses; /release resumes only if it was playing and nobody paused since
+            if not joined:
+                runner("POST", "/hold")  # pauses; /release resumes only if it was playing and nobody paused since
             try:
                 end = time.time() + SETTLE_SECONDS
                 while runner("GET", "/status")[1].get("busy") and time.time() < end:
@@ -257,7 +258,8 @@ class Handler(BaseHTTPRequestHandler):
                 if reply == "OK" and then:
                     then()
             finally:
-                runner("POST", "/release")
+                if not joined:
+                    runner("POST", "/release")
             return problem, reply
 
     def submit(self, raw: bytes):

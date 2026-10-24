@@ -1,6 +1,7 @@
 """Tests load their own states into the emulator the model plays: keep the live game safe around them.
 
-If the runner is up, pause it and save the game as `pretest` first; afterwards load it back, clear any test request, resume.
+If the runner is up, hold it (/hold) and save the game as `pretest` first; afterwards load it back, clear any test request, /release.
+A /pause during the run counts as the user's Pause and keeps the runner paused after it, so tests never send one.
 A run made only of `noemu` tests skips all of that. emulatorLock keeps two runs (pytest, one_turn.py) from loading over each other.
 """
 
@@ -44,11 +45,6 @@ def waitFor(check, timeout: float, what: str) -> dict:
     raise TimeoutError(f"timed out after {timeout}s waiting for {what}: {status}")
 
 
-def pauseAndSettle() -> dict:
-    api("/pause")
-    return waitFor(lambda s: not s["busy"], 180, "the turn in flight to finish")
-
-
 def stateCommand(line: str) -> str:
     with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
         s.sendall(line.encode() + b"\n")
@@ -84,15 +80,21 @@ def liveGame(request):
         if runnerStatus() is None:
             yield lock
             return
-        pauseAndSettle()
-        assert stateCommand("SAVE pretest") == "OK"
-        yield lock
-        api("/pause")
-        pauseAndSettle()
-        assert stateCommand("LOAD pretest") == "OK"
-        api("/loaded", {"name": "pretest"})  # else the model's next report names the last test save
-        api("/clear")
-        api("/resume")
+        astray = False  # the emulator holds a test's game, not the live one
+        try:  # from /hold on, whatever fails still ends in /release
+            api("/hold")  # pauses, and /resume is refused until /release
+            waitFor(lambda s: not s["busy"], 180, "the turn in flight to finish")
+            assert stateCommand("SAVE pretest") == "OK"
+            astray = True
+            yield lock
+            assert stateCommand("LOAD pretest") == "OK"
+            astray = False
+            api("/loaded", {"name": "pretest"})  # else the model's next report names the last test save
+            api("/clear")
+        finally:
+            if astray:
+                api("/pause")  # the model must not play on from a test's game
+            api("/release")  # resumes only if the runner was playing and nobody paused since: a test must not /pause
 
 
 @pytest.fixture

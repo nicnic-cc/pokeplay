@@ -1,6 +1,6 @@
 """Sweep repro for harness/dialog.py: a batch of A presses must stop at a YES/NO menu it did not answer.
 
-Runs in the box against the live emulator, through the repo's conftest pause/restore.
+Runs in the box against the live emulator, through the repo's conftest hold/restore.
 """
 
 import sys

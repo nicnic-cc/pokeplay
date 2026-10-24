@@ -1,6 +1,7 @@
-"""The page's control endpoints (web/live.py on :8090): pause and resume reach the runner, save and load, the states list.
+"""The page's control endpoints (web/live.py on :8090): resume reaches the runner, save and load, the states list.
 
-No model turns: the runner stays paused (tests/conftest.py), so these are quick.
+No model turns: tests/conftest.py holds the runner for the run, so these are quick.
+No /pause here: a pause during the hold reads as the user's, and the runner would stay paused after the run.
 """
 
 import json
@@ -31,13 +32,11 @@ def page(path: str, body: dict | None = None) -> tuple[int, dict]:
         return e.code, json.load(e)
 
 
-def test_pause_and_resume_reach_the_runner():
-    code, status = page("/pause")
-    assert code == 200 and status["paused"]
-    assert page("/status")[1]["paused"]
+def test_resume_reaches_the_held_runner():
     code, status = page("/resume")
-    assert code == 200 and not status["paused"]
-    assert page("/pause")[1]["paused"]
+    assert code == 409 and "holds the emulator" in status["error"], "the runner's refusal comes back through the page"
+    status = page("/status")[1]
+    assert status["paused"] and status["held"]
 
 
 def test_bad_state_names_are_refused():
@@ -54,7 +53,6 @@ def test_save_then_load_returns_to_the_same_tile(pageUnlocked):
     (Path("/data/states") / "test_bedroom.ss0").write_bytes((STATES / "bedroom.ss0").read_bytes())
     sys.path.insert(0, "/app/mGBA")
     from mgba_client import MGBAClient
-    page("/pause")
     assert page("/load", {"name": "test_bedroom"})[0] == 200
     with MGBAClient() as client:
         time.sleep(0.3)
@@ -66,7 +64,7 @@ def test_save_then_load_returns_to_the_same_tile(pageUnlocked):
             time.sleep(0.4)
         assert client.position() != before, "the walk should have moved the player"
         code, status = page("/load", {"name": "test_page"})
-        assert code == 200 and status["paused"], "a load while paused stays paused"
+        assert code == 200 and status["paused"] and status["held"], "a load inside the run's hold leaves it held"
         assert "test_page" in status["notice"], "the model's next report should say a save was loaded"
         time.sleep(0.3)
         assert client.position() == before
@@ -76,7 +74,6 @@ def test_request_reaches_the_runner():
     code, status = page("/request", {"text": "Look around the room"})
     assert code == 200 and status["request"] == "Look around the room"
     assert page("/request", {"text": "  "})[0] == 400
-    page("/pause")
 
 
 def test_clear_drops_the_request():
