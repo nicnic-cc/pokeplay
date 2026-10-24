@@ -38,15 +38,14 @@ import time
 from collections.abc import Callable
 
 from locationTracker import LocationTracker
-from pathfinder import (BLOCKED, Pathfinder, RETURN_TARGET,
-                        WALK_THROUGH_OBJECT_CATEGORIES)
+from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from screen_state import dialogBoxOpen  # noqa: E402
+from screen_state import dialogBoxOpen
 
 # Reuse the existing mGBA client for the wire protocol.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'mGBA'))
-from mgba_client import MGBAClient, MGBAError, print_game_state  # noqa: E402
+from mgba_client import MGBAClient, MGBAError, print_game_state
 
 # Story flags 0x500-0x7FF are one bit per trainer id (mgba_server.lua's
 # TRAINER_FLAGS_START); a set bit means that trainer has been beaten.
@@ -613,25 +612,25 @@ class Navigator:
         while steps < limit:
             fix, state = self.observe()
             if state and state.get('in_battle'):
-                return ('encountered', f"wild encounter after {steps} step(s) "
-                                       f"in {method}", steps)
+                return ('encountered', (f"wild encounter after {steps} step(s) "
+                                       f"in {method}"), steps)
             if fix is None:
                 return ('interrupted',
-                        "lost track of player while pacing (dialog or unknown "
-                        "screen) - operator should resolve", steps)
+                        ("lost track of player while pacing (dialog or unknown "
+                        "screen) - operator should resolve"), steps)
 
             mapName, tile = fix['mapName'], tuple(fix['tile'])
             if mapName != targetMap:
                 # Walked off the map - an unmarked exit under the terrain we
                 # were pacing on. Report it rather than wander a new map.
-                return ('drifted', f"left {targetMap} onto {mapName} while "
+                return ('drifted', (f"left {targetMap} onto {mapName} while "
                                    f"pacing; {targetMap} likely has an unpainted "
-                                   f"warp among its {method} tiles", steps)
+                                   f"warp among its {method} tiles"), steps)
 
             moves = self.pf.encounterMoves(mapName, tile, method)
             if not moves:
-                return ('stuck', f"{mapName} {tile} has no adjacent {method} "
-                                 f"tile to step to", steps)
+                return ('stuck', (f"{mapName} {tile} has no adjacent {method} "
+                                 f"tile to step to"), steps)
 
             choices = [d for d in moves if d not in blockedDirs] or moves
             direction = lastDir if lastDir in choices else choices[0]
@@ -644,8 +643,8 @@ class Navigator:
                 blockedDirs.clear()
                 lastDir = direction
 
-        return ('no_encounter', f"paced {steps} step(s) over {method} without an "
-                                f"encounter", steps)
+        return ('no_encounter', (f"paced {steps} step(s) over {method} without an "
+                                f"encounter"), steps)
 
     def collect(self, itemName, maxSteps=400):
         return self._run(lambda m, t, caps: self.pf.planToItem(

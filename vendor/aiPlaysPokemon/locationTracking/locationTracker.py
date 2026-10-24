@@ -1,12 +1,12 @@
-import cv2  # needed for template matching
-import os  # needed for file path operations
 import json  # needed to read connection / instance data
-import numpy as np  # needed for image processing
+import os  # needed for file path operations
 import sys
 from pathlib import Path
 
+import cv2  # needed for template matching
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "harness"))
-import rommaps  # noqa: E402
+import rommaps
 
 
 class LocationTracker:
@@ -354,7 +354,7 @@ class LocationTracker:
         Returns the measured (dx, dy), or None if the samples don't agree or
         there are no RAM coordinates to compare them with.
         """
-        if not tiles or len(set(tuple(t) for t in tiles)) != 1:
+        if not tiles or len({tuple(t) for t in tiles}) != 1:
             return None
         player = (gameState or {}).get('player', gameState or {})
         x, y = player.get('x'), player.get('y')

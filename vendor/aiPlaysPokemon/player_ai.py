@@ -77,14 +77,10 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-import ollama  # noqa: E402
-
-from mgba_client import BUTTONS, MGBAClient, MGBAError  # noqa: E402
-from navigator import Navigator  # noqa: E402
-from pathfinder import BLOCKED, RETURN_TARGET  # noqa: E402
-import rommaps  # noqa: E402  (harness/, put on the path by pathfinder)
-from damage_calc import GameData  # noqa: E402
-from live_calc import (  # noqa: E402
+import ollama
+import rommaps
+from damage_calc import GameData
+from live_calc import (
     Session,
     Snapshot,
     build_rows,
@@ -92,14 +88,19 @@ from live_calc import (  # noqa: E402
     move_names,
     print_matchup,
 )
-from matchup import (  # noqa: E402
+from matchup import (
     Roster,
     assess,
-    describe as describeReadiness,
     levelsNeeded,
+)
+from matchup import (
+    describe as describeReadiness,
+)
+from matchup import (
     summarize as summarizeReadiness,
 )
-from move_learn import (  # noqa: E402
+from mgba_client import BUTTONS, MGBAClient, MGBAError
+from move_learn import (
     CURSOR_ROWS,
     SUMMARY_CALLBACK,
     LearnError,
@@ -107,18 +108,25 @@ from move_learn import (  # noqa: E402
     battlePages,
     battleText,
     pendingLearn,
-    rank as rankLearn,
     readCursor,
+)
+from move_learn import (
+    rank as rankLearn,
+)
+from move_learn import (
     report as learnReport,
 )
-from objectives import (  # noqa: E402
+from naming_screen import Keyboard, NamingError, currentName
+from naming_screen import isOpen as namingScreenOpen
+from navigator import Navigator
+from objectives import (
     Memory,
     ObjectiveBook,
     renderObjective,
 )
-from screen_state import measure as measureScreen, yesNoMenu  # noqa: E402
-from naming_screen import Keyboard, NamingError, currentName  # noqa: E402
-from naming_screen import isOpen as namingScreenOpen  # noqa: E402
+from pathfinder import BLOCKED, RETURN_TARGET
+from screen_state import measure as measureScreen
+from screen_state import yesNoMenu
 
 # Raw taps into a menu need a beat to land: the tap returns when its frames
 # elapse, but the menu redraws a few frames later, and a second tap fired into
@@ -563,7 +571,7 @@ class Actions:
         self.roster = roster        # matchup.Roster, for `check`
         self.data = data            # damage_calc.GameData, for `check`
         # Set by PlayerAI each turn so battle commands can name real moves.
-        self.observation: "Observation | None" = None
+        self.observation: Observation | None = None
         self.turn = 0               # for stamping notes
         # Written by the walking commands, read by PlayerAI._setPursuit: the
         # name the argument fuzzy-matched to, and the navigator's own verdict on
@@ -819,8 +827,7 @@ class Actions:
         if None in (before["cursor"], after["cursor"]) or after["menu"]:
             return None
         (action, move), (wasAction, wasMove) = after["cursor"], before["cursor"]
-        slots = dict((i, m) for m, i in (self.observation.moveSlots
-                                          if self.observation else []))
+        slots = {i: m for m, i in (self.observation.moveSlots if self.observation else [])}
         moveName = slots.get(move, f"move slot {move + 1}")
         if move != wasMove:
             return f" - the cursor is on {moveName} in the move menu; A uses it"
@@ -1588,7 +1595,7 @@ class PPWatcher:
         return {json.dumps(list(key)): pp for key, pp in self._seen.items()}
 
     @classmethod
-    def fromDict(cls, data) -> "PPWatcher":
+    def fromDict(cls, data) -> PPWatcher:
         """Rebuild from asDict(). Anything unreadable is dropped rather than
         raised on: a lost mark costs one silent turn, and observe() earns it
         back the moment the move is seen full again."""
@@ -1601,7 +1608,7 @@ class PPWatcher:
         return watcher
 
 
-def healReasons(party: list, watcher: "PPWatcher | None" = None) -> list:
+def healReasons(party: list, watcher: PPWatcher | None = None) -> list:
     """Everything a nurse would fix right now, one short phrase each.
 
     An empty list is a real answer - the party is fine - and is reported as
@@ -1752,7 +1759,7 @@ class Pursuit:
         return {"verb": self.verb, "target": self.target, "turn": self.turn}
 
     @classmethod
-    def fromDict(cls, raw) -> "Pursuit | None":
+    def fromDict(cls, raw) -> Pursuit | None:
         if not isinstance(raw, dict) or not raw.get("verb"):
             return None
         return cls(verb=str(raw["verb"]), target=str(raw.get("target") or ""),
@@ -1793,7 +1800,7 @@ class Observation:
     choiceCursor: str = ""              # which of the two it is currently on
     noDialogNotice: bool = False        # pressing A at nothing; say so outright
     lostOnMap: bool = False             # our tile is one nobody could stand on
-    pursuit: "Pursuit | None" = None    # the walking goal still outstanding
+    pursuit: Pursuit | None = None    # the walking goal still outstanding
     foeSpecies: str = ""                # who is across from us, in battle
     trainerBattle: bool = False         # more than one enemy Pokemon: not wild
     balls: int = 0                      # Poke Balls in the bag, all kinds
@@ -1884,9 +1891,9 @@ class Observation:
         return "\n".join([
             "SOMETHING JUST CAME IN",
             f'  "{self.liveRequest}"',
-            "  This is more urgent than the objective below - work on it now. "
+            ("  This is more urgent than the objective below - work on it now. "
             "If it isn't possible from where you are, say why with `note` and "
-            "go back to the objective."])
+            "go back to the objective.")])
 
     def _screenCovered(self) -> bool:
         """Something has taken the pad: a keyboard, or a text box.
@@ -1934,9 +1941,9 @@ class Observation:
 
     def _namingBlock(self) -> str:
         lines = ["THE GAME IS ASKING YOU TO NAME SOMETHING.",
-                 "  An on-screen keyboard is up. Do NOT try to walk or to press "
+                 ("  An on-screen keyboard is up. Do NOT try to walk or to press "
                  "letters one at a time - that is how a Pokemon ends up called "
-                 "FFFF."]
+                 "FFFF.")]
         if self.namingSoFar:
             lines.append(f'  Typed so far (it will be cleared first): '
                          f'"{self.namingSoFar}"')
@@ -1961,13 +1968,13 @@ class Observation:
         # `goto` underneath leaves the model to pick which half to believe, and
         # it picks the prose - which is how a misread costs a dozen turns.
         if self.dialogDoubted:
-            return ("\n".join([
+            return ("\n".join([  # noqa: FLY002 - one prompt line per item
                 "THERE IS PROBABLY NO TEXT BOX ON SCREEN.",
-                "  Something down there looked like one, but pressing A has "
+                ("  Something down there looked like one, but pressing A has "
                 "changed nothing for several turns, so it was most likely "
-                "scenery. Stop pressing A.",
-                "  Treat this as an ordinary turn: walk, use `goto`, or explore. "
-                "Everything below is real."]))
+                "scenery. Stop pressing A."),
+                ("  Treat this as an ordinary turn: walk, use `goto`, or explore. "
+                "Everything below is real.")]))
 
         lines = ["A TEXT BOX IS OPEN ON SCREEN."]
         if self.dialogText:
@@ -2046,14 +2053,14 @@ class Observation:
         has actually started, so an ordinary turn is not cluttered with a
         denial of something nobody suggested.
         """
-        return "\n".join([
+        return "\n".join([  # noqa: FLY002 - one prompt line per item
             "THERE IS NO TEXT BOX ON SCREEN.",
-            "  You pressed A and nothing answered. Whatever the screenshot "
+            ("  You pressed A and nothing answered. Whatever the screenshot "
             "looks like, nobody is talking to you: there is no conversation "
-            "to advance and no menu waiting on you.",
-            "  Pressing A again will do the same nothing. To talk to someone "
+            "to advance and no menu waiting on you."),
+            ("  Pressing A again will do the same nothing. To talk to someone "
             "you have to be standing next to them and facing them - use "
-            "`goto` to walk to them by name, which handles that for you."])
+            "`goto` to walk to them by name, which handles that for you.")])
 
     def _situation(self) -> str:
         p = self.state.get("player", {})
@@ -2272,7 +2279,7 @@ class Observation:
 
     # ---- the goal you walked here for -------------------------------------
 
-    def _pursuitBlock(self, cfg: "Config") -> str:
+    def _pursuitBlock(self, cfg: Config) -> str:
         """Say out loud what the model came here to do, every turn until it is done."""
         p = self.pursuit
         if p is None:
@@ -2286,14 +2293,14 @@ class Observation:
         if not self.inBattle:
             return "\n".join([
                 f"UNFINISHED: `{p.command}`",
-                f"  You started that {when} and were interrupted before you got "
+                (f"  You started that {when} and were interrupted before you got "
                 f"there. Run `{p.command}` again to carry on - it picks up from "
                 f"wherever you are standing now - or choose a different goal on "
-                f"purpose. Do not just drift off it."])
+                f"purpose. Do not just drift off it.")])
         return "\n".join([
             f"YOU WERE PART-WAY THROUGH `{p.command}` WHEN THIS BATTLE STARTED",
-            f"  You set that {when}. The battle comes first, but winning it does "
-            f"not finish it: run `{p.command}` again once you are back on the map."])
+            (f"  You set that {when}. The battle comes first, but winning it does "
+            f"not finish it: run `{p.command}` again once you are back on the map.")])
 
     def _trainBlock(self) -> str:
         """The training reminder - deliberately the quietest block in here.
@@ -2321,8 +2328,8 @@ class Observation:
                 "says you are ready, and `heal` when the party needs it - "
                 "healing does not lose your place.")
 
-    def _catchBlock(self, p: "Pursuit", when: str, age: int,
-                    cfg: "Config") -> str:
+    def _catchBlock(self, p: Pursuit, when: str, age: int,
+                    cfg: Config) -> str:
         """The catch reminder, which is the whole reason any of this is here.
 
         A wild Pokemon is caught by *not* winning the fight, and every other
@@ -2336,10 +2343,10 @@ class Observation:
         if not self.inBattle:
             lines = [
                 f"YOU ARE STILL HUNTING A {want}",
-                f"  You decided to catch one {when} and you have not got it yet. "
+                (f"  You decided to catch one {when} and you have not got it yet. "
                 f"`catch {p.target}` walks to the grass it lives in and paces "
                 f"there until one appears; run it again, and keep running it "
-                f"after each wild battle, until a {want} is in your party.",
+                f"after each wild battle, until a {want} is in your party."),
                 "  Make sure you have Poke Balls first - the bag is only "
                 "openable in battle, so buy them at a Poke Mart before the hunt "
                 "if you are not sure." if not self.balls else
@@ -2361,29 +2368,29 @@ class Observation:
             foe = (self.foeSpecies or "this one").upper()
             return "\n".join([
                 f"THIS IS NOT THE {want} YOU CAME FOR - it is a {foe}.",
-                f"  Beating it and running from it are both fine; save the balls. "
+                (f"  Beating it and running from it are both fine; save the balls. "
                 f"Either way the hunt is not over, so `catch {p.target}` again "
-                f"once you are back on the map."])
+                f"once you are back on the map.")])
 
         if self.trainerBattle:
             return "\n".join([
                 f"THAT {want} BELONGS TO A TRAINER - YOU CANNOT CATCH IT",
-                "  Balls do not work on another trainer's Pokemon; the game will "
+                ("  Balls do not work on another trainer's Pokemon; the game will "
                 "refuse and waste your turn. Win this fight normally, then "
-                f"`catch {p.target}` again to find a wild one in the grass."])
+                f"`catch {p.target}` again to find a wild one in the grass.")])
 
         lines = [
             f"THIS IS THE {want} YOU CAME FOR. CATCH IT - DO NOT KNOCK IT OUT.",
-            "  A fainted Pokemon cannot be caught. The CALCULATOR'S PICK above "
+            ("  A fainted Pokemon cannot be caught. The CALCULATOR'S PICK above "
             "is advice for winning a fight, and winning this one is how you "
-            "lose the Pokemon - this is the reason not to take it.",
-            "  1. Attack with your WEAKEST move until its HP bar is low, and "
-            "stop the moment it is. If it is already low, do not attack at all.",
-            "  2. `bag poke ball` to throw one. That one command opens the bag, "
+            "lose the Pokemon - this is the reason not to take it."),
+            ("  1. Attack with your WEAKEST move until its HP bar is low, and "
+            "stop the moment it is. If it is already low, do not attack at all."),
+            ("  2. `bag poke ball` to throw one. That one command opens the bag, "
             "finds the right pocket and throws it - do not steer the menu "
-            "yourself.",
-            "  3. If the ball breaks, throw another. Putting it to sleep or "
-            "paralysing it first makes them stick far better.",
+            "yourself."),
+            ("  3. If the ball breaks, throw another. Putting it to sleep or "
+            "paralysing it first makes them stick far better."),
         ]
         lines.append(f"  You are carrying {self.balls} Poke Ball(s)." if self.balls
                      else "  WARNING: you have no Poke Balls. You cannot catch "
@@ -2566,7 +2573,7 @@ class Brain:
                              "Reply with exactly: ready"}])
         print(f"  model says: {reply.strip()[:60]}  ({time.time() - started:.1f}s)")
 
-    def decide(self, report: str, imagePath: Path | None, legal: set = None):
+    def decide(self, report: str, imagePath: Path | None, legal: set | None = None):
         """Ask for a command. Returns (verb, args, rawReply) - verb may be None.
 
         `legal` is the set of verbs the report offered this turn. A command
@@ -2610,13 +2617,13 @@ class Brain:
         return None, [], self.lastReply
 
     def _chat(self, messages: list) -> str:
-        kwargs = dict(
-            model=self.cfg.model,
-            messages=messages,
-            keep_alive=self.cfg.keepAlive,
-            options={"temperature": self.cfg.temperature,
-                     "num_predict": self.cfg.numPredict},
-        )
+        kwargs = {
+            "model": self.cfg.model,
+            "messages": messages,
+            "keep_alive": self.cfg.keepAlive,
+            "options": {"temperature": self.cfg.temperature,
+                        "num_predict": self.cfg.numPredict},
+        }
         if self._supportsThink:
             kwargs["think"] = self.cfg.think
 

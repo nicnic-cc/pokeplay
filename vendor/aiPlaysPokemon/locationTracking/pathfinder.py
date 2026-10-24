@@ -35,16 +35,15 @@ Output:
     These can be fed directly to the emulator input driver.
 """
 
+import heapq
 import json
 import os
-import heapq
 import sys
 from collections import defaultdict, deque
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "harness"))
-import rommaps  # noqa: E402
-
+import rommaps
 
 # Tile type constants
 UNKNOWN = 0
