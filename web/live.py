@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
-from conftest import emulatorLock  # noqa: E402 - the lock tests take while their own game is loaded
+from conftest import emulatorLock  # the lock tests take while their own game is loaded
 
 PORT = 8090
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",

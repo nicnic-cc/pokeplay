@@ -64,8 +64,8 @@ def test_battle_turns_and_a_round_trip_are_not_a_text_box():
 
 def test_a_walk_into_a_battle_is_not_a_text_box():
     """Route 1, turns 434-446 of a real run: the warning stood in as the battle's text box all fight long."""
-    into = ("move left", "walked 0 of 1 tile(s) Left, then hit something solid. "
-            "Location unknown now (battle, dialog or a fade).", True)
+    into = ("move left", ("walked 0 of 1 tile(s) Left, then hit something solid. "
+                          "Location unknown now (battle, dialog or a fade)."), True)
     battle = [("use tackle", "attacking with TACKLE (move slot 1)", True)] * 3
     after = ("move up", BLOCKED.format("Up"))
     assert run([("move up", BLOCKED.format("Up")), into, *battle, after]) == [False] * 6

@@ -7,7 +7,6 @@ docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_battle_press.py
 import time
 
 import pytest
-
 from one_turn import hooks, loadState, newPlayer, player_ai
 
 hooks.install(player_ai)  # as harness/run.py does

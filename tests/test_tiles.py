@@ -26,7 +26,6 @@ from tiles import (
 )
 
 
-
 @pytest.fixture(scope="module")
 def rom() -> bytes:
     roms = sorted((REPO / "rom").glob("*.gba"))
