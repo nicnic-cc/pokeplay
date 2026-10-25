@@ -1,4 +1,4 @@
-"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle, and press A through a message left up.
+"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle, and press A through a message left up, but never through a question.
 
 switch also sends out from the party menu a faint opens, which B does not close.
 
@@ -118,3 +118,15 @@ def test_a_command_presses_a_through_a_message_left_up():
             break
         time.sleep(0.5)
     assert _pp(ai, "SLEEP POWDER") < before, result
+
+
+def test_a_command_leaves_a_question_unanswered():
+    # tests/states/battle_use_next_yesno: NOODLE the Zubat fainted, "Use next POKéMON?" waits on YES/NO; an A would answer YES
+    ai = newPlayer()
+    loadState(ai, "battle_use_next_yesno")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("use", ["supersonic"], obs)
+    assert "still showing a message" in result, result
+    assert player_ai.battleMenu(ai.client.screen().get("callback2")) == ""
+    assert player_ai.battlePages(ai.client) == (["Use next POKéMON?"], 0)
