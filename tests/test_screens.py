@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
+import gametime
 import menus
 import naming_screen
 import numpy as np
@@ -392,7 +393,7 @@ BOXES = [("bedroom", ""), ("lab_starters", ""), ("pallet_out", ""), ("pallet_sou
 def test_the_box_is_read_from_ram_as_its_frame_shows_it(ai, state, box):
     """The picture missed some boxes and took scenery for others: RAM says, and the report follows it."""
     load(state)
-    time.sleep(2.0)  # a page that loads mid-print (Oak's) has printed
+    gametime.sleep(ai.client, 2.0)  # a page that loads mid-print (Oak's) has printed
     screen, inBattle = ai.client.screen(), bool(ai.client.game_state().get("in_battle"))
     assert player_ai.ramBox(ai.client, screen.get("callback2"), inBattle) == box
     if box is not None and screen.get("callback2") in player_ai.FIELD_SCREENS:  # the intro is a box turn (offmap)
