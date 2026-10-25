@@ -184,6 +184,10 @@ BATTLE_MAIN = "08011115"
 # holds that order: 3 bytes, one party index per nibble, high nibble first
 # (01 23 45 at the start of a battle, 10 23 45 after slot 1 and 2 swap).
 BATTLE_PARTY_ORDER = 0x0203B0DC
+# gBattleMons[0].status2, the player's battler: confusion and infatuation, which
+# GAME_STATE's status leaves out (pokefirered include/constants/battle.h).
+BATTLER_STATUS2 = 0x02023BE4 + 0x50
+STATUS2_CONFUSION, STATUS2_INFATUATION = 0x7, 0xF0000
 
 
 def battleMenu(callback2: str | None) -> str | None:
@@ -211,10 +215,100 @@ BAG_POCKETS = (("items", "ITEMS"),
                ("key_items", "KEY ITEMS"),
                ("poke_balls", "POKE BALLS"))
 
-# Items that only work on a fainted Pokemon: REVIVE, MAX REVIVE, REVIVAL HERB
-# (pokefirered include/constants/items.h). GAME_STATE's battle_usage says only
-# "on a Pokemon", the same for a POTION, so the ids are listed here.
-REVIVE_ITEMS = {24, 25, 33}
+# What a medicine does, from the ROM's item effect table (pokefirered
+# gItemEffectTable, src/data/pokemon/item_effects.h): one pointer per item from
+# POTION on, each to bytes whose bits say what it heals. GAME_STATE's
+# battle_usage says only "on a Pokemon", the same for a POTION and a REVIVE.
+# The data opens with POTION, ANTIDOTE and BURN HEAL, whose bytes occur once in
+# the ROM (POTION's alone occur 11 times), so they find it in every revision.
+# The search stays in the 0x0824-0x0825 region, with the species and move tables.
+ITEM_POTION = 13
+ITEM_EFFECT_COUNT = 163                    # POTION .. ENIGMA BERRY
+ITEM_EFFECT_SEARCH = (0x08240000, 0x20000)
+POTION_EFFECT = bytes([0, 0, 0, 0, 0x04, 0, 20])
+EFFECT_DATA_START = POTION_EFFECT + bytes([0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0x08, 0, 0])
+# The bits bag can judge from GAME_STATE, as PokemonUseItemEffects (pokemon.c)
+# reads them: byte 3 cures a status, byte 4 heals HP, and with REVIVE only from
+# 0 HP. Byte 5's friendship bits change nothing unless another effect landed.
+EFFECT_CURES = {0x20: "asleep", 0x10: "poisoned", 0x08: "burned",
+                0x04: "frozen", 0x02: "paralyzed"}
+EFFECT_STATUS = {"SLP": 0x20, "PSN": 0x10, "TOX": 0x10, "BRN": 0x08,
+                 "FRZ": 0x04, "PAR": 0x02}
+EFFECT_HEAL_HP, EFFECT_REVIVE, EFFECT_FRIENDSHIP = 0x04, 0x40, 0xE0
+# Only on the Pokemon in battle: byte 0 cures love, byte 3 confusion.
+EFFECT_LOVE, EFFECT_CONFUSION = 0x80, 0x01
+
+
+def readItemEffects(client) -> dict:
+    """{item id: its first 6 effect bytes} for every item the ROM's table has.
+
+    Empty when the table is not found, and bag then refuses nothing on effect.
+    """
+    start, length = ITEM_EFFECT_SEARCH
+    hits = client.find(start, length, EFFECT_DATA_START)
+    if len(hits) != 1:
+        return {}
+    data = hits[0]
+    tables = client.find(data, 0x1000, data.to_bytes(4, "little")
+                         + (data + len(POTION_EFFECT)).to_bytes(4, "little"))
+    if not tables:
+        return {}
+    raw = client.read_range(tables[0], 4 * ITEM_EFFECT_COUNT)
+    blob = client.read_range(data, tables[0] - data)
+    effects = {}
+    for i in range(ITEM_EFFECT_COUNT):
+        ptr = int.from_bytes(raw[4 * i:4 * i + 4], "little")
+        if ptr:
+            at = ptr - data
+            effects[ITEM_POTION + i] = (blob[at:at + 6] if 0 <= at <= len(blob) - 6
+                                        else client.peek(ptr, 6))
+    return effects
+
+
+def medicineTargets(effect: bytes, party: list, active: int | None = None,
+                    status2: int = 0) -> list | None:
+    """The party slots `effect` would do something to, by the game's own rule.
+
+    `active` is the party slot in battle and `status2` its BATTLER_STATUS2.
+    None when the item does something the harness cannot judge (PP, an X item,
+    a level, EVs): bag lets it through as it always did.
+    """
+    if (effect[0] & ~EFFECT_LOVE or effect[1] or effect[2]
+            or effect[3] & ~(sum(EFFECT_CURES) | EFFECT_CONFUSION)
+            or effect[4] & ~(EFFECT_HEAL_HP | EFFECT_REVIVE)
+            or effect[5] & ~EFFECT_FRIENDSHIP):
+        return None
+    targets = []
+    for i, mon in enumerate(party or []):
+        if mon.get("is_egg"):
+            continue
+        hp, maxHp = int(mon.get("hp") or 0), int(mon.get("max_hp") or 0)
+        cures = effect[3] & EFFECT_STATUS.get((mon.get("status") or "OK").upper(), 0)
+        heals = (effect[4] & EFFECT_HEAL_HP and hp < maxHp
+                 and (hp <= 0 if effect[4] & EFFECT_REVIVE else hp > 0))
+        if i == active:
+            cures |= ((effect[3] & EFFECT_CONFUSION and status2 & STATUS2_CONFUSION)
+                      or (effect[0] & EFFECT_LOVE and status2 & STATUS2_INFATUATION))
+        if cures or heals:
+            targets.append(i)
+    return targets
+
+
+def medicineNeed(effect: bytes) -> str:
+    """Who `effect` is for, as "nobody in your party ..." ends: "has fainted"."""
+    needs = []
+    if effect[4] & EFFECT_HEAL_HP:
+        needs.append("has fainted" if effect[4] & EFFECT_REVIVE
+                     else "has lost HP without fainting")
+    cures = [word for bit, word in EFFECT_CURES.items() if effect[3] & bit]
+    if effect[3] & EFFECT_CONFUSION:
+        cures.append("confused")
+    if effect[0] & EFFECT_LOVE:
+        cures.append("in love")
+    if cures:
+        needs.append("is " + (", ".join(cures[:-1]) + " or " + cures[-1]
+                              if len(cures) > 1 else cures[0]))
+    return " or ".join(needs)
 
 DIRECTIONS = ("Up", "Down", "Left", "Right")
 DIR_ALIASES = {"u": "Up", "up": "Up", "n": "Up", "north": "Up",
@@ -604,6 +698,7 @@ class Actions:
         # Likewise for `bag <item>`: what it took out, and how many there were
         # before it did, so the next turn can check one actually left the bag.
         self.lastItem: dict | None = None
+        self.itemEffects: dict | None = None  # readItemEffects, on the first bag
         # And for `forget`: which move was deleted and which arrived, checked
         # next turn against the moves the Pokemon actually has. This is the one
         # action in the harness with no undo, so "it worked" is never asserted
@@ -1213,10 +1308,13 @@ class Actions:
         return (f"the switch did not land: {out} is still out"
                 + (f" and {onScreen}" if onScreen else ""))
 
-    def _battleMenuRow(self, index: int) -> int:
-        """The party menu row in battle of party slot `index` (see BATTLE_PARTY_ORDER)."""
-        raw = self.client.peek(BATTLE_PARTY_ORDER, 3)
-        order = [n for b in raw for n in (b >> 4, b & 0x0F)]
+    def _battleOrder(self) -> list:
+        """Party slots in battle order, the one out first (see BATTLE_PARTY_ORDER)."""
+        return [n for b in self.client.peek(BATTLE_PARTY_ORDER, 3) for n in (b >> 4, b & 0x0F)]
+
+    def _battleMenuRow(self, index: int, order: list | None = None) -> int:
+        """The party menu row in battle of party slot `index`."""
+        order = self._battleOrder() if order is None else order
         return order.index(index) if index in order else index
 
     def bag(self, args: list) -> str:
@@ -1270,18 +1368,26 @@ class Actions:
         if not self._usableInBattle(entry):
             raise ActionError(f"the game will not let you use {name} in a "
                               f"battle - it only works outside one")
-        # A revive goes on a fainted party member. With none, the game says it
-        # has no effect and leaves the bag open, so refuse it here the way
-        # `switch` refuses a fainted Pokemon.
+        # A medicine nobody in the party would take (a POTION at full HP, a
+        # REVIVE with nobody fainted): the game says it has no effect and leaves
+        # the bag open, so refuse it here the way `switch` refuses a fainted
+        # Pokemon. Otherwise it goes on one who needs it, the Pokemon in battle
+        # first: the party list opens on it, in battle order.
         target = None
-        if entry["id"] in REVIVE_ITEMS:
-            party = obs.state.get("party") or []
-            fainted = [i for i, pk in enumerate(party) if pk.get("hp", 1) <= 0]
-            if not fainted:
-                raise ActionError(f"nobody in your party has fainted, so {name} "
-                                  f"would do nothing - it only works on a "
-                                  f"fainted Pokemon")
-            target = fainted[0]
+        if self.itemEffects is None:
+            try:
+                self.itemEffects = readItemEffects(self.client)
+            except (MGBAError, ValueError):
+                pass  # tried again on the next bag
+        effect = (self.itemEffects or {}).get(entry["id"])
+        party, order = obs.state.get("party") or [], self._battleOrder()
+        status2 = int.from_bytes(self.client.peek(BATTLER_STATUS2, 4), "little")
+        targets = medicineTargets(effect, party, order[0], status2) if effect else None
+        if effect and targets == []:
+            raise ActionError(f"nobody in your party {medicineNeed(effect)}, "
+                              f"so {name} would do nothing")
+        if targets:
+            target = min(targets, key=lambda i: self._battleMenuRow(i, order))
 
         # The bag reopens on the pocket and line it was left at, and each pocket
         # keeps its own line. Neither wraps, so surplus LEFT and UP taps park
@@ -1311,7 +1417,7 @@ class Actions:
             return (f"took {name} out of the {entry['label']} pocket and used "
                     f"it on {pk.get('nickname') or pk.get('species', '?')} "
                     f"({pk.get('species', '?')}, party slot {target + 1}), "
-                    f"who had fainted. Check the next screenshot: a text box "
+                    f"who needed it. Check the next screenshot: a text box "
                     f"may need A.")
         return (f"took {name} out of the {entry['label']} pocket and used it "
                 f"(pocket {entry['pocketIndex'] + 1}, item "
