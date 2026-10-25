@@ -336,6 +336,27 @@ def test_a_press_result_names_a_menu_the_game_draws_after_its_box(ai):
     assert "[WITHDRAW POKéMON] / DEPOSIT POKéMON" in result, result
 
 
+def test_bs_chained_in_one_command_each_land_on_the_screen_they_bring_back(ai):
+    """The PC drops a tap while its menu fades back in or prints: press b 3 ended where press b 2 did, and the
+    safety net spent all 8 of its B's on 4 menus."""
+    load("pc_storage_box")
+    ai.actions.observation = ai.observe()
+    result = ai.actions.execute("press", ["b", "3"])  # the box's B, its NO, then WITHDRAW's B
+    assert "[SOMEONE'S PC]" in result, result
+    load("pc_storage_box")
+    ai.actions.observation = ai.observe()
+    assert "pressed B x4 and closed it" in ai.actions.leaveMenu("0808CDAD", 6)
+
+
+def test_the_b_that_closes_the_pc_quotes_no_menu_line(ai):
+    """Drawing the PC's menu puts "<player>'s PC" in gStringVar4: the B that closed the box quoted it as box text."""
+    load("pc_storage_box")
+    tapAll(ai, ["B", "B"], 1.5)
+    ai.actions.observation = ai.observe()
+    result = ai.actions.execute("press", ["b", "2"])
+    assert "text box is gone" in result and "'s PC\"" not in result, result
+
+
 def test_a_menus_help_in_the_box_is_what_the_box_says(ai):
     """The PC prints its cursor line's help into the box from the ROM: gStringVar4 kept "Storage System opened"."""
     load("pc_storage_box")

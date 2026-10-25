@@ -208,8 +208,10 @@ class Conversation:
             if text == self.lastHeard and crop is not None:
                 awaitChange(client, crop, wasUp)
                 text = self.read(client)
-            if text == self.lastHeard and wasUp and self.fieldByte(client) == 0:
-                gone = True  # the game took the box down while its picture fades; the old words stay in the buffer
+            if wasUp and self.fieldByte(client) == 0:
+                # the game took the box down while its picture fades: the buffer holds the old words, or a menu
+                # line drawn through it (the PC's "<player>'s PC"); a new box sets both in one frame
+                gone = True
                 break
             kind = self.hear(text, self.fieldBox(client))  # after the wait: a reopened box's words
             if kind == "new":

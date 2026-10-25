@@ -214,6 +214,7 @@ PALETTE_FADE = 0x02037AB8
 MENU_ESCAPE_TURNS = 5  # turns on one of FIELD_MENUS before the harness presses B out of it itself
 MENU_ESCAPE_PRESSES = 8
 MENU_CLOSE = 1.5  # B to the map's callback2: ~0.7 s measured, the box's ~0.6 s after its NO
+INPUT_QUIET = 0.4  # the PC's menu starts its fade-in ~0.25 s after callback2 reaches the map
 # The party menu in battle lists the party in battle order, the one out first,
 # while GAME_STATE's party keeps the save's order. gBattlePartyCurrentOrder
 # holds that order: 3 bytes, one party index per nibble, high nibble first
@@ -823,8 +824,61 @@ class Actions:
 
     def _menuTap(self, button: str, times: int = 1):
         for _ in range(times):
+            mark = self._inputMark() if times > 1 else None  # the last too: press reads its result next
             self.client.tap(button.upper(), MENU_TAP_FRAMES)
             self._gameSleep(MENU_TAP_DELAY)
+            if mark is not None:
+                self._awaitInput(mark)
+
+    def _inputMark(self) -> dict | None:
+        """What a tap can start that drops the next one: a new screen, a fade, a box printing, a menu closing."""
+        try:
+            client = self.client
+            windowId = client.peek(menus.MENU + 5, 1)[0]
+            return {"screen": client.screen().get("callback2"),
+                    "fade": bool(client.peek(PALETTE_FADE + 7, 1)[0] & 0x80),
+                    "printing": bool(client.peek(dialog.PRINTER_IDLE, 1)[0]),
+                    "box": client.peek(dialog.FIELD_BOX, 1)[0],
+                    "menu": windowId < menus.WINDOW_COUNT
+                    and client.peek(menus.WINDOWS + menus.WINDOW_SIZE * windowId, 1)[0] != 0xFF}
+        except (MGBAError, ValueError, IndexError, AttributeError):
+            return None
+
+    def _awaitInput(self, before: dict):
+        """After a tap of a chain: wait until the screen it brought up takes input.
+
+        The game drops a tap while callback2 moves and the screen fades (the PC's menu fades in after callback2
+        reaches the map), and while a box prints; a menu comes up only after its box's text. A tap that closes
+        the menu it was on shows nothing else for ~20 frames (the PC's storage box closes without gPaletteFade)."""
+        after = self._inputMark()
+        try:
+            if after is not None and before["menu"] and not after["menu"]:
+                expired = self._gameDeadline(MENU_CLOSE)
+                while not (after["screen"] != before["screen"] or after["fade"] or after["printing"]
+                           or after["menu"] or not after["box"] or expired()):
+                    time.sleep(3 / FPS)
+                    if (after := self._inputMark()) is None:
+                        break
+            if after is None:
+                return
+            moved = after["screen"] != before["screen"] or after["fade"]
+            # a box waiting for A keeps the printer set
+            printing = after["printing"] and (not before["printing"] or after["box"] != before["box"])
+            if not (moved or printing):
+                return
+            if moved:
+                self._settledScreen()
+                expired, quiet = self._gameDeadline(MENU_CLOSE + INPUT_QUIET), self._gameDeadline(INPUT_QUIET)
+                while not quiet() and not expired():
+                    if self.client.peek(PALETTE_FADE + 7, 1)[0] & 0x80:
+                        quiet = self._gameDeadline(INPUT_QUIET)
+                    time.sleep(3 / FPS)
+            expired = self._gameDeadline(BOX_WAIT)
+            while self.client.peek(dialog.PRINTER_IDLE, 1)[0] and not expired():
+                time.sleep(3 / FPS)
+        except (MGBAError, ValueError, IndexError):
+            return
+        dialog.awaitMenu(self)
 
     def _resetCursor(self):
         """Park a 2x2 battle cursor on slot 0 (see the note at the top)."""
@@ -1103,7 +1157,10 @@ class Actions:
         opened from (the PC's) still up, at most MENU_ESCAPE_PRESSES."""
         name = FIELD_MENUS.get(menu, ("the full screen",))[0]
         for taps in range(1, MENU_ESCAPE_PRESSES + 1):
+            mark = self._inputMark()
             self._menuTap("B", 1)
+            if mark is not None:
+                self._awaitInput(mark)
             if self._settledScreen() in FIELD_SCREENS and not self._boxUp():
                 self.nav.facing = None
                 return (f"{name} had been open {turns} turns, so the harness pressed B x{taps} "
