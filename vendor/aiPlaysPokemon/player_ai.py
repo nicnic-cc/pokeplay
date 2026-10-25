@@ -2538,7 +2538,7 @@ class Observation:
     learnBlock: str = ""                # the ranked advice for that prompt
     screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
     people: str = ""                    # PEOPLE and THINGS NEAR YOU (npcs.report), out of battle
-    toldBlock: str = ""                 # what the box just closed said (dialog.Conversation.update)
+    toldBlock: str = ""                 # what the last closed box said (dialog.Conversation.update)
 
     # ---- rendering --------------------------------------------------------
 
