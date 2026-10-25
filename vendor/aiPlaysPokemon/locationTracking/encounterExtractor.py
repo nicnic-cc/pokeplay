@@ -17,7 +17,6 @@ CLI:
 """
 
 import json
-import os
 import struct
 import sys
 
@@ -138,14 +137,6 @@ class RomReader:
                 out[f"{bank},{number}"] = encs
             off += 20  # sizeof(WildPokemonHeader)
         return out
-
-
-def _defaultRom():
-    mgbaDir = os.path.join(os.path.dirname(__file__), '..', 'mGBA')
-    for f in os.listdir(mgbaDir):
-        if f.lower().endswith('.gba'):
-            return os.path.join(mgbaDir, f)
-    raise FileNotFoundError("No .gba ROM found in mGBA/")
 
 
 def main():
