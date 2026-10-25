@@ -430,11 +430,7 @@
     }
 
     function init(){
-        // game name from server info
-        fetch(baseURL+'/').then(function(r){return r.json();}).then(function(d){
-            if(d.game) $('gameName').textContent=(d.game==='red'?'Red':d.game)+' / Field Log';
-        }).catch(function(){});
-        // initial objectives + control state (WS also pushes these on connect)
+        // pokeplay: no game-name fetch: live.py's / is the page, and index.html names LeafGreen, the one game played.
         fetch(baseURL+'/objectives').then(function(r){return r.json();}).then(function(d){ renderObjectives((d&&d.objectives)||[]); }).catch(function(){});
         fetch(baseURL+'/control').then(function(r){return r.json();}).then(function(d){ renderControl((d&&d.state)||'stopped'); }).catch(function(){});
         fetch(baseURL+'/games/current').then(function(r){return r.json();}).then(function(d){ renderGame((d&&d.active)||null); }).catch(function(){});
