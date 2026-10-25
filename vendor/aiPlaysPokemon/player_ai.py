@@ -78,6 +78,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
         sys.path.insert(0, str(_p))
 
 import dialog
+import follow
 import notes
 import npcs
 import offmap
@@ -617,6 +618,10 @@ COMMANDS = (
             "Walk all the way to one of the places listed above. Handles doors, "
             "routes and pathfinding for you.",
             aliases=("travel", "goto_place", "navigate"), context="overworld"),
+    Command("talk", "talk [person]",
+            "Walk up to someone on screen and talk to them, even while they move: `talk` picks the nearest, "
+            "`talk <name>` the one named in PEOPLE NEAR YOU, e.g. `talk scientist`.",
+            aliases=("speak",), context="overworld"),
     Command("heal", "heal",
             "Walk to the nearest Pokemon Center and step up to the nurse. "
             "Only worth it when the HEALING block above lists a reason.",
@@ -1194,6 +1199,14 @@ class Actions:
         name = " ".join(args)
         obs = self.observation
 
+        # Someone on screen: walk to where they stand now. Near-exact only, so a
+        # place's name never walks to a person.
+        _, near = self._onScreen()
+        hit = _bestMatch(name, [(label, (p, label)) for p, label, _ in near], cutoff=0.9)
+        if hit is not None:
+            self.lastTarget = hit[1][1]
+            return follow.talkTo(self, *hit[1])
+
         # The places listed in this turn's prompt come first: matching what the
         # model was actually shown beats matching the full index, where three
         # different maps own a "Pokemon Center".
@@ -1235,6 +1248,29 @@ class Actions:
         self.lastTarget = hit[1]
         result = self.nav.goTo(hit[1], maxSteps=self.cfg.moveBudget)
         return self._describeRun(result)
+
+    def _onScreen(self):
+        """follow.onScreen, each person named as this turn's PEOPLE NEAR YOU names them."""
+        fix = self.observation.fix if self.observation is not None else None
+        return follow.onScreen(self.nav, lambda people, ram: npcs.names(self.nav, people, ram, fix))
+
+    def talk(self, args: list) -> str:
+        """Walk to the nearest person on screen, or the one named, and press A (harness/follow.py)."""
+        self._requireNoDialog()
+        _, near = self._onScreen()
+        if not near:
+            raise ActionError("nobody is on screen to talk to")
+        words = " ".join(args)
+        if not words:
+            person, label, _ = near[0]
+        else:
+            hit = _bestMatch(words, [(label, (p, label)) for p, label, _ in near])
+            if hit is None:
+                raise ActionError(f"nobody on screen is called {words!r}; on screen: "
+                                  + ", ".join(dict.fromkeys(label for _, label, _ in near)))
+            person, label = hit[1]
+        self.lastTarget = label
+        return follow.talkTo(self, person, label)
 
     def heal(self, args: list) -> str:
         self._requireNoDialog()
@@ -2034,7 +2070,7 @@ def healReasons(party: list, watcher: PPWatcher | None = None) -> list:
 # before any of these ever reaches the navigator (wrong context, dialog
 # already known to be open) does not count as evidence of anything - see
 # where this is used.
-WALK_VERBS = {"move", "goto", "heal", "train", "catch", "collect"}
+WALK_VERBS = {"move", "goto", "talk", "heal", "train", "catch", "collect"}
 
 def _frozenWay(entry: dict) -> str:
     """The direction a walk that went nowhere tried: move's own, a goto's "heading X", else its verb."""

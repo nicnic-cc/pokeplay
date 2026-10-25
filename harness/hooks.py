@@ -8,13 +8,10 @@ install it.
 import functools
 import inspect
 
-import follow
-import npcs
-
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "_run", "beatenTrainers"),
-    "Actions": ("_worldMark", "_awaitBox", "_menuTap", "_readChoice", "goto", "_requireNoDialog"),
+    "Actions": ("_worldMark", "_awaitBox", "_menuTap", "_readChoice"),
     "Observation": ("_liveRequestBlock",),
     "PlayerAI": ("step", "_perform", "_record"),
     "Brain": ("__init__", "decide", "_chat"),
@@ -38,61 +35,6 @@ class _Spy:
         return getattr(self._client, name)
 
 
-TALK = ("talk", "talk [person]",
-        ("Walk up to someone on screen and talk to them, even while they move: `talk` picks the nearest, "
-         "`talk <name>` the one named in PEOPLE NEAR YOU, e.g. `talk scientist`."),
-        ("speak",), "overworld")
-
-
-def _onScreenNames(actions):
-    """follow.onScreen with this turn's names for each person."""
-    obs = actions.observation
-    fix = obs.fix if obs is not None else None
-    return follow.onScreen(actions.nav, lambda people, ram: npcs.names(actions.nav, people, ram, fix))
-
-
-def _makeTalk(player_ai):
-    """The talk command: walk to the nearest person on screen, or the one named, and press A (harness/follow.py)."""
-    def talk(self, args: list) -> str:
-        self._requireNoDialog()
-        _, near = _onScreenNames(self)
-        if not near:
-            raise player_ai.ActionError("nobody is on screen to talk to")
-        words = " ".join(args)
-        if not words:
-            person, label, _ = near[0]
-        else:
-            hit = player_ai._bestMatch(words, [(label, (p, label)) for p, label, _ in near])
-            if hit is None:
-                raise player_ai.ActionError(f"nobody on screen is called {words!r}; on screen: "
-                                            + ", ".join(dict.fromkeys(label for _, label, _ in near)))
-            person, label = hit[1]
-        self.lastTarget = label
-        return follow.talkTo(self, person, label)
-
-    return talk
-
-
-def _makeGoto(player_ai):
-    """goto to someone on screen follows them where they stand now; anywhere else is upstream's goto."""
-    goto = player_ai.Actions.goto
-
-    @functools.wraps(goto)
-    def _goto(self, args: list) -> str:
-        words = " ".join(args)
-        if words:
-            self._requireNoDialog()
-            _, near = _onScreenNames(self)
-            # near-exact only: a place's name must never walk to a person
-            hit = player_ai._bestMatch(words, [(label, (p, label)) for p, label, _ in near], cutoff=0.9)
-            if hit is not None:
-                self.lastTarget = hit[1][1]
-                return follow.talkTo(self, *hit[1])
-        return goto(self, args)
-
-    return _goto
-
-
 def _check(player_ai):
     """Raise RuntimeError naming the first upstream piece that is not as these hooks expect."""
     def changed(where):
@@ -105,14 +47,8 @@ def _check(player_ai):
         for name in names:
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
-    for name in ("COMMANDS", "VERB_LOOKUP", "FUZZY_POOL", "friendlyMapName",
-                 "WALK_VERBS", "_bestMatch"):
-        if not hasattr(player_ai, name):
-            raise changed(name)
-    if hasattr(player_ai.Actions, TALK[0]) or TALK[0] in player_ai.VERB_LOOKUP:
-        raise changed(f"Actions.{TALK[0]}")
-    if any(alias in player_ai.VERB_LOOKUP for alias in TALK[3]):
-        raise changed("VERB_LOOKUP")
+    if not hasattr(player_ai, "friendlyMapName"):
+        raise changed("friendlyMapName")
     for key, seam in SEAMS.items():
         cls, name = key.split(".")
         method = getattr(getattr(player_ai, cls, None), name, None)
@@ -127,19 +63,7 @@ def install(player_ai):
         return
     _check(player_ai)
 
-    commands = list(player_ai.COMMANDS)  # read at call time; the parser's tables were built at import
-    commands.insert(next(i for i, c in enumerate(commands) if c.name == "goto") + 1, player_ai.Command(*TALK))
-    player_ai.COMMANDS = tuple(commands)
-    for word, verb in ({"talk": "talk"} | dict.fromkeys(TALK[3], "talk")).items():
-        player_ai.VERB_LOOKUP[word] = verb
-        player_ai.FUZZY_POOL.append(word)
-    player_ai.WALK_VERBS.add("talk")  # a talk that went nowhere counts toward the stuck check, as goto does
-
-    Actions, PlayerAI = player_ai.Actions, player_ai.PlayerAI
-    Actions.talk = _makeTalk(player_ai)  # execute runs getattr(actions, verb): no other attribute may take a verb's name
-    Actions.goto = _makeGoto(player_ai)
-
-    Brain = player_ai.Brain
+    PlayerAI, Brain = player_ai.PlayerAI, player_ai.Brain
     brainInit, decide, chat, record = Brain.__init__, Brain.decide, Brain._chat, PlayerAI._record
 
     @functools.wraps(brainInit)
