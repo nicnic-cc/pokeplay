@@ -820,7 +820,7 @@ class Navigator:
                     f"standing on {curMap} {curTile}, which the route says "
                     f"opens onto {path[1][0]}, but no direction triggered the "
                     f"change. The connection's tile is probably a step short of "
-                    f"the real doorway - check it in mapEditor.py.")
+                    f"the real doorway.")
 
             if not plan['directions']:
                 # Arrived. Interact if the target requires it.
@@ -1050,9 +1050,8 @@ def _printFix(nav, fix, state, gameState=None):
         p = state.get('player', state)
         bank, num = p.get('map_bank'), p.get('map_number')
         if bank is not None and not state.get('in_battle'):
-            print(f"Hint:     RAM knows the id ({bank},{num}) but no map is "
-                  f"registered for it. Stand still and run:\n"
-                  f"          python mapIdMapper.py --set <MapName>")
+            print(f"Hint:     RAM knows the id ({bank},{num}) but the ROM's "
+                  f"map list has no map for it.")
     print(f"Facing:   {nav.facing or 'unknown'}"
           + (f"   warp stack: {nav.warpStack}" if nav.warpStack else ""))
 

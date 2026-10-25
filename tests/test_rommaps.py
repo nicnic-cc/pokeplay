@@ -1,6 +1,6 @@
 """harness/rommaps.py: the planner's map data built from the ROM, and upstream's Pathfinder planning on it.
 
-Reads only the ROM and the tileData JSONs, so it leaves the live game alone: deploy/test-box.sh run tests/test_rommaps.py
+Reads only the ROM, so it leaves the live game alone: deploy/test-box.sh run tests/test_rommaps.py
 """
 
 import sys

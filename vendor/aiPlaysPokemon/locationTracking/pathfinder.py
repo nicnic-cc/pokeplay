@@ -75,7 +75,7 @@ CONDITIONAL_OBSTACLES = {
     SMASHABLE_ROCK: "rocksmash",
 }
 
-# Dynamic exit target written by mapEditor for shared interiors (Pokemon Center,
+# Dynamic exit target for shared interiors (Pokemon Center,
 # Mart). Resolved at runtime against the warp stack — see _resolveToMap.
 RETURN_TARGET = "@return"
 
@@ -171,8 +171,7 @@ def blockedStepsOf(info):
 def encounterTilesFor(tiles, widthTiles, heightTiles, method, blockedSteps=()):
     """Tiles of a map grid where `method` encounters can actually be triggered.
 
-    Module-level and grid-only so mapEditor can show the same answer for a grid
-    being edited that the pathfinder will compute for it once saved.  Two rules:
+    Module-level and grid-only.  Two rules:
 
       * If the map has painted tiles of the method's terrain (TALL_GRASS for
         land, WATER for surfing), those are the encounter tiles.
@@ -227,14 +226,12 @@ class Pathfinder:
         Initialize the pathfinder with tile, connection, and encounter data.
 
         Args:
-            tileDataDir: Path to the tileData directory with per-map JSONs.
+            tileDataDir: ignored; the grids come from the ROM (harness/rommaps.py).
             connectionDataDir: Path to the connectionData directory.
             encounterDataDir: Path to the encounterData directory (ROM dump).
         """
         baseDir = os.path.dirname(__file__)
 
-        if tileDataDir is None:
-            tileDataDir = os.path.join(baseDir, 'tileData')
         if connectionDataDir is None:
             connectionDataDir = os.path.join(baseDir, 'connectionData')
         if encounterDataDir is None:
@@ -271,7 +268,7 @@ class Pathfinder:
         # one walk; only _searchTiles reads it, so the reach cache stays static.
         self.avoid = {}
 
-        # The ROM's maps, in RAM tiles: the painted ones (_loadTileData, _loadConnections) can be a row off.
+        # The ROM's maps, in RAM tiles.
         maps = rommaps.need()
         self.tileData, self.connections = maps.tileData, maps.connections
         self._loadEncounters(connectionDataDir, encounterDataDir)
@@ -285,36 +282,6 @@ class Pathfinder:
               f"({len(self.objectTrainers)} trainers), "
               f"{len(self.speciesIndex)} catchable species")
         self._reportUnpaintedEncounterMaps()
-
-    def _loadTileData(self, tileDataDir):
-        """Load all tile classification JSONs."""
-        if not os.path.exists(tileDataDir):
-            print(f"Warning: tile data directory not found: {tileDataDir}")
-            return
-
-        for f in os.listdir(tileDataDir):
-            if f.endswith('.json'):
-                path = os.path.join(tileDataDir, f)
-                with open(path, 'r') as fp:
-                    data = json.load(fp)
-                mapName = data.get('mapName', os.path.splitext(f)[0])
-                self.tileData[mapName] = data
-
-    def _loadConnections(self, connectionDataDir):
-        """Load connection graph data."""
-        connPath = os.path.join(connectionDataDir, 'connections.json')
-        if not os.path.exists(connPath):
-            print(f"Warning: connections file not found: {connPath}")
-            return
-
-        with open(connPath, 'r') as f:
-            data = json.load(f)
-
-        for mapName, mapData in data.get('maps', {}).items():
-            self.connections[mapName] = mapData.get('connections', [])
-
-        self.landmarks = data.get('landmarks', {})
-        self.instances = data.get('instances', {})
 
     def _loadEncounters(self, connectionDataDir, encounterDataDir):
         """Resolve each map's wild-encounter table.
@@ -410,7 +377,7 @@ class Pathfinder:
         """Index items, persistent objects, and wild encounters for queries.
 
         Note the legacy coordinate quirk: items/objects dicts are keyed
-        "row,col" (see mapEditor.py), while tile coordinates elsewhere are
+        "row,col", while tile coordinates elsewhere are
         (col, row).
         """
         for mapName, data in self.tileData.items():

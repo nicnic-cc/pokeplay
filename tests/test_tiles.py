@@ -1,11 +1,10 @@
-"""harness/tiles.py: painted grids against the ROM's walls and ledges and the ROM fit of their offsets, map edges from the
-ROM, what a refused step ran into, the screen as text.
+"""harness/tiles.py: what a refused step ran into, the screen as text, known spots and map events, map edges and seams
+from the ROM.
 
-Reads only the ROM and the tileData JSONs, so it leaves the live game alone: deploy/test-box.sh run tests/test_tiles.py
+Reads only the ROM, so it leaves the live game alone: deploy/test-box.sh run tests/test_tiles.py
 """
 
 import inspect
-import json
 import sys
 from pathlib import Path
 
@@ -125,12 +124,3 @@ def test_mapEventsAtKnownSpots(rom):
     assert {"tile": (6, 7), "toMap": (4, 0), "warpId": 1} in mapEvents(rom, 3, 0)["warps"]
     assert any(o["graphics"] == PROF_OAK for o in mapEvents(rom, 4, 3)["objects"])
     assert [s["tile"] for s in mapEvents(rom, 3, 19)["signs"]] == [(9, 31)]
-
-
-def test_paintedTrainersAreRomObjects(rom):
-    """Every trainer the Route 3 paint names is on one of the map's object events, with sight to spot the player."""
-    painted = json.loads((TRACKING / "tileData/3-21-Route3.json").read_text())["objectTrainers"]
-    trainers = {o["trainer"]: o for o in mapEvents(rom, 3, 21)["objects"] if o["trainer"] is not None}
-    ids = {i for found in painted.values() for i in found}
-    assert len(ids) == 8 and ids <= trainers.keys(), (ids, trainers.keys())
-    assert all(trainers[i]["sight"] > 0 for i in ids)

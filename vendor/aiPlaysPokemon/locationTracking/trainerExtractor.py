@@ -19,8 +19,7 @@ How it finds them:
     setup first (Brock's is 13 bytes in), which is why this decodes rather than
     pattern-matches - a byte search runs off the end of one script into its
     neighbour and reports the wrong trainer.
-  * gTrainers supplies the name and class ("BUG CATCHER" + "RICK"), so labels
-    come out the same as the ones already typed into tileData by hand.
+  * gTrainers supplies the name and class ("BUG CATCHER" + "RICK").
 
 What it does NOT find: battles started by stepping on a tile rather than talking
 to someone (the Route 22 / Cerulean rival fights). Those have no NPC to place,
@@ -30,20 +29,9 @@ Table addresses are located by scanning for their shape, so any FR/LG version
 works; the scan is cached per version in KNOWN_ADDRS once verified.
 
 CLI:
-    python trainerExtractor.py                   # dump -> trainerData/romTrainers.json
+    python trainerExtractor.py                   # count the trainer NPCs found
     python trainerExtractor.py 1 0               # print trainers for bank 1, number 0
-    python trainerExtractor.py --apply           # place trainers into tileData/*.json
-    python trainerExtractor.py --apply --dry-run # report what --apply would change
     python trainerExtractor.py --rom <rom.gba> ...   # use a specific ROM
-
---apply needs each map's RAM -> image offset. A measured one in
-connectionData/mapOffsets.json wins; otherwise it comes from the rip's size
-against the ROM map's: the same size means (0, 0), 14x10 bigger means the
-standard (7, 5) border. A rip framed any other way is skipped rather than
-guessed - walk onto it once with the navigator running and it measures itself.
-
---apply is idempotent and never overwrites a hand-typed label or a category
-other than "npc", so re-run it whenever the dump or mapOffsets.json changes.
 """
 
 import json
@@ -77,9 +65,6 @@ TRAINER_SIZE = 40          # struct Trainer
 OBJECT_EVENT_SIZE = 24     # struct ObjectEventTemplate
 MAP_GROUP_COUNT = 43       # MAP_GROUPS_COUNT in FR/LG
 CLASS_NAME_LEN = 13        # gTrainerClassNames entry
-
-# Default RAM -> image offset for interior rips; see locationTracker.BORDER_OFFSET.
-BORDER_OFFSET = (7, 5)
 
 # ── Gen 3 script decoding ─────────────────────────────────────────────────────
 # Total instruction length (opcode included) for the commands that show up
@@ -372,186 +357,8 @@ class TrainerRom:
         return out
 
 
-# ── applying to tileData ──────────────────────────────────────────────────────
-# Tile types a trainer may stand on: floor in all its painted forms (cave floor
-# is painted tall_grass so encounters work there; swimmers stand in water).
-# Anything else under a trainer - a door, a warp, a ledge - means the offset is
-# wrong, not the map.
-_OBJECT_TYPE = 14
-_REPLACEABLE_TILES = {0, 1, 2, 3, 4, _OBJECT_TYPE}
-TRAINER_CATEGORY = "trainer"
-
-# How rips relate to the ROM map. Checked against every painted map by lining
-# the ROM's collision grid up with the painted one: every measured offset in
-# mapOffsets.json reproduces, interiors all sit at +14x10 with (7, 5), and the
-# overworld rips are the bare map at (0, 0) - except Pallet Town, which is why
-# a measured offset still wins.
-_SAME_SIZE_OFFSET = (0, 0)
-_PADDED = (2 * BORDER_OFFSET[0], 2 * BORDER_OFFSET[1])
-
-
 def _here(*parts):
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), *parts)
-
-
-def romKeyForMap(mapName):
-    """'1-0-ViridianForest' -> '1,0' (map files are named bank-number-Name)."""
-    parts = mapName.split('-', 2)
-    if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
-        return f"{int(parts[0])},{int(parts[1])}"
-    return None
-
-
-def loadMapOffsets():
-    path = _here('connectionData', 'mapOffsets.json')
-    if not os.path.exists(path):
-        return {}
-    with open(path, 'r') as f:
-        raw = json.load(f)
-    return {k: tuple(v) for k, v in raw.items()
-            if not k.startswith('_') and isinstance(v, list) and len(v) == 2}
-
-
-def offsetForMap(mapName, mapOffsets, imageSize, romSize):
-    """RAM -> image offset, or None when it would be a guess.
-
-    A measured offset wins; otherwise the rip's size relative to the ROM map
-    decides it. A rip that is neither the bare map nor the standard padded one
-    is framed some other way, and is skipped until the navigator measures it.
-    """
-    if mapName in mapOffsets:
-        return mapOffsets[mapName]
-    dw, dh = imageSize[0] - romSize[0], imageSize[1] - romSize[1]
-    if (dw, dh) == (0, 0):
-        return _SAME_SIZE_OFFSET
-    if (dw, dh) == _PADDED:
-        return BORDER_OFFSET
-    return None
-
-
-def placeTrainers(data, trainers, offset):
-    """Merge ROM trainers into one tileData dict in place.
-
-    Returns a list of human-readable change/warning lines. Existing labels win
-    over the ROM's ("Brock" stays "Brock"), and so does any category other than
-    plain "npc" - a gym leader filed under "gym" keeps it - but every trainer
-    gets its ids in objectTrainers, which is what the navigator prunes on.
-    """
-    notes = []
-    grid = data.get('tiles') or []
-    height, width = len(grid), len(grid[0]) if grid else 0
-    objects = data.setdefault('objects', {})
-    cats = data.setdefault('objectCategories', {})
-    trainerIds = data.setdefault('objectTrainers', {})
-    dx, dy = offset
-
-    for t in trainers:
-        col, row = t['x'] + dx, t['y'] + dy
-        key = f"{row},{col}"
-        label = t['label']
-        if not (0 <= row < height and 0 <= col < width):
-            notes.append(f"  skip {label}: ({col},{row}) is off the {width}x{height} map")
-            continue
-        tile = grid[row][col]
-        if tile not in _REPLACEABLE_TILES:
-            notes.append(f"  skip {label}: ({col},{row}) is tile type {tile}, "
-                         f"not floor - offset {list(offset)} looks wrong")
-            continue
-
-        changed = []
-        if tile != _OBJECT_TYPE:
-            grid[row][col] = _OBJECT_TYPE
-            changed.append("tile")
-        if key not in objects:
-            objects[key] = label
-            changed.append("label")
-        if cats.get(key) in (None, "npc") and cats.get(key) != TRAINER_CATEGORY:
-            cats[key] = TRAINER_CATEGORY
-            changed.append("category")
-        if trainerIds.get(key) != t['trainerIds']:
-            trainerIds[key] = list(t['trainerIds'])
-            changed.append("ids")
-        if changed:
-            notes.append(f"  {objects[key]!r} at ({col},{row}) [{cats[key]}] "
-                         f"ids={t['trainerIds']}: set {', '.join(changed)}")
-
-    # Hand-placed npc labels a tile away from a trainer are almost certainly the
-    # same person clicked slightly off. Flag rather than delete.
-    placed = {tuple(int(v) for v in k.split(',')) for k in trainerIds}
-    for key, cat in cats.items():
-        if cat != "npc":
-            continue
-        r, c = (int(v) for v in key.split(','))
-        if any(abs(r - pr) + abs(c - pc) == 1 for pr, pc in placed):
-            notes.append(f"  check npc {objects.get(key)!r} at ({c},{r}): sits next "
-                         f"to a ROM trainer, possibly a duplicate")
-    return notes
-
-
-def placeTrainersOnMap(mapName, data, romTrainers, mapOffsets=None):
-    """Place one map's ROM trainers into its tileData dict.
-
-    Returns (notes, None) on success, or (None, reason) when the map can't be
-    placed. Shared by --apply and mapEditor's "Import trainers" button.
-    """
-    entry = romTrainers.get(romKeyForMap(mapName) or '')
-    if not entry or not entry.get('trainers'):
-        return None, "no trainers in the ROM for this map"
-    if not data.get('tiles'):
-        return None, "no tile grid yet"
-    if mapOffsets is None:
-        mapOffsets = loadMapOffsets()
-    imageSize = (len(data['tiles'][0]), len(data['tiles']))
-    offset = offsetForMap(mapName, mapOffsets, imageSize, (entry['width'], entry['height']))
-    if offset is None:
-        return None, (f"rip is {imageSize[0]}x{imageSize[1]} vs ROM "
-                      f"{entry['width']}x{entry['height']} - framing unknown; let the "
-                      f"navigator measure it into mapOffsets.json first")
-    notes = placeTrainers(data, entry['trainers'], offset)
-    return [f"offset {list(offset)}"] + notes, None
-
-
-def applyToTileData(romTrainers, dryRun=False):
-    tileDir = _here('tileData')
-    mapOffsets = loadMapOffsets()
-    placedMaps, skipped = 0, []
-    for fname in sorted(os.listdir(tileDir)):
-        if not fname.endswith('.json'):
-            continue
-        mapName = fname[:-5]
-        if romKeyForMap(mapName) not in romTrainers:
-            continue
-        path = os.path.join(tileDir, fname)
-        with open(path, 'r') as f:
-            data = json.load(f)
-        notes, reason = placeTrainersOnMap(mapName, data, romTrainers, mapOffsets)
-        if reason:
-            skipped.append(f"{mapName}: {reason}")
-            continue
-        if len(notes) > 1:
-            print(f"{mapName}  {notes[0]}")
-            print("\n".join(notes[1:]))
-            placedMaps += 1
-            if not dryRun:
-                with open(path, 'w') as f:
-                    json.dump(data, f, separators=(',', ':'))
-    print(f"\n{'Would update' if dryRun else 'Updated'} {placedMaps} map(s).")
-    if skipped:
-        print("Skipped:")
-        for s in skipped:
-            print(f"  {s}")
-
-
-def loadRomTrainers():
-    """The dumped table, {} if trainerExtractor hasn't been run."""
-    path = _here('trainerData', 'romTrainers.json')
-    if not os.path.exists(path):
-        return {}
-    try:
-        with open(path, 'r') as f:
-            return json.load(f)
-    except (OSError, json.JSONDecodeError):
-        return {}
 
 
 def _defaultRom():
@@ -569,8 +376,6 @@ def main():
         i = args.index('--rom')
         romPath = args[i + 1]
         del args[i:i + 2]
-    apply, dryRun = '--apply' in args, '--dry-run' in args
-    args = [a for a in args if a not in ('--apply', '--dry-run')]
 
     rom = TrainerRom(romPath or _defaultRom())
     print(f"ROM {rom.gameCode} v{rom.version}  gTrainers=0x{rom.trainersAddr:08X} "
@@ -582,17 +387,8 @@ def main():
         print(json.dumps(allTrainers.get(f"{args[0]},{args[1]}", []), indent=2))
         return
 
-    outDir = _here('trainerData')
-    os.makedirs(outDir, exist_ok=True)
-    outPath = os.path.join(outDir, 'romTrainers.json')
-    with open(outPath, 'w') as f:
-        json.dump(allTrainers, f, indent=1)
     total = sum(len(v['trainers']) for v in allTrainers.values())
-    print(f"Dumped {total} trainer NPCs on {len(allTrainers)} maps to {outPath}")
-
-    if apply:
-        print()
-        applyToTileData(allTrainers, dryRun=dryRun)
+    print(f"Found {total} trainer NPCs on {len(allTrainers)} maps")
 
 
 if __name__ == '__main__':
