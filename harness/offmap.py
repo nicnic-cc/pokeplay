@@ -1,6 +1,6 @@
 """Before the game reaches the map (title, menus, Oak's speech) RAM reads map 0,0 at tile 0,0; after a blackout, a black screen.
 
-Upstream takes that for a real map and offers walking; these hooks tell the model it is not on the map yet.
+Upstream took that for a real map and offered walking; player_ai calls these functions to tell the model it is not on the map yet.
 Map 0,0 is a link-battle room no single-player game can be in, so the test needs no per-ROM screen ids.
 """
 
