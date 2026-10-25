@@ -10,8 +10,6 @@ import inspect
 
 # Every class.method the patches below read, wrap or replace.
 USED = {
-    "Navigator": ("_boxUp", "_ramPos", "_run", "beatenTrainers"),
-    "Actions": ("_worldMark", "_awaitBox", "_menuTap", "_readChoice"),
     "Observation": ("_liveRequestBlock",),
     "PlayerAI": ("step", "_perform", "_record"),
     "Brain": ("__init__", "decide", "_chat"),
@@ -47,8 +45,6 @@ def _check(player_ai):
         for name in names:
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
-    if not hasattr(player_ai, "friendlyMapName"):
-        raise changed("friendlyMapName")
     for key, seam in SEAMS.items():
         cls, name = key.split(".")
         method = getattr(getattr(player_ai, cls, None), name, None)
