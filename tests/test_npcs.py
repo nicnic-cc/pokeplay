@@ -328,3 +328,26 @@ def test_a_follow_plans_beside_where_the_person_stands_now(make, monkeypatch):
     assert plan(TOWN, world.player, set())["target"]["tile"] == [9, 15]
     world.people = []
     assert not plan(TOWN, world.player, set())["found"]
+
+
+def test_an_examine_stands_where_the_sign_can_be_read(make, monkeypatch):
+    import follow
+    world = World((6, 10))
+    nav = make(world)
+    monkeypatch.setattr(nav, "_ramPos", lambda *_a: (BANK, NUMBER, *world.ram(world.player)))
+    nav.pf.avoid = {}
+    sign = world.ram((5, 14))  # Pallet Town's sign: solid, so the walk ends beside it
+    plan = follow.planBeside(nav, lambda _ram: sign, ("Up",))(TOWN, world.player, set())
+    assert plan["path"][-1][1:] == (5, 15) and plan["interact"] == {"face": "Up", "press": "A"}, plan
+    anySide = follow.planBeside(nav, lambda _ram: sign)(TOWN, world.player, set())
+    assert anySide["path"][-1][1:] == (5, 13), anySide  # the nearest side, from above
+
+
+def test_signs_on_screen_are_read_from_the_rom_and_listed_as_things():
+    import follow
+    ram = (BANK, NUMBER, 5, 10)
+    found = follow.signs(ram)
+    assert [(label, faces) for label, _, faces in found] == [("a sign", None)] * 3, found
+    assert follow.signs((BANK, NUMBER, 5, 40)) == []  # off screen
+    block = npcs.report([], ram, signs=found)
+    assert block.startswith("THINGS NEAR YOU  (to look at one: examine <thing>)") and block.count("- a sign,") == 3

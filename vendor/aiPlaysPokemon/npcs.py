@@ -177,12 +177,16 @@ class Met:
                 memory.save()
 
 
-def report(people, ram, names=None, talked=None) -> str:
+def report(people, ram, names=None, talked=None, signs=()) -> str:
     """People within NEAR tiles of the player, nearest first, each by names[localId] and marked when not in
     talked (local ids), then things (item balls, signs) in a block of their own, since talk skips them; empty
     when there are none. A beaten trainer was talked to."""
     names = names or {}
     lines, things = [], []
+    for label, tile, *_ in signs:  # follow.signs: map events, not objects
+        dc, dr = tile[0] - ram[2], tile[1] - ram[3]
+        if 0 < abs(dc) + abs(dr) <= NEAR:
+            things.append((abs(dc) + abs(dr), f"- {label}, {_offset(dc, dr)}"))
     for p in people:
         dc, dr = p.tile[0] - ram[2], p.tile[1] - ram[3]
         dist = abs(dc) + abs(dr)
@@ -202,6 +206,6 @@ def report(people, ram, names=None, talked=None) -> str:
         blocks.append("PEOPLE NEAR YOU  (to talk to one: talk <name>)\n"
                       + "\n".join(text for _, text in sorted(lines)))
     if things:
-        blocks.append("THINGS NEAR YOU  (to look at one: stand next to it, face it and press A)\n"
+        blocks.append("THINGS NEAR YOU  (to look at one: examine <thing>)\n"
                       + "\n".join(text for _, text in sorted(things)))
     return "\n\n".join(blocks)

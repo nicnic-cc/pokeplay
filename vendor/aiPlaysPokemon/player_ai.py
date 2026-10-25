@@ -632,6 +632,10 @@ COMMANDS = (
             "Walk up to someone on screen and talk to them, even while they move: `talk` picks the nearest, "
             "`talk <name>` the one named in PEOPLE NEAR YOU, e.g. `talk scientist`.",
             aliases=("speak",), context="overworld"),
+    Command("examine", "examine [thing]",
+            "Walk up to a thing on screen, face it and press A: `examine` picks the nearest, `examine <thing>` "
+            "the one named in THINGS NEAR YOU, e.g. `examine sign`.",
+            aliases=("inspect", "look"), context="overworld"),
     Command("heal", "heal",
             "Walk to the nearest Pokemon Center and step up to the nurse. "
             "Only worth it when the HEALING block above lists a reason.",
@@ -1387,6 +1391,22 @@ class Actions:
             person, label = hit[1]
         self.lastTarget = label
         return follow.talkTo(self, person, label)
+
+    def examine(self, args: list) -> str:
+        """Walk beside the nearest thing on screen, or the one named, face it and press A (follow.py)."""
+        self._requireNoDialog()
+        near = follow.things(self.nav)
+        if not near:
+            raise ActionError("nothing on screen to examine")
+        thing, words = near[0], " ".join(args)
+        if words:
+            hit = _bestMatch(words, [(t.label, t) for t in near])
+            if hit is None:
+                raise ActionError(f"nothing on screen is called {words!r}; on screen: "
+                                  + ", ".join(dict.fromkeys(t.label for t in near)))
+            thing = hit[1]
+        self.lastTarget = thing.label
+        return follow.examine(self, thing)
 
     def heal(self, args: list) -> str:
         self._requireNoDialog()
@@ -2228,7 +2248,7 @@ def healReasons(party: list, watcher: PPWatcher | None = None) -> list:
 # before any of these ever reaches the navigator (wrong context, dialog
 # already known to be open) does not count as evidence of anything - see
 # where this is used.
-WALK_VERBS = {"move", "goto", "talk", "heal", "train", "catch", "collect"}
+WALK_VERBS = {"move", "goto", "talk", "examine", "heal", "train", "catch", "collect"}
 
 def _frozenWay(entry: dict) -> str:
     """The direction a walk that went nowhere tried: move's own, a goto's "heading X", else its verb."""
@@ -3631,7 +3651,7 @@ class PlayerAI:
             met.check(self.nav.client, self.memory, people, ram, obs.dialogOpen)
             if ram:
                 obs.people = npcs.report(people, ram, npcs.names(self.nav, people, ram, obs.fix),
-                                         met.ids(self.memory, ram))
+                                         met.ids(self.memory, ram), follow.signs(ram))
                 obs.screenMap = tiles.screenMap(ram, {p.tile for p in people})
 
         if objective is not None:

@@ -1,8 +1,13 @@
 """The talk command, and goto to someone on screen: walk up to a person where they stand now and press A.
+The examine command: the same for a thing (an item ball, a fossil, a boulder) or a sign.
 
 The planner's index holds where people spawn; people walk off it, and the A went to an empty tile. This follows
 the person by their object slot on every step of navigator._run and checks a box opened before calling it talked.
+A thing is an object too, followed the same way. A sign is a map event, not an object: in LeafGreen every sign
+is one, and some are read only facing one way.
 """
+
+from dataclasses import dataclass
 
 import npcs
 import rommaps
@@ -33,20 +38,33 @@ def _counters(ram) -> set:
     return {t for t, (_, behaviour) in tiles._layout(maps.rom, ram[0], ram[1]).items() if behaviour == COUNTER}
 
 
-def planTo(nav, localId: int):
-    """A planFn for navigator._run: the shortest walk to a free tile beside the person (or across a counter from
-    them), read from their live tile each pass, ending with a turn toward them and A."""
+def _liveTile(nav, ram, localId: int):
+    who = next((p for p in npcs.read(nav.client, ram) if p.localId == localId), None)
+    return who and who.tile
+
+
+def planTo(nav, localId: int, gone="they are no longer on screen", them="them"):
+    """A planFn for navigator._run: the shortest walk to a free tile beside the object (or across a counter from
+    it), read from its live tile each pass, ending with a turn toward it and A."""
+    return planBeside(nav, lambda ram: _liveTile(nav, ram, localId), None, gone, them)
+
+
+def planBeside(nav, where, faces=None, gone="it is no longer on screen", them="it"):
+    """planTo for the RAM tile where(ram) gives each pass, None once it is gone; faces: the turns that read it,
+    None for any."""
     def plan(curMap, curTile, caps):
         ram = nav._ramPos()
-        who = next((p for p in npcs.read(nav.client, ram) if p.localId == localId), None) if ram else None
-        if who is None:
-            return nav.pf._failPlan(curMap, None, "they are no longer on screen")
+        tile = where(ram) if ram else None
+        if tile is None:
+            return nav.pf._failPlan(curMap, None, gone)
         shift = (curTile[0] - ram[2], curTile[1] - ram[3])
-        target = (who.tile[0] + shift[0], who.tile[1] + shift[1])
+        target = (tile[0] + shift[0], tile[1] + shift[1])
         taken = set(nav.pf.avoid.get(curMap, ()))
         counters = {(x + shift[0], y + shift[1]) for x, y in _counters(ram)}
         grid, best = nav.pf.tileData.get(curMap, {}).get("tiles") or [], None
         for dc, dr, face in SIDES:
+            if faces is not None and face not in faces:
+                continue
             side = (target[0] + dc, target[1] + dr)
             if side in counters:
                 side = (side[0] + dc, side[1] + dr)  # the game reaches across a counter
@@ -58,7 +76,7 @@ def planTo(nav, localId: int):
             if found["found"] and (best is None or len(found["directions"]) < len(best["directions"])):
                 best = {**found, "interact": {"face": face, "press": "A"},
                         "target": {"map": curMap, "tile": list(target)}}
-        return best or nav.pf._failPlan(curMap, target, "no free tile next to them can be reached")
+        return best or nav.pf._failPlan(curMap, target, f"no free tile next to {them} can be reached")
     return plan
 
 
@@ -81,3 +99,57 @@ def talkTo(actions, person, label: str) -> str:
     dc, dr = now[0].tile[0] - ram[2], now[0].tile[1] - ram[3]
     return (f"{label} kept moving and no box opened after {TRIES} tries ({steps} step(s)); "
             f"they are now {npcs._offset(dc, dr) or 'where you stand'}")
+
+
+@dataclass(frozen=True)
+class Thing:
+    label: str
+    tile: tuple[int, int]    # RAM tile
+    distance: int
+    localId: int | None      # an object's slot id; None for a sign
+    faces: tuple | None      # the turns that read it, None for any
+
+
+def signs(ram) -> list[tuple[str, tuple[int, int], tuple | None]]:
+    """(label, RAM tile, faces) for each of the map's signs on screen: map events A reads (signs, bookshelves, a
+    PC), named by their tile, hidden items left out."""
+    maps = rommaps.load()
+    if maps is None or ram is None:
+        return []
+    layout, out = tiles._layout(maps.rom, ram[0], ram[1]), []
+    for sign in tiles.mapEvents(maps.rom, ram[0], ram[1])["signs"]:
+        x, y = sign["tile"]
+        if not (abs(x - ram[2]) <= npcs.SEEN_X and -npcs.SEEN_UP <= y - ram[3] <= npcs.SEEN_DOWN):
+            continue
+        name, kind = tiles.KINDS.get(layout.get((x, y), (0, 0))[1], ("", tiles.PLAIN))
+        out.append((f"a {name}" if kind == tiles.CHECK else "something to check", (x, y),
+                    (sign["facing"],) if sign["facing"] else None))
+    return out
+
+
+def things(nav) -> list[Thing]:
+    """Things (objects with a THINGS sprite) and signs on screen, nearest first."""
+    ram = nav._ramPos()
+    if ram is None:
+        return []
+    found = [(npcs.THINGS[p.gfx], p.tile, p.localId, None) for p in npcs.read(nav.client, ram) if npcs.isThing(p)]
+    found += [(label, tile, None, faces) for label, tile, faces in signs(ram)]
+    out = [Thing(label, tile, abs(tile[0] - ram[2]) + abs(tile[1] - ram[3]), localId, faces)
+           for label, tile, localId, faces in found]
+    return sorted(out, key=lambda t: t.distance)
+
+
+def examine(actions, thing: Thing) -> str:
+    """Walk beside thing, face it and press A; the box's words like press gives them."""
+    nav = actions.nav
+    if thing.localId is None:
+        plan = planBeside(nav, lambda _ram: thing.tile, thing.faces, them=thing.label)
+    else:
+        plan = planTo(nav, thing.localId, gone=f"{thing.label} is no longer on screen", them=thing.label)
+    result = nav._run(plan, f"examine {thing.label}", actions.cfg.moveBudget)
+    if result["status"] != "arrived":
+        return actions._describeRun(result)
+    actions.lastStatus = "arrived"
+    if nav._boxUp():
+        return f"walked {result['steps']} step(s) to {thing.label} and pressed A{actions._boxEffect()}"
+    return f"walked {result['steps']} step(s) to {thing.label}, faced it and pressed A: no text box opened"
