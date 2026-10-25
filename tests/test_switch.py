@@ -1,5 +1,7 @@
 """switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle.
 
+switch also sends out from the party menu a faint opens, which B does not close.
+
 Live, on tests/states/battle_two_noodles (Mt Moon, NOODLE the Ivysaur out against a Paras, NOODLE the Zubat in slot 2):
 deploy/test-box.sh run tests/test_switch.py
 """
@@ -93,3 +95,13 @@ def test_a_command_backs_out_of_a_menu_left_open(menu, command, landed):
             break
         time.sleep(0.5)
     assert landed(ai, before), result
+
+
+def test_switch_sends_out_from_the_menu_a_faint_opens():
+    # tests/states/battle_send_out: NOODLE the Zubat fainted, YES to "Use next POKéMON?", the party menu up; B does nothing there
+    ai = newPlayer()
+    loadState(ai, "battle_send_out")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("switch", ["ivysaur"], obs)
+    assert "NOODLE (IVYSAUR) (party slot 1) is out now" in result, result

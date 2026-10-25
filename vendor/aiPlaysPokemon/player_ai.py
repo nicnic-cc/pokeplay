@@ -190,9 +190,42 @@ BATTLER_STATUS2 = 0x02023BE4 + 0x50
 STATUS2_CONFUSION, STATUS2_INFATUATION = 0x7, 0xF0000
 
 
+# gPartyMenu.action (LeafGreen v1.1, measured): PARTY_ACTION_SEND_OUT on the party menu a faint or
+# Baton Pass opens, where B only buzzes (pokefirered HandleChooseMonCancel). It outlives the menu.
+PARTY_MENU_ACTION, PARTY_ACTION_SEND_OUT = 0x0203B0A0 + 11, 1
+SEND_OUT_HINT = ("the game is asking who goes out next, and B does not close it - "
+                 "`switch <name>` sends one out")
+
+
 def battleMenu(callback2: str | None) -> str | None:
     """The menu open over the battle, "" for none, None between screens."""
     return "" if callback2 == BATTLE_MAIN else BATTLE_MENUS.get(callback2)
+
+
+def battleOrder(client) -> list:
+    """Party slots in battle order, the one out first (see BATTLE_PARTY_ORDER)."""
+    return [n for b in client.peek(BATTLE_PARTY_ORDER, 3) for n in (b >> 4, b & 0x0F)]
+
+
+def fieldOrderParty(client, state: dict, menu: str | None):
+    """Put GAME_STATE's party back in the save's order: the party menu and its summary screen hold
+    it in battle order while they are open (pokefirered UpdatePartyToBattleOrder)."""
+    party = state.get("party")
+    if menu not in ("party menu", "summary screen") or not party:
+        return
+    order = battleOrder(client)[:len(party)]
+    if sorted(order) == list(range(len(party))):
+        state["party"] = [party[order.index(i)] for i in range(len(party))]
+
+
+def sendOutMenu(client, menu: str | None) -> bool:
+    """Whether `menu`, the one on screen now, is the party menu that must send someone out."""
+    if menu != "party menu":
+        return False
+    try:
+        return client.peek(PARTY_MENU_ACTION, 1)[0] == PARTY_ACTION_SEND_OUT
+    except (MGBAError, ValueError, IndexError):
+        return False
 
 # The bag is a row of pockets with the item list underneath, and it reopens on
 # the pocket it was left at. RIGHT steps one pocket along the row, LEFT steps one back:
@@ -778,6 +811,8 @@ class Actions:
                 time.sleep(MENU_TAP_DELAY)
             if not (menu or text.startswith("TYPE/")) or pressed == BACK_OUT_PRESSES:
                 break
+            if sendOutMenu(self.client, menu):
+                raise ActionError(f"the party menu is open over the battle: {SEND_OUT_HINT}")
             self._menuTap("B")
             backedOut = True
         if menu:
@@ -923,7 +958,8 @@ class Actions:
                 return " - the battle is over"
             if after["menu"]:
                 return (f" - the {after['menu']} is open over the battle; "
-                        "B backs out of it")
+                        + (SEND_OUT_HINT if sendOutMenu(self.client, after["menu"])
+                           else "B backs out of it"))
             if before["menu"] and after["menu"] == "":
                 # not quoting the battle text: it is mid-redraw at this point
                 return f" - the {before['menu']} closed, back to the battle"
@@ -1272,7 +1308,12 @@ class Actions:
         if active and isOut(party[index]):
             raise ActionError(f"{name} is already out - name another party member")
 
-        self._chooseAction(ACTION_POKEMON)
+        try:
+            forced = sendOutMenu(self.client, battleMenu(self.client.screen().get("callback2")))
+        except (MGBAError, ValueError):
+            forced = False
+        if not forced:  # the menu a faint opens is already the one to pick from
+            self._chooseAction(ACTION_POKEMON)
         # The party screen opens on the first slot and DOWN walks the list; the
         # per-Pokemon menu that follows opens on SEND OUT / SHIFT. The screen
         # fades in like the bag, and the taps sent during the fade are dropped.
@@ -1309,8 +1350,7 @@ class Actions:
                 + (f" and {onScreen}" if onScreen else ""))
 
     def _battleOrder(self) -> list:
-        """Party slots in battle order, the one out first (see BATTLE_PARTY_ORDER)."""
-        return [n for b in self.client.peek(BATTLE_PARTY_ORDER, 3) for n in (b >> 4, b & 0x0F)]
+        return battleOrder(self.client)
 
     def _battleMenuRow(self, index: int, order: list | None = None) -> int:
         """The party menu row in battle of party slot `index`."""
@@ -2028,6 +2068,7 @@ class Observation:
     pursuit: Pursuit | None = None    # the walking goal still outstanding
     foeSpecies: str = ""                # who is across from us, in battle
     trainerBattle: bool = False         # more than one enemy Pokemon: not wild
+    sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
     balls: int = 0                      # Poke Balls in the bag, all kinds
     learn: object = None                # move_learn.Pending, if a prompt is up
     learnBlock: str = ""                # the ranked advice for that prompt
@@ -2293,7 +2334,9 @@ class Observation:
         if self.inBattle:
             lines.append("  You are in a BATTLE. The overworld map is not visible.")
             menu = BATTLE_MENUS.get(self.screen.get("callback2"), "")
-            if menu and self.learn is None:
+            if menu and self.learn is None and self.sendOut:
+                lines.append(f"  The {menu} is open over the battle: {SEND_OUT_HINT}.")
+            elif menu and self.learn is None:
                 lines.append(f"  The {menu} is open over the battle. Press B "
                              "to back out to the battle menu.")
         elif self.fix is not None:
@@ -2998,9 +3041,15 @@ class PlayerAI:
             pass   # SCREEN needs a GBA game loaded; not worth failing a turn over
 
         inBattle = bool(state.get("in_battle"))
+        if inBattle:
+            try:
+                fieldOrderParty(self.client, state, battleMenu(screen.get("callback2")))
+            except (MGBAError, ValueError):
+                pass  # unread order: the party as read, as before
         obs = Observation(turn=self.turn, state=state, fix=None, screen=screen,
                           inBattle=inBattle,
                           screenshotPath=self.cfg.screenshotPath)
+        obs.sendOut = inBattle and sendOutMenu(self.client, battleMenu(screen.get("callback2")))
         # The keyboard screen has its own callback2, so unlike a dialog it can
         # be recognised outright rather than inferred from pixels.
         obs.namingOpen = namingScreenOpen(screen)
