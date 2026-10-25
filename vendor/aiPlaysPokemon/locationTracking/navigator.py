@@ -41,6 +41,7 @@ from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, P
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import dialog
+import gametime
 import npcs
 import tiles
 
@@ -64,7 +65,9 @@ HM_CAPABILITIES = {
 # Consecutive blocked steps before we stop rather than burn the step budget.
 BLOCKED_LIMIT = 4
 
-# Seconds to wait when people block the only way, before looking again.
+# Every wait below is in game seconds (gametime): a slow emulator would read a door as a wall.
+
+# How long to wait when people block the only way, before looking again.
 PEOPLE_WAIT = 2
 
 # What a walk says when people or a scripted stop end it.
@@ -91,8 +94,8 @@ CONVERSE_SETTLE = 0.45
 # been asked for but not yet drawn looks exactly like no box at all, so a single
 # read taken straight after the A press that summoned it always says "closed" -
 # which declares the conversation over before it has started.
-CONVERSE_OPEN_POLLS = 4
-CONVERSE_OPEN_DELAY = 0.25
+CONVERSE_OPEN = 1.0
+CONVERSE_OPEN_DELAY = 0.25  # wall seconds between looks
 
 # Steps to pace across encounter terrain before giving up on a wild appearing.
 # Gen 3 rolls for an encounter when a step *completes onto* an encounter tile -
@@ -110,8 +113,8 @@ REROLL_LIMIT = 60
 # Only paid when a step appears to have gone nowhere, which means either a warp
 # fade is running or the tile really is blocked. Every other outcome - a turn, a
 # normal walk - is settled by a single immediate read with no waiting at all.
-SETTLE_DELAY = 0.05
-STEP_SETTLE_POLLS = 24   # ~1.2s, enough for a door warp
+SETTLE_DELAY = 0.05     # wall seconds between looks
+STEP_SETTLE = 1.2       # enough for a door warp
 
 # How long the walk animation keeps running after RAM has committed to the
 # destination tile. Taps sent inside it are swallowed by the game, and a
@@ -141,12 +144,12 @@ TURN_FRAMES = 4
 # Rather than teach the planner about warp geometry it has no data for, the step
 # is discovered here: try the ways *into* the wall and keep the one where the
 # map id actually changes. One tap the next time we cross the same threshold.
-WARP_ENTRY_POLLS = 24
-WARP_SETTLE_POLLS = 20   # ~1s of "has the arrival animation finished yet"
+WARP_ENTRY = 1.2
+WARP_SETTLE = 1.0        # of "has the arrival animation finished yet"
+WARP_STILL = 0.1         # unmoved this long: the arrival animation has finished
 # A door takes the step onto its tile, then changes the map ~1 s later, past
-# WARP_ENTRY_POLLS. ~2 s at SETTLE_DELAY: Pallet's house door changed the map
-# 1.05 s after the step onto it.
-DOOR_POLLS = 40
+# WARP_ENTRY: Pallet's house door changed the map 1.05 s after the step onto it.
+DOOR_WAIT = 2.0
 
 
 class Navigator:
@@ -361,7 +364,7 @@ class Navigator:
         pos = self._ramPos()
         if pos is not None and pos != before:
             return self._moved(before, pos)
-        after = self._awaitChange(before, STEP_SETTLE_POLLS)
+        after = self._awaitChange(before, STEP_SETTLE)
         if after != before:
             return self._moved(before, after)
 
@@ -370,7 +373,7 @@ class Navigator:
         self.facing = None
         return 'blocked'
 
-    def _awaitChange(self, before, polls):
+    def _awaitChange(self, before, seconds):
         """Poll the RAM position until it changes, or we run out of patience.
 
         Returns the settled position - equal to `before` when nothing happened,
@@ -378,10 +381,11 @@ class Navigator:
         None (GAME_STATE briefly unavailable mid-transition) are ignored rather
         than mistaken for movement.
         """
+        expired = gametime.deadline(self.client, seconds)
         pos = self._ramPos()
-        for _ in range(polls):
-            if pos is not None and pos != before:
-                return pos
+        while pos is None or pos == before:
+            if expired():
+                break
             time.sleep(SETTLE_DELAY)
             pos = self._ramPos()
         return pos if pos is not None else before
@@ -395,9 +399,9 @@ class Navigator:
         # middle of an empty road, every other step, anywhere on the map.
         #
         # Waiting here is not a cost. Without it every second step spends
-        # STEP_SETTLE_POLLS - a full second - proving a wall that was never
+        # STEP_SETTLE - a full second - proving a wall that was never
         # there, which is four times longer than the wait it replaces.
-        time.sleep(STEP_ANIMATION)
+        gametime.sleep(self.client, STEP_ANIMATION)
         if after[:2] != before[:2]:
             # Crossed onto another map. The id flips at the start of the
             # transition, and the game picks our facing on arrival.
@@ -428,7 +432,7 @@ class Navigator:
             for _attempt in range(2):
                 self._tap(direction)
                 self.facing = direction
-                after = self._awaitChange(before, WARP_ENTRY_POLLS)
+                after = self._awaitChange(before, WARP_ENTRY)
                 if after is not None and after[:2] != before[:2]:
                     if (mapName, tile) not in self._warpEntry:
                         print(f'navigator: {mapName} {tile} -> {targetMap} '
@@ -443,7 +447,8 @@ class Navigator:
     def _awaitDoor(self, before):
         """True once a door the taps walked us onto changes the map. A player
         who never moved missed: that is a real miss, not a door."""
-        for _ in range(DOOR_POLLS):
+        expired = gametime.deadline(self.client, DOOR_WAIT)
+        while not expired():
             now = self._ramPos()  # None mid-fade: keep waiting
             if now == before:
                 return False
@@ -463,13 +468,14 @@ class Navigator:
         swallowed or land on the far side of it, which is how a walk that has
         just gone downstairs turns around and goes straight back up.
         """
-        last, stable = self._ramPos(), 0
-        for _ in range(WARP_SETTLE_POLLS):
+        expired = gametime.deadline(self.client, WARP_SETTLE)
+        last, still = self._ramPos(), gametime.deadline(self.client, WARP_STILL)
+        while not expired():
             time.sleep(SETTLE_DELAY)
             pos = self._ramPos()
-            stable = stable + 1 if pos is not None and pos == last else 0
-            last = pos
-            if stable >= 2:
+            if pos is None or pos != last:
+                last, still = pos, gametime.deadline(self.client, WARP_STILL)
+            elif still():
                 return
 
     def _warpCandidates(self, mapName, tile):
@@ -511,7 +517,7 @@ class Navigator:
         # A walk commits RAM to the next tile a few frames after the press, so
         # read once the hold is long over. Reading straight after the tap saw
         # the old tile and called a walk a turn.
-        time.sleep(STEP_ANIMATION)
+        gametime.sleep(self.client, STEP_ANIMATION)
         if before is None:
             return True
         ahead = self._ramPos()
@@ -521,12 +527,12 @@ class Navigator:
         # The guess was wrong and the tap walked us forward. Let the step end
         # (a tap inside it joins the walk), walk back with a full tap, which
         # turns and walks, then turn to the target.
-        time.sleep(STEP_ANIMATION)
+        gametime.sleep(self.client, STEP_ANIMATION)
         self._tap(OPPOSITE[direction])
-        self._awaitChange(ahead, STEP_SETTLE_POLLS)
-        time.sleep(STEP_ANIMATION)
+        self._awaitChange(ahead, STEP_SETTLE)
+        gametime.sleep(self.client, STEP_ANIMATION)
         self._tap(direction, TURN_FRAMES)
-        time.sleep(STEP_ANIMATION)
+        gametime.sleep(self.client, STEP_ANIMATION)
         return self._ramPos() == before and self._facingNow() == direction
 
     # ── high-level goals ──────────────────────────────────────────────────
@@ -796,7 +802,7 @@ class Navigator:
                             "stuck", description, steps,
                             CROWDED.format(tiles=", ".join(
                                 str(t) for t in sorted(self._peopleOnPath(bare, curMap, crowd)))))
-                    time.sleep(PEOPLE_WAIT)
+                    gametime.sleep(self.client, PEOPLE_WAIT)
                     continue
             if not plan['found']:
                 return self._result("no_route", description, steps, plan['reason'])
@@ -969,7 +975,7 @@ class Navigator:
                 return presses, 'closed'
             self._tap('A')
             presses += 1
-            time.sleep(CONVERSE_SETTLE)
+            gametime.sleep(self.client, CONVERSE_SETTLE)
         return presses, 'budget'
 
     def controlsLocked(self) -> bool:
@@ -988,11 +994,13 @@ class Navigator:
         Waiting costs a second only on the read that ends a conversation, since
         every other one finds its box on the first look.
         """
-        for attempt in range(CONVERSE_OPEN_POLLS):
+        expired = gametime.deadline(self.client, CONVERSE_OPEN)
+        while True:
             if self.controlsLocked() or dialog.boxState(self.client):
                 return True
+            if expired():
+                return False
             time.sleep(CONVERSE_OPEN_DELAY)
-        return False
 
     def _result(self, status, description, steps, reason):
         return {"status": status, "goal": description, "steps": steps,

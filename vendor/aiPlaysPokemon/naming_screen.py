@@ -60,11 +60,11 @@ Usage:
 from __future__ import annotations
 
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "mGBA"))
 
+import gametime
 from mgba_client import MGBAClient, gen3_decode
 
 # gMain.callback2 while the naming screen is up. Unlike a dialog - which runs as
@@ -109,7 +109,8 @@ HOME = (0, 0)          # where the cursor sits when the screen opens
 TYPEABLE = set("".join(KEYBOARD)) - {" "} | {" "}
 
 TAP_FRAMES = 4         # well under TAP_DELAY: a same-key tap sent inside a hold is lost
-TAP_DELAY = 0.14       # a tap sent inside the last one's animation is dropped
+TAP_DELAY = 0.14       # game seconds (gametime): a tap sent inside the last one's animation is dropped
+CONFIRM_WAIT = 0.5     # game seconds for OK to close the screen
 TYPE_RETRIES = 2       # per character, after re-anchoring on what did appear
 
 
@@ -226,7 +227,7 @@ class Keyboard:
 
     def _tap(self, button: str):
         self.client.tap(button, TAP_FRAMES)
-        time.sleep(self.delay)
+        gametime.sleep(self.client, self.delay)
 
     def _name(self):
         return _readName(self.client, self.addr) if self.addr else None
@@ -316,7 +317,7 @@ class Keyboard:
         """
         self._tap("START")
         self._tap("A")
-        time.sleep(0.5)
+        gametime.sleep(self.client, CONFIRM_WAIT)
         return not isOpen(self.client.screen())
 
     def enter(self, text: str, confirm: bool = True) -> dict:
