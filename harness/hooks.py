@@ -403,9 +403,9 @@ def install(player_ai):
         return reply
 
     @functools.wraps(record)
-    def _record(self, *args, **kwargs):
-        asks = list(self.brain.asks)
-        return {**record(self, *args, **kwargs), "asks": asks, "reasks": max(len(asks) - 1, 0)}
+    def _record(self, obs, report, reply, entry):
+        asks = [] if entry["action"].startswith("(harness)") else list(self.brain.asks)  # the safety net asks nothing
+        return {**record(self, obs, report, reply, entry), "asks": asks, "reasks": max(len(asks) - 1, 0)}
 
     Brain.__init__, Brain.decide, Brain._chat, PlayerAI._record = _brainInit, _decide, _chat, _record
 

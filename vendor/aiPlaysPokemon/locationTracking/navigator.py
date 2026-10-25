@@ -67,6 +67,10 @@ BLOCKED_LIMIT = 4
 PEOPLE_WAIT = 2
 
 # What a walk says when people or a scripted stop end it.
+# sLockFieldControls (pokefirered script.c; IWRAM on LeafGreen v1.1, after the two 0x74-byte script
+# contexts at 0x03000EB0): set while a script, a box or a field menu like the PC's holds the player.
+FIELD_LOCK = 0x03000F9C
+
 BOX_STOP = ("an event or a person stopped you and a text box is up: read it with A, "
             "it may say what to do next")
 STANDING = ("someone is standing at {tile}: talk to them with A or go around "
@@ -951,14 +955,24 @@ class Navigator:
             time.sleep(CONVERSE_SETTLE)
         return presses, 'budget'
 
+    def controlsLocked(self) -> bool:
+        """The game holds the player: a step refused now is no wall. A menu the picture misses holds it too."""
+        if self.client is None:
+            return False
+        try:
+            return bool(self.client.peek(FIELD_LOCK, 1)[0])
+        except (MGBAError, ValueError):
+            return False
+
     def _boxUp(self):
-        """Is there a text box on screen? Polled, because boxes take time to draw.
+        """Is there a text box on screen, or anything else holding the controls? Polled, because boxes take
+        time to draw.
 
         Waiting costs a second only on the read that ends a conversation, since
         every other one finds its box on the first look.
         """
         for attempt in range(CONVERSE_OPEN_POLLS):
-            if dialogBoxOpen(self._screenshot()):
+            if self.controlsLocked() or dialogBoxOpen(self._screenshot()):
                 return True
             time.sleep(CONVERSE_OPEN_DELAY)
         return False

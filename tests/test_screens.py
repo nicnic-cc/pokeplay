@@ -226,3 +226,55 @@ def test_bag_potion_is_used_when_the_bag_reopens_on_another_pocket(ai):
     after = ai.client.game_state()
     potions = [i["quantity"] for i in after["bag"]["items"] if i["name"] == "POTION"]
     assert not potions and after["party"][0]["hp"] > hp, (potions, after["party"][0]["hp"])
+
+
+# DOWN taps from where the START menu opens in pewter.ss0 to each full screen, measured 2026-10-25
+START_SCREENS = {"option": 1, "pokedex": 3, "party menu": 4, "bag": 5, "trainer card": 6}
+
+
+@pytest.mark.parametrize("screen, downs", START_SCREENS.items())
+def test_start_screens_are_menus_and_b_closes_them(ai, screen, downs):
+    """A full screen over the map offers no walking, and the safety net's B brings the map back."""
+    load("pewter")
+    for button in ["START"] + ["DOWN"] * downs + ["A"]:
+        ai.client.tap(button, player_ai.MENU_TAP_FRAMES)
+        time.sleep(0.5)
+    time.sleep(1.0)
+    obs = ai.observe()
+    assert obs.context == "menu" and obs.menuScreen in player_ai.FIELD_MENUS, obs.screen
+    assert not WALKING & obs.legalVerbs()
+    ai.actions.observation = obs
+    assert "on the map again" in ai.actions.leaveMenu(obs.menuScreen, 6)
+    assert ai.observe().context == "overworld"
+
+
+def test_storage_box_is_a_menu_until_the_harness_closes_it(ai):
+    """The model sat ~700 turns in the PC's box, told it was on the map: now it is told, and the harness closes it."""
+    load("pc_storage_box")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    assert obs.context == "menu"
+    assert "Storage box" in obs.render(ai.cfg, [])
+    with pytest.raises(player_ai.ActionError):
+        ai.actions.execute("goto", ["pc"])
+    assert "still on" in ai.actions.execute("press", ["b"])  # it asks "Continue BOX operations?"
+    ai._menuTurns = player_ai.MENU_ESCAPE_TURNS
+    entry = ai.step()
+    assert entry["action"] == "(harness) press b" and "on the map again" in entry["result"], entry
+    assert not ai.nav.controlsLocked()  # out of the PC's own menu too, not only the box
+
+
+def test_pc_menu_holds_the_player_though_the_picture_shows_no_box(ai):
+    """Out of the box, the PC's WITHDRAW/DEPOSIT menu still holds the player: walking is not offered, and a
+    step refused there is not learned as a wall (it once shut every way out of a Pokemon Center)."""
+    load("pewter")
+    assert not ai.nav.controlsLocked()
+    load("pc_storage_box")
+    for _ in range(2):
+        ai.client.tap("B", player_ai.MENU_TAP_FRAMES)
+        time.sleep(1.5)
+    obs = ai.observe()
+    assert obs.context == "dialog" and obs.held, obs.screen
+    assert not WALKING & obs.legalVerbs()
+    assert "HOLDING YOU" in obs.render(ai.cfg, [])
+    assert ai.nav._boxUp()  # what goto checks before it learns a refused step

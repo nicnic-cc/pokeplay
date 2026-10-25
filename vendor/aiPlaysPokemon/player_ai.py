@@ -125,6 +125,7 @@ from objectives import (
     ObjectiveBook,
     renderObjective,
 )
+from offmap import INTRO_RAM, WHITEOUT_CB2, ramOf
 from pathfinder import BLOCKED, RETURN_TARGET
 from screen_state import measure as measureScreen
 from screen_state import yesNoMenu
@@ -180,6 +181,30 @@ BATTLE_CURSORS = 0x02023FF8
 BATTLE_MENUS = {"08107F31": "bag", "0811EBF1": "party menu",
                 SUMMARY_CALLBACK: "summary screen"}
 BATTLE_MAIN = "08011115"
+
+# callback2 while the player is on the map or fading to or from it, and while a battle starts
+# (LeafGreen v1.1, mGBA/screens.json). Any other id held through a fade, out of battle, is a
+# full screen over the map, where walking does nothing and only buttons work.
+FIELD_SCREENS = frozenset({
+    "080565C9", "0805681D", "08056761", "08056731", "080C9BE5", "080567F1", "080568BD",
+    "080568F5", "08056659", WHITEOUT_CB2,
+    "080565BD", "0800FDB1", "0801051D", BATTLE_MAIN, "080777FD"})
+# The full screens the model can open from START or a PC, measured from each: what to call it, and
+# how to leave it. Each closes with B; the box's first B asks "Continue BOX operations?", and B
+# answers NO.
+FIELD_MENUS = {
+    "0808CDAD": ("the PC's POKéMON Storage box",
+                 "B, then B again at \"Continue BOX operations?\" closes it"),
+    "08102525": ("the POKéDEX", "B closes it"),
+    "0811EBF1": ("the party menu", "B closes it"),
+    SUMMARY_CALLBACK: ("a Pokemon's summary", "B goes back to the party menu, and B again closes that"),
+    "08107F31": ("the bag", "B closes it"),
+    "08089059": ("the TRAINER CARD", "B closes it"),
+    "08088345": ("the OPTION screen", "B closes it"),
+}
+MENU_ESCAPE_TURNS = 5  # turns on one of FIELD_MENUS before the harness presses B out of it itself
+MENU_ESCAPE_PRESSES = 8
+MENU_CLOSE = 1.5  # B to the map's callback2: ~0.7 s measured, the box's ~0.6 s after its NO
 # The party menu in battle lists the party in battle order, the one out first,
 # while GAME_STATE's party keeps the save's order. gBattlePartyCurrentOrder
 # holds that order: 3 bytes, one party index per nibble, high nibble first
@@ -685,6 +710,9 @@ CONTEXT_REFUSALS = {
                "button except A and B until it is cleared. `press a` to "
                "advance it"),
     "battle": "you are in a battle, and that only works out on the map",
+    "menu": ("a full screen is open over the map (the report's first block "
+             "says which), and walking, talking and battle commands do nothing "
+             "in it. Use `press`"),
     "overworld": "that only works during a battle, and you are not in one",
 }
 
@@ -896,7 +924,9 @@ class Actions:
             try:
                 # a yes/no menu is only drawn over a real box, even one measure takes for scenery
                 reading = measureScreen(self.client.screenshot())
-                dialog = bool(reading["open"] or reading.get("yesNo"))
+                dialog = bool(reading["open"] or reading.get("yesNo")) or (
+                    self.nav.controlsLocked() and self.client is not None
+                    and self.client.screen().get("callback2") in FIELD_SCREENS)
             except (MGBAError, ValueError):
                 dialog = False
         # In a battle the dialog test above is skipped and the map never moves,
@@ -982,11 +1012,56 @@ class Actions:
             return self._boxEffect()
         if before["dialog"]:
             return " - the text box is gone; you can walk again"
+        if (menu := self._menuEffect()) is not None:
+            return menu
         if after["ram"] != before["ram"]:
             return " - you moved"
         return (" - nothing responded. There is no text box on screen and "
                 "nothing in front of you to talk to. Pressing A again will do "
                 "the same nothing; walk somewhere else instead")
+
+    def _settledScreen(self) -> str:
+        """callback2 once it names the map or one of FIELD_MENUS, or after MENU_CLOSE: a fade holds other ids."""
+        if self.client is None:
+            return ""
+        expired = self._gameDeadline(MENU_CLOSE)
+        while True:
+            cb = self.client.screen().get("callback2") or ""
+            if cb in FIELD_SCREENS or cb in FIELD_MENUS or expired():
+                return cb
+            time.sleep(MENU_TAP_DELAY)
+
+    def _menuEffect(self) -> str | None:
+        """What a press did on or to a full screen over the map; None when it began and ended on the map."""
+        was = self.observation.menuScreen if self.observation is not None else ""
+        now = self._settledScreen()
+        if now in FIELD_SCREENS:
+            if not was:
+                return None
+            closed = f" - {FIELD_MENUS.get(was, ('the full screen',))[0]} closed"
+            return closed + ("; the menu it was opened from is back up" if self._boxUp()
+                             else "; you are on the map again")
+        name, leave = FIELD_MENUS.get(now, ("a full screen over the map", "the screenshot shows it"))
+        if now == was:
+            return f" - still on {name}; the screenshot shows what the press did there. {leave[0].upper()}{leave[1:]}"
+        return f" - {name} is open, and you are not on the map until it closes; {leave}"
+
+    def _boxUp(self) -> bool:
+        mark = self._worldMark()
+        return mark is not None and mark["dialog"]
+
+    def leaveMenu(self, menu: str, turns: int) -> str:
+        """The safety net for a full screen left open: B until the map, with no box or menu it was
+        opened from (the PC's) still up, at most MENU_ESCAPE_PRESSES."""
+        name = FIELD_MENUS.get(menu, ("the full screen",))[0]
+        for taps in range(1, MENU_ESCAPE_PRESSES + 1):
+            self._menuTap("B", 1)
+            if self._settledScreen() in FIELD_SCREENS and not self._boxUp():
+                self.nav.facing = None
+                return (f"{name} had been open {turns} turns, so the harness pressed B x{taps} "
+                        "and closed it; you are on the map again")
+        return (f"{name} had been open {turns} turns; the harness pressed B x{MENU_ESCAPE_PRESSES} "
+                "and it is still open. Look at the screenshot and press what it asks")
 
     def _awaitBox(self, before: dict, after: dict) -> dict:
         """Where the press would read "nothing responded" or "the box is gone",
@@ -2080,6 +2155,8 @@ class Observation:
     hidden: int = 0                     # how many destinations were filtered out
     namingOpen: bool = False            # the keyboard screen is asking for a name
     namingSoFar: str = ""               # what is already typed into it
+    menuScreen: str = ""                # callback2 of a full screen over the map (PlayerAI._menuScreen)
+    held: bool = False                  # the game holds the player, with no box the picture can see
     liveRequest: str = ""               # a short-term ask from the operator GUI
     dialogOpen: bool = False            # a message box is covering the screen
     dialogText: str = ""                # what it says, if gStringVar4 is known
@@ -2111,6 +2188,8 @@ class Observation:
         # none of the world matters this turn.
         if self.namingOpen:
             blocks.append(self._namingBlock())
+        elif self.menuScreen:
+            blocks.append(self._menuBlock())
         elif self.dialogOpen:
             blocks.append(self._dialogBlock())
             # After the box, not instead of it: the model still needs to know
@@ -2192,7 +2271,8 @@ class Observation:
         the same question for a battle. Whatever is underneath, while one of
         these is up every button press belongs to it.
         """
-        return self.namingOpen or (self.dialogOpen and not self.dialogDoubted)
+        return (self.namingOpen or bool(self.menuScreen)
+                or (self.dialogOpen and not self.dialogDoubted))
 
     def legalVerbs(self) -> set:
         """The commands this turn's report offers - the menu, as a set."""
@@ -2211,6 +2291,8 @@ class Observation:
         """
         if self.namingOpen:
             return "naming"
+        if self.menuScreen:
+            return "menu"
         # Ahead of the battle branch, and ahead of `choice` only for the list
         # stage: the two message stages of a learn prompt really are yes/no
         # questions and are answered with the commands that answer those. The
@@ -2228,6 +2310,21 @@ class Observation:
         if self.inBattle:
             return "battle"
         return "overworld"
+
+    def _menuBlock(self) -> str:
+        name, leave = FIELD_MENUS.get(self.menuScreen, ("", ""))
+        if not name:
+            return "\n".join([  # noqa: FLY002 - one prompt line per item
+                "A FULL SCREEN IS UP, COVERING THE MAP.",
+                ("  You are not on the map: walking, talking and `goto` do "
+                 "nothing here. Look at the screenshot and use `press` for "
+                 "what it asks.")])
+        return "\n".join([
+            f"A FULL SCREEN IS OPEN OVER THE MAP: {name}.",
+            (f"  You are not on the map: walking, talking and `goto` do nothing "
+             f"until it is closed. {leave[0].upper()}{leave[1:]}."),
+            (f"  The arrows only move around inside it. Left open for "
+             f"{MENU_ESCAPE_TURNS} turns, the harness closes it for you.")])
 
     def _namingBlock(self) -> str:
         lines = ["THE GAME IS ASKING YOU TO NAME SOMETHING.",
@@ -2257,6 +2354,13 @@ class Observation:
         # not soften it. Saying "a box is open, you cannot walk" and then listing
         # `goto` underneath leaves the model to pick which half to believe, and
         # it picks the prose - which is how a misread costs a dozen turns.
+        if self.held:
+            return "\n".join([  # noqa: FLY002 - one prompt line per item
+                "THE GAME IS HOLDING YOU: A BOX, A MENU OR A SCENE IS UP.",
+                ("  You cannot walk until it ends. Look at the screenshot to "
+                 "see which it is."),
+                ("  In a menu (the PC's, a shop's) the arrows move the cursor, "
+                 "A picks the line it is on and B backs out. In text, A reads on.")])
         if self.dialogDoubted:
             return ("\n".join([  # noqa: FLY002 - one prompt line per item
                 "THERE IS PROBABLY NO TEXT BOX ON SCREEN.",
@@ -2363,6 +2467,9 @@ class Observation:
             elif menu and self.learn is None:
                 lines.append(f"  The {menu} is open over the battle. Press B "
                              "to back out to the battle menu.")
+        elif self.menuScreen:
+            lines.append("  Map:   behind the screen above; you are back on it "
+                         "once that closes.")
         elif self.fix is not None:
             lines.append(f"  Map:   {self.fix['mapName']}  "
                          f"tile {tuple(self.fix['tile'])}")
@@ -2982,6 +3089,7 @@ class PlayerAI:
         self._pp = PPWatcher.fromDict(self.memory.data.get("pp_seen"))
         self._dialogStreak = 0
         self._dialogMarker = None
+        self._menuTurns = 0         # observations in a row on a full screen over the map
         # See _stuckOnDialog: RAM position from the previous observation, and
         # how many turns in a row a walking command has failed to move it at
         # all despite trying.
@@ -3079,7 +3187,20 @@ class PlayerAI:
         obs.namingOpen = namingScreenOpen(screen)
         if obs.namingOpen:
             obs.namingSoFar = currentName(self.client) or ""
+        obs.menuScreen = self._menuScreen(screen, state, inBattle, obs.namingOpen)
         self._checkDialog(obs, state, screen, inBattle)
+        if obs.menuScreen:
+            # The box test reads a full screen's panels as no box, or as one: neither is a text box.
+            obs.dialogOpen = obs.choiceOpen = obs.noDialogNotice = False
+        elif not inBattle and not obs.namingOpen and self.nav.controlsLocked():
+            # The game's word beats the picture, which misses field menus (the PC's) and some boxes.
+            obs.held = not obs.dialogOpen
+            obs.dialogOpen, obs.dialogDoubted = True, False
+            obs.noDialogNotice = False
+            if obs.held:
+                obs.dialogText, obs.dialogTextLive = "", False
+        # Counted through the PC's own menu: the box and it hand the player back and forth.
+        self._menuTurns = self._menuTurns + 1 if obs.menuScreen or obs.held else 0
 
         # Overrides whatever the pixel test and in_battle just decided - see
         # _partyWiped for why the box detector cannot see this one. Not doubted
@@ -3122,7 +3243,7 @@ class PlayerAI:
             self._stuckOverrideTurns = 0
             self._stuckNote = ""
             self._lastRam = _ramTuple(state)
-        elif self._stuckOnDialog(state):
+        elif not obs.menuScreen and self._stuckOnDialog(state):
             obs.dialogOpen = True
             obs.dialogDoubted = False
             obs.dialogText = (
@@ -3226,6 +3347,20 @@ class PlayerAI:
         return obs
 
     # ---- what is on screen ------------------------------------------------
+
+    def _menuScreen(self, screen: dict, state: dict, inBattle: bool, naming: bool) -> str:
+        """callback2 of a full screen over the map, "" on the map, in a battle or before the map.
+        An id FIELD_MENUS does not name counts only if it holds through a fade."""
+        cb = screen.get("callback2") or ""
+        if not cb or cb in FIELD_SCREENS or inBattle or naming or ramOf(state) == INTRO_RAM:
+            return ""
+        if cb in FIELD_MENUS:
+            return cb
+        self.actions._gameSleep(BAG_FADE)
+        try:
+            return cb if self.client.screen().get("callback2") == cb else ""
+        except MGBAError:
+            return ""
 
     def _stuckOnDialog(self, state: dict) -> bool:
         """True once walking commands have moved the player exactly nowhere
@@ -3867,6 +4002,20 @@ class PlayerAI:
         print(f"\n{'=' * 72}")
         print(report)
         print("-" * 72)
+
+        if obs.menuScreen in FIELD_MENUS and self._menuTurns > MENU_ESCAPE_TURNS:
+            # A safety net, not the model's turn: it saw the menu block for MENU_ESCAPE_TURNS turns.
+            command, reply, think = "(harness) press b", "", ""
+            result = self.actions.leaveMenu(obs.menuScreen, self._menuTurns - 1)
+            self._menuTurns = 0  # a menu B could not close gets the model's turns again first
+            print(f"ACTION: {command}\nRESULT: {result}")
+            entry = {"turn": self.turn, "action": command, "result": result,
+                     "think": think, "inBattle": False}
+            self.history.append(entry)
+            self.memory.data["turns_played"] = self.turn
+            self.memory.save()
+            self._log(obs, report, reply, entry)
+            return entry
 
         verb, args, reply = self.brain.decide(report, obs.screenshotPath,
                                               obs.legalVerbs())
