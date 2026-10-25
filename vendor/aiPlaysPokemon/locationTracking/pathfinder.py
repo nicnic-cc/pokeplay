@@ -37,8 +37,6 @@ Output:
 
 import heapq
 import itertools
-import json
-import os
 import sys
 from collections import defaultdict, deque
 from pathlib import Path
@@ -220,27 +218,11 @@ def encounterTilesFor(tiles, widthTiles, heightTiles, method, blockedSteps=()):
 class Pathfinder:
     """Multi-map A* pathfinder for Pokemon LeafGreen."""
 
-    def __init__(self, tileDataDir=None, connectionDataDir=None,
-                 encounterDataDir=None):
-        """
-        Initialize the pathfinder with tile, connection, and encounter data.
-
-        Args:
-            tileDataDir: ignored; the grids come from the ROM (harness/rommaps.py).
-            connectionDataDir: Path to the connectionData directory.
-            encounterDataDir: Path to the encounterData directory (ROM dump).
-        """
-        baseDir = os.path.dirname(__file__)
-
-        if connectionDataDir is None:
-            connectionDataDir = os.path.join(baseDir, 'connectionData')
-        if encounterDataDir is None:
-            encounterDataDir = os.path.join(baseDir, 'encounterData')
-
+    def __init__(self):
+        """Initialize the pathfinder from the ROM's maps and encounter tables (harness/rommaps.py)."""
         self.tileData = {}      # mapName -> {tiles: [[int]], widthTiles, heightTiles}
         self.connections = {}   # mapName -> [connection dicts]
         self.landmarks = {}     # landmarkId -> {map, tile, label}
-        self.instances = {}     # instanceId -> {template, label, homeMap, returnTile}
         self.mapGraph = defaultdict(list)  # mapName -> [(neighborMap, connection)]
 
         # Semantic indexes (built from tile data) for high-level queries.
@@ -271,7 +253,7 @@ class Pathfinder:
         # The ROM's maps, in RAM tiles.
         maps = rommaps.need()
         self.tileData, self.connections = maps.tileData, maps.connections
-        self._loadEncounters(connectionDataDir, encounterDataDir)
+        self._loadEncounters(maps)
         self._buildMapGraph()
         self._buildSemanticIndexes()
 
@@ -283,57 +265,13 @@ class Pathfinder:
               f"{len(self.speciesIndex)} catchable species")
         self._reportUnpaintedEncounterMaps()
 
-    def _loadEncounters(self, connectionDataDir, encounterDataDir):
-        """Resolve each map's wild-encounter table.
-
-        Two sources, in priority order:
-
-          1. An ``encounters`` list in the map's own tileData JSON.  This is the
-             manual override, for maps the ROM dump misses or gets wrong.
-          2. encounterData/romEncounters.json, keyed "bank,number".
-
-        The (bank, number) for a map comes from mapIds.json; map images are
-        named ``bank-number-Name`` so the name itself is a usable fallback when
-        a map hasn't been registered yet.
-        """
-        romPath = os.path.join(encounterDataDir, 'romEncounters.json')
-        romEncounters = {}
-        if os.path.exists(romPath):
-            with open(romPath, 'r') as f:
-                romEncounters = json.load(f)
-        else:
-            print(f"Pathfinder: no ROM encounter dump at {romPath} - only maps "
-                  f"with a manual 'encounters' list will be catchable.")
-
-        idsPath = os.path.join(connectionDataDir, 'mapIds.json')
-        mapIds = {}
-        if os.path.exists(idsPath):
-            with open(idsPath, 'r') as f:
-                mapIds = json.load(f)
-
-        for mapName, data in self.tileData.items():
-            override = data.get('encounters')
-            if override:
-                self.mapEncounters[mapName] = override
-                continue
-            for (bank, number) in self._bankNumbersFor(mapName, mapIds):
-                table = romEncounters.get(f'{bank},{number}')
-                if table:
-                    self.mapEncounters[mapName] = table
-                    break
-
-    @staticmethod
-    def _bankNumbersFor(mapName, mapIds):
-        """Every (bank, number) a map answers to, best source first."""
-        pairs = [tuple(p) for p in mapIds.get(mapName, []) if len(p) == 2]
-        # Map files are named "bank-number-Name", so the name is a fallback for
-        # maps not yet registered in mapIds.json.
-        parts = mapName.split('-', 2)
-        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
-            fromName = (int(parts[0]), int(parts[1]))
-            if fromName not in pairs:
-                pairs.append(fromName)
-        return pairs
+    def _loadEncounters(self, maps):
+        """Each map's wild-encounter table, read from the ROM's tables keyed by (bank, number)."""
+        tables = maps.species.extractAll()
+        for (bank, number), mapName in maps.names.items():
+            table = tables.get(f'{bank},{number}')
+            if table:
+                self.mapEncounters[mapName] = table
 
     def _buildEncounterTiles(self, mapName, method):
         """Tiles on ``mapName`` where ``method`` encounters can be triggered."""

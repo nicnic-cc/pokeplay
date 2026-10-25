@@ -143,7 +143,7 @@ SEAM_SIDES = {1: "south", 2: "north", 3: "west", 4: "east"}  # MapConnection.dir
 
 def romSeams(rom: bytes, bank: int, number: int) -> list:
     """The map's edge connections from its ROM header, in RAM tiles: one crossing per open stretch of the
-    seam, at its first tile (as connections.json has it), as (direction, (toBank, toNumber), fromTile, toTile, width)."""
+    seam, at its first tile, as (direction, (toBank, toNumber), fromTile, toTile, width)."""
     table = _u32(rom, _header(rom, bank, number) + 12)
     if not table:
         return []

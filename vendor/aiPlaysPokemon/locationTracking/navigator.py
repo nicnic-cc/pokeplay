@@ -1033,9 +1033,8 @@ def _printFix(nav, fix, state, gameState=None):
         else:
             print("Location: unknown - dialog, cutscene, or unmatched screen")
     else:
-        inst = f"  [{fix['instance']}]" if fix.get('instance') else ""
         print(f"Location: {fix['mapName']} tile {tuple(fix['tile'])}  "
-              f"via {fix.get('source', '?')}{inst}")
+              f"via {fix.get('source', '?')}")
     if state:
         # POSITION is flat; GAME_STATE nests these under 'player'.
         p = state.get('player', state)

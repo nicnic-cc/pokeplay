@@ -28,9 +28,8 @@ def maps() -> rommaps.RomMaps:
 
 
 @pytest.fixture(scope="module")
-def planner(maps, tmp_path_factory) -> Pathfinder:
-    empty = tmp_path_factory.mktemp("empty")
-    pf = Pathfinder(tileDataDir=str(empty), connectionDataDir=str(empty), encounterDataDir=str(empty))
+def planner(maps) -> Pathfinder:
+    pf = Pathfinder()
     pf.tileData, pf.connections = maps.tileData, maps.connections
     pf._buildMapGraph()
     pf._buildSemanticIndexes()

@@ -23,14 +23,14 @@ flowchart TD;
 | `locationTracker.py` | Map and tile from `GAME_STATE`'s `map_bank`/`map_number` and RAM x, y. |
 | `pathfinder.py` | Multi-map A* plus semantic routing: `planToLandmark`, `planToObjectCategory` (nearest Pokemon Center, ...), `planToItem`, `planToCatch` (nearest tile where a species can be met). Handles object *approach* (stand adjacent + face), HM/badge-gated obstacles, and `@return` exits via a warp stack. |
 | `navigator.py` | The LLM-facing closed loop: `goTo` / `goHeal` / `goCatch` / `collect`. Takes one step, re-observes, and replans on drift; reports battles/dialog as interruptions. `goCatch` also paces the encounter terrain once it arrives. |
-| `encounterExtractor.py` | Reads wild-encounter tables straight from the ROM into `encounterData/romEncounters.json`, keyed by `(bank,number)`. The pathfinder reads that file. |
+| `encounterExtractor.py` | Reads wild-encounter tables straight from the ROM, keyed by `(bank,number)`. The pathfinder reads them through `harness/rommaps.py`. |
 | `trainerExtractor.py` | Reads every trainer NPC and its trainer id from the ROM. `harness/rommaps.py` uses its ROM reader and script decoder. |
 
 ## Wild encounters
 
 The game keys its encounter tables by `map_bank`/`map_number`, so a table belongs
-to a **map**, not to a patch of grass. Map names are `bank-number-Name`, so a
-map's table is looked up in `encounterData/romEncounters.json` by its name.
+to a **map**, not to a patch of grass. The pathfinder reads every table from the
+ROM and files it under the map's name from `harness/rommaps.py`.
 
 Where on the map an encounter can fire is derived from the grid:
 

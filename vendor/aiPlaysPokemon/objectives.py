@@ -75,11 +75,11 @@ from pathlib import Path
 from typing import ClassVar
 
 import notes as notebook
+import rommaps
 
 HERE = Path(__file__).resolve().parent
 OBJECTIVES_FILE = HERE / "objectives.json"
 MEMORIES_FILE = HERE / "memories.json"
-MAP_IDS_FILE = HERE / "locationTracking" / "connectionData" / "mapIds.json"
 
 # Bag item names come out of the ROM's own character set, where the accented
 # characters have no ASCII equivalent - POKe BALL arrives as "POK? BALL". Names
@@ -146,25 +146,17 @@ def _itemsMatch(wanted: str, owned: str) -> bool:
 class Context:
     """Everything a condition is allowed to look at."""
 
-    def __init__(self, state: dict, trainerReady=None, mapIdsPath: Path = MAP_IDS_FILE):
+    def __init__(self, state: dict, trainerReady=None):
         self.state = state or {}
         self.player = self.state.get("player", {}) or {}
         self.party = self.state.get("party", []) or []
         self.flags = self.state.get("flags", {}) or {}
         self._trainerReady = trainerReady
-        self._mapIds = self._loadMapIds(mapIdsPath)
 
     @staticmethod
-    def _loadMapIds(path: Path) -> dict:
-        """mapName -> {(bank, num), ...}, so objectives can name maps."""
-        if not path.exists():
-            return {}
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except ValueError:
-            return {}
-        return {name: {tuple(p) for p in pairs if len(p) == 2}
-                for name, pairs in raw.items()}
+    def _mapIds() -> dict:
+        """mapName -> (bank, num), from the ROM's map list, so objectives can name maps."""
+        return {name: bankNum for bankNum, name in rommaps.need().names.items()}
 
     # ---- facts ------------------------------------------------------------
 
@@ -199,18 +191,19 @@ class Context:
     def onMap(self, target) -> bool:
         """target: a map name, a [bank, num] pair, or a list of either."""
         if isinstance(target, str):
-            ids = self._mapIds.get(target)
-            if ids is None:
+            mapIds = self._mapIds()
+            bankNum = mapIds.get(target)
+            if bankNum is None:
                 # Unknown name: try a loose match so a slightly-off spelling in
                 # objectives.json fails loudly rather than silently never firing.
-                close = difflib.get_close_matches(target, list(self._mapIds),
+                close = difflib.get_close_matches(target, list(mapIds),
                                                   n=1, cutoff=0.75)
                 if not close:
-                    print(f"objectives: no map called {target!r} in mapIds.json "
+                    print(f"objectives: no map called {target!r} in the ROM "
                           f"- that condition can never be true.")
                     return False
-                ids = self._mapIds[close[0]]
-            return self.mapId in ids
+                bankNum = mapIds[close[0]]
+            return self.mapId == bankNum
         if (isinstance(target, (list, tuple)) and len(target) == 2
                 and all(isinstance(v, int) for v in target)):
             return self.mapId == tuple(target)

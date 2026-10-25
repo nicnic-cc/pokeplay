@@ -12,7 +12,7 @@ validates the array shape and will refuse obviously-wrong data, but a wrong
 address yields garbage, so confirm before trusting output.
 
 CLI:
-    python encounterExtractor.py <rom.gba>            # dump all -> encounterData/romEncounters.json
+    python encounterExtractor.py <rom.gba>            # print all, as JSON
     python encounterExtractor.py <rom.gba> 3 0        # print encounters for bank 3, number 0
 """
 
@@ -160,12 +160,7 @@ def main():
         key = f"{sys.argv[2]},{sys.argv[3]}"
         print(json.dumps(allEnc.get(key, []), indent=2))
         return
-    outDir = os.path.join(os.path.dirname(__file__), 'encounterData')
-    os.makedirs(outDir, exist_ok=True)
-    outPath = os.path.join(outDir, 'romEncounters.json')
-    with open(outPath, 'w') as f:
-        json.dump(allEnc, f, indent=2)
-    print(f"Dumped {len(allEnc)} map encounter tables to {outPath}")
+    print(json.dumps(allEnc, indent=2))
 
 
 if __name__ == '__main__':
