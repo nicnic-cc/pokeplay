@@ -223,11 +223,14 @@ class Navigator:
         return {int(f, 16) - TRAINER_FLAGS_START for f in reply.get('set', [])}
 
     def _screenshot(self):
+        if self.client is None:
+            return None
         self.client.screenshot(self.screenshotPath)
         return self.screenshotPath
 
     def _tap(self, button, frames=16):
-        self.client.tap(button, frames)
+        if self.client is not None:
+            self.client.tap(button, frames)
 
     def _positionState(self):
         """Cheap {map_bank, map_number, x, y, facing, in_battle}, or None.
