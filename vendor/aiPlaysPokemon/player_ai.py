@@ -128,6 +128,12 @@ from pathfinder import BLOCKED, RETURN_TARGET
 from screen_state import measure as measureScreen
 from screen_state import yesNoMenu
 
+# Every wait below is in game seconds, 60 emulated frames each (Actions._gameSleep): an emulator
+# behind real time stretches a fade past a wall-clock sleep, and the taps after it are dropped.
+# mGBA's own count, not the game's gMain.vblankCounter2, which skips frames during some fades.
+FPS = 60
+GAME_WAIT_CAP = 4  # a wait gives up after this many times its length in wall time: a frozen emulator
+
 # Raw taps into a menu need a beat to land: the tap returns when its frames
 # elapse, but the menu redraws a few frames later, and a second tap fired into
 # that window is eaten. Walking doesn't need this (navigator verifies each step
@@ -139,6 +145,10 @@ MENU_TAP_DELAY = 0.15
 BOX_WAIT = 1.4
 BAG_FADE = 1.0  # the bag, and its party list after USE, fade in: a tap before that is dropped
 BATTLE_FADE = 1.5  # past BAG_FADE: the last page's A fades the battle out, in_battle set ~1.9 s more
+# B out of the bag or party menu: the battle screen's callback2 is back ~0.8 s later, and a tap
+# lands only 0.3-0.4 s after that, while the "What will" prompt already shows (LeafGreen v1.1).
+BATTLE_RESHOW = 0.6
+BACK_OUT_PRESSES = 4  # B taps a battle command spends closing menus: summary, party menu, back to the action menu
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 
@@ -596,10 +606,33 @@ class Actions:
 
     # ---- primitives -------------------------------------------------------
 
+    def _frame(self) -> int | None:
+        try:
+            return self.client.frame()
+        except (MGBAError, ValueError, AttributeError):
+            return None
+
+    def _gameDeadline(self, seconds: float):
+        """A check that turns true once the game has run `seconds` (see FRAME_COUNTER)."""
+        start, cap = self._frame(), time.monotonic() + GAME_WAIT_CAP * seconds + 1
+        def expired() -> bool:
+            if time.monotonic() >= cap:
+                return True
+            now = self._frame()
+            return start is None or now is None or now - start >= seconds * FPS
+        return expired
+
+    def _gameSleep(self, seconds: float):
+        """Sleep until the game has run `seconds`; at full speed the plain sleep covers it."""
+        expired = self._gameDeadline(seconds)
+        time.sleep(seconds)
+        while not expired():
+            time.sleep(1 / FPS)
+
     def _menuTap(self, button: str, times: int = 1):
         for _ in range(times):
             self.client.tap(button.upper(), MENU_TAP_FRAMES)
-            time.sleep(MENU_TAP_DELAY)
+            self._gameSleep(MENU_TAP_DELAY)
 
     def _resetCursor(self):
         """Park a 2x2 battle cursor on slot 0 (see the note at the top)."""
@@ -620,33 +653,39 @@ class Actions:
         self._menuTap("A")
 
     def _requireActionMenu(self):
-        """Refuse a battle command unless "What will X do?" is up with nothing over it.
+        """Get "What will X do?" up with nothing over it, or refuse a battle command.
 
-        Every battle command taps blind from the action menu. Over a message or
-        a menu the taps go there instead and the command would report success
-        for nothing, so wait out a message that moves on by itself, then refuse.
-        """
+        Taps go wherever the screen is, so wait out a message that moves on by itself and back out of a menu
+        with B: told to `press b`, the model kept repeating its command instead. A message that stays up is refused."""
         if self.client is None:
             return
-        end = time.monotonic() + BOX_WAIT
-        while True:
-            try:
-                menu = battleMenu(self.client.screen().get("callback2"))
-                text = battleText(self.client)
-            except (MGBAError, ValueError):
-                return  # no witness: tap as before, the next turn's checks say what landed
-            if menu == "" and text.startswith("What will"):
-                return
-            if time.monotonic() >= end:
+        backedOut = False
+        for pressed in range(BACK_OUT_PRESSES + 1):
+            expired = self._gameDeadline(BOX_WAIT)
+            while True:
+                try:
+                    menu = battleMenu(self.client.screen().get("callback2"))
+                    text = battleText(self.client)
+                except (MGBAError, ValueError):
+                    return  # no witness: tap as before, the next turn's checks say what landed
+                if menu == "" and text.startswith("What will"):
+                    if backedOut:
+                        self._gameSleep(BATTLE_RESHOW)
+                    return
+                if expired():
+                    break
+                time.sleep(MENU_TAP_DELAY)
+            if not (menu or text.startswith("TYPE/")) or pressed == BACK_OUT_PRESSES:
                 break
-            time.sleep(MENU_TAP_DELAY)
+            self._menuTap("B")
+            backedOut = True
         if menu:
-            raise ActionError(f"the {menu} is open over the battle - `press b` "
-                              f"closes it, then try again")
+            raise ActionError(f"the {menu} is still open over the battle after "
+                              f"{BACK_OUT_PRESSES} presses of B - look at the "
+                              f"screenshot for what holds it")
         if text.startswith("TYPE/"):
-            raise ActionError("the move menu is open - `use <move>` picks from "
-                              "it only after `press b` goes back to the action "
-                              "menu")
+            raise ActionError(f"the move menu is still open after "
+                              f"{BACK_OUT_PRESSES} presses of B")
         raise ActionError("the battle is still showing a message, not \"What "
                           "will ... do?\" - `press a` moves it on, then try again")
 
@@ -816,8 +855,8 @@ class Actions:
         if (after["battle"] or before["battle"] or after["dialog"]
                 or (not before["dialog"] and after["ram"] != before["ram"])):
             return after
-        end = time.monotonic() + BOX_WAIT
-        while time.monotonic() < end:
+        expired = self._gameDeadline(BOX_WAIT)
+        while not expired():
             time.sleep(MENU_TAP_DELAY)
             mark = self._worldMark()
             if mark is None:
@@ -854,8 +893,8 @@ class Actions:
         """A battle menu opens or closes, the next message prints, or the battle
         ends only after a fade or a print the tap does not wait for, so give each
         that long to change before calling it no change."""
-        end = time.monotonic() + BAG_FADE
-        while time.monotonic() < end:
+        expired = self._gameDeadline(BAG_FADE)
+        while not expired():
             time.sleep(MENU_TAP_DELAY)
             try:
                 if not self.client.game_state().get("in_battle"):
@@ -870,9 +909,9 @@ class Actions:
         return mark
 
     def _battleEnded(self, wait: float) -> bool:
-        """Whether the battle flag drops within wait seconds."""
-        end = time.monotonic() + wait
-        while time.monotonic() < end:
+        """Whether the battle flag drops within wait game seconds."""
+        expired = self._gameDeadline(wait)
+        while not expired():
             time.sleep(MENU_TAP_DELAY)
             try:
                 if not self.client.game_state().get("in_battle"):
@@ -1050,7 +1089,7 @@ class Actions:
         pp = self._movePP(obs.state)
         if pp and all(pp.get(m, 1) <= 0 for m, _i in obs.moveSlots):
             self._chooseAction(ACTION_FIGHT)
-            time.sleep(STRUGGLE_TEXT)
+            self._gameSleep(STRUGGLE_TEXT)
             self._menuTap("A")  # past "<name> has no moves left!"
             return ("every move is out of PP, so this picked FIGHT and the game "
                     "uses Struggle: it hits the foe and hurts you by a quarter "
@@ -1136,10 +1175,10 @@ class Actions:
         # The party screen opens on the first slot and DOWN walks the list; the
         # per-Pokemon menu that follows opens on SEND OUT / SHIFT. The screen
         # fades in like the bag, and the taps sent during the fade are dropped.
-        time.sleep(BAG_FADE)
+        self._gameSleep(BAG_FADE)
         self._menuTap("DOWN", self._battleMenuRow(index))
         self._menuTap("A")
-        time.sleep(BAG_MENU_DELAY)
+        self._gameSleep(BAG_MENU_DELAY)
         self._menuTap("A")
         return (f"switching to {name} (party slot {index + 1}) - check the next "
                 f"screenshot, the party menu may still be open")
@@ -1161,8 +1200,8 @@ class Actions:
         It deliberately does not try to work out whether the bag is already
         open, because it cannot: no address the harness knows reports the bag,
         and asking the screenshot is the question the model is already getting
-        wrong. Instead it always opens from the action menu, refuses unless
-        that menu is up (_requireActionMenu), and the quantity check next turn
+        wrong. Instead it always opens from the action menu, after backing out
+        to it (_requireActionMenu), and the quantity check next turn
         (PlayerAI._checkPendingItem) says plainly if the taps landed somewhere
         unexpected.
         """
@@ -1206,17 +1245,17 @@ class Actions:
         # keeps its own line. Neither wraps, so surplus LEFT and UP taps park
         # the cursor on the first line of ITEMS, then of the target pocket.
         self._chooseAction(ACTION_BAG)
-        time.sleep(BAG_FADE)
+        self._gameSleep(BAG_FADE)
         self._menuTap("LEFT", len(BAG_POCKETS) - 1)
         self._menuTap("RIGHT", entry["pocketIndex"])
         lines = len((obs.state.get("bag") or {}).get(entry["pocket"]) or [])
         self._menuTap("UP", lines)
         self._menuTap("DOWN", entry["itemIndex"])
         self._menuTap("A")  # opens USE / CANCEL
-        time.sleep(BAG_MENU_DELAY)
+        self._gameSleep(BAG_MENU_DELAY)
         self._menuTap("A")  # USE: a ball is thrown; a medicine asks for a Pokemon
         if entry["onPokemon"]:
-            time.sleep(BAG_FADE)
+            self._gameSleep(BAG_FADE)
             self._menuTap("A")  # the party list opens on the Pokemon in battle
         # Recorded for the next observation to check against, the same way `use`
         # is checked against the PP that actually moved.
@@ -1409,7 +1448,7 @@ class Actions:
     def _confirmList(self) -> bool:
         """Press A on the move list until the list is no longer on screen."""
         for _ in range(self.CONFIRM_TRIES):
-            time.sleep(self.LIST_SETTLE)
+            self._gameSleep(self.LIST_SETTLE)
             self._menuTap("A")
             if self._leftMoveList():
                 return True
@@ -1418,7 +1457,7 @@ class Actions:
     def _leftMoveList(self, tries: int = 8) -> bool:
         """Has the summary screen closed? callback2 answers outright."""
         for _ in range(tries):
-            time.sleep(self.LIST_SETTLE / 3)
+            self._gameSleep(self.LIST_SETTLE / 3)
             try:
                 if self.client.screen().get("callback2") != SUMMARY_CALLBACK:
                     return True
@@ -1515,7 +1554,7 @@ class Actions:
             match = re.search(r"\d+(\.\d+)?", args[0])
             if match:
                 seconds = max(0.1, min(5.0, float(match.group())))
-        time.sleep(seconds)
+        self._gameSleep(seconds)
         return f"waited {seconds:g}s"
 
     # ---- dispatch ---------------------------------------------------------

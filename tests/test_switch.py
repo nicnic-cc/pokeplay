@@ -1,4 +1,4 @@
-"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name.
+"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle.
 
 Live, on tests/states/battle_two_noodles (Mt Moon, NOODLE the Ivysaur out against a Paras, NOODLE the Zubat in slot 2):
 docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_switch.py
@@ -56,3 +56,38 @@ def test_the_one_already_out_is_refused():
     ai.actions.observation = obs
     result = ai._perform("switch", ["ivysaur"], obs)
     assert "already out" in result, result
+
+
+def _balls(ai) -> int:
+    bag = ai.observe().state.get("bag") or {}
+    return sum(int(e.get("quantity") or 0) for pocket in bag.values() if isinstance(pocket, list)
+               for e in pocket if "BALL" in str(e.get("name", "")).upper())
+
+
+def _pp(ai, move: str) -> int:
+    active = (ai.observe().state.get("battle") or {}).get("player_active") or {}
+    return next(m["pp"] for m in active.get("moves") or [] if m["name"].upper() == move)
+
+
+@pytest.mark.parametrize("menu", [player_ai.ACTION_FIGHT, player_ai.ACTION_BAG, player_ai.ACTION_POKEMON],
+                         ids=["move menu", "bag", "party menu"])
+@pytest.mark.parametrize("command, landed", [
+    ("switch zubat", lambda ai, before: _active(ai).upper() == "ZUBAT"),
+    ("use sleep powder", lambda ai, before: _pp(ai, "SLEEP POWDER") < before["pp"]),
+    ("bag poke ball", lambda ai, before: _balls(ai) < before["balls"]),
+], ids=["switch", "use", "bag"])
+def test_a_command_backs_out_of_a_menu_left_open(menu, command, landed):
+    ai = newPlayer()
+    loadState(ai, "battle_two_noodles")
+    ai.actions._chooseAction(menu)
+    time.sleep(player_ai.BAG_FADE)
+    before = {"pp": _pp(ai, "SLEEP POWDER"), "balls": _balls(ai)}
+    obs = ai.observe()
+    ai.actions.observation = obs
+    verb, *words = command.split()
+    result = ai._perform(verb, words, obs)
+    for _ in range(40):  # the send-out, the move or the throw plays out
+        if landed(ai, before):
+            break
+        time.sleep(0.5)
+    assert landed(ai, before), result

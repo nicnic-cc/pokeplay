@@ -229,6 +229,11 @@ class MGBAClient:
         self.send("PING")
         return True
 
+    def frame(self) -> int:
+        """mGBA's own frame count: it runs on where the game's frame counter skips."""
+        header, _ = self.send("FRAME")
+        return int(header.split("|", 1)[1])
+
     def tap(self, button: str, frames: int | None = None):
         """Press a button for `frames` frames (server default if omitted)."""
         button = button.upper()
