@@ -360,6 +360,7 @@ MAX_PRESSES = 8
 # keeps the survey to a handful of extra route plans per turn.
 EXIT_HOPS = 1
 EXIT_CATEGORY = "exit"
+OWN_EXITS = 4  # a map with more exits (a town's doors) keeps only its edges on the list
 
 
 # --------------------------------------------------------------------------
@@ -3176,7 +3177,7 @@ class PlayerAI:
                             if not objective.hides(e["name"], e["category"])]
                     obs.hidden = len(found) - len(kept)
                     found = kept
-                obs.destinations = found
+                obs.destinations = self._keepOwnExits(found, obs.fix["mapName"])
 
         if objective is not None:
             obs.hiddenPlaces = objective.hidden
@@ -3392,10 +3393,28 @@ class PlayerAI:
                 "kind": "exit", "category": EXIT_CATEGORY, "name": name,
                 "map": target, "tile": tile, "interact": False,
                 "found": plan["found"],
-                "steps": len(plan["directions"]) if plan["found"] else None,
+                "steps": pf.surveySteps(plan) if plan["found"] else None,
                 "reason": plan["reason"],
             })
         return results
+
+    def _keepOwnExits(self, found: list, curMap: str) -> list:
+        """Reorder so this map's own exits sit in the first destinationLimit reachable places: nearer people and
+        shops cut Route 4 off Route 3's list, and the model never saw the way on. Nothing is dropped.
+
+        Own exits are all of this map's, or only its edges when they lead to more than OWN_EXITS maps.
+        """
+        conns = [c for c in self.nav.pf.connections.get(curMap, [])
+                 if c.get("toTile") and c.get("toMap") not in (None, curMap, RETURN_TARGET)]
+        if len({c["toMap"] for c in conns}) > OWN_EXITS:
+            conns = [c for c in conns if c.get("type") == "edge"]
+        own = {c["toMap"] for c in conns}
+        reach = [e for e in found if e["found"]]
+        keep = [e for e in reach if e["category"] == EXIT_CATEGORY and e["map"] in own]
+        rest = [e for e in reach if not any(e is k for k in keep)]
+        room = max(self.cfg.destinationLimit - len(keep), 0)
+        head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
+        return head + rest[room:] + [e for e in found if not e["found"]]
 
     # ---- objectives -------------------------------------------------------
 

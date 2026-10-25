@@ -36,6 +36,7 @@ Output:
 """
 
 import heapq
+import itertools
 import json
 import os
 import sys
@@ -957,6 +958,13 @@ class Pathfinder:
                 directions.append('Up')
 
         return directions
+
+    @staticmethod
+    def surveySteps(plan):
+        """A found plan's length as the places list counts it: each step onto another map counts too, which
+        _pathToDirections leaves out because the walk crosses on its own. Without it an exit one step away read
+        "0 steps", as if already there."""
+        return len(plan['directions']) + sum(a[0] != b[0] for a, b in itertools.pairwise(plan['path']))
 
     # ── High-Level Semantic Planning ─────────────────────────────────────
 

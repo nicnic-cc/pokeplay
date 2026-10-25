@@ -8,7 +8,6 @@ install it.
 import dataclasses
 import functools
 import inspect
-import itertools
 import re
 import sys
 import time
@@ -22,13 +21,13 @@ import tiles
 
 # Every class.method the patches below read, wrap or replace.
 USED = {
-    "Navigator": ("_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead", "nearby",
+    "Navigator": ("_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead",
                   "_enterWarp", "_settleAfterWarp", "beatenTrainers"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_awaitBox", "_menuTap", "name", "_describeRun", "_readChoice", "goto",
                 "_requireNoDialog", "_boxEffect"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
-    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record", "_objectiveBlock", "_exits"),
+    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record", "_objectiveBlock"),
     "Brain": ("__init__", "decide", "_chat"),
 }
 # Seams the patches rely on: class.method -> what it must still call or read.
@@ -81,29 +80,6 @@ def _namedStuck(result: str, ram) -> str:
     heading = re.search(r"blocked \d+x heading (\w+)", result)
     said = heading and ram and tiles.blockedBy(ram, heading.group(1))
     return f"{result} - it {said}" if said and said != "hit something solid" else result
-
-
-OWN_EXITS = 4  # a map with more exits (a town's doors) keeps only its edges on the list
-
-
-def _ownExits(connections: dict, mapName: str, returnTarget: str) -> set:
-    """The maps this map's own exits lead to: all of them, or only its edges when there are more than OWN_EXITS."""
-    conns = [c for c in connections.get(mapName, [])
-             if c.get("toTile") and c.get("toMap") not in (None, mapName, returnTarget)]
-    if len({c["toMap"] for c in conns}) > OWN_EXITS:
-        conns = [c for c in conns if c.get("type") == "edge"]
-    return {c["toMap"] for c in conns}
-
-
-def _keepExits(found: list, own: set, category: str, limit: int) -> list:
-    """Reorder so the exits to `own` sit in the first `limit` reachable places: nearer people and shops cut
-    Route 4 off Route 3's list, and the model never saw the way on. Nothing is dropped."""
-    reach = [e for e in found if e["found"]]
-    keep = [e for e in reach if e["category"] == category and e["map"] in own]
-    rest = [e for e in reach if not any(e is k for k in keep)]
-    room = max(limit - len(keep), 0)
-    head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
-    return head + rest[room:] + [e for e in found if not e["found"]]
 
 
 def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
@@ -240,38 +216,6 @@ def _makeUnnote(player_ai):
     return unnote
 
 
-def _countCrossings(player_ai):
-    """Places count each step onto another map: _pathToDirections leaves it out (the walk crosses on its own), so
-    an exit one step away read '0 steps', as if already there. Only the survey's plans change, never a walk's."""
-    navigator = sys.modules[player_ai.Navigator.__module__]
-    Pathfinder, Navigator, PlayerAI = navigator.Pathfinder, player_ai.Navigator, player_ai.PlayerAI
-    Pathfinder.surveying = False
-    planToTile = Pathfinder.planToTile
-
-    @functools.wraps(planToTile)
-    def _planToTile(self, *args, **kwargs):
-        plan = planToTile(self, *args, **kwargs)
-        if not (self.surveying and plan["found"]):
-            return plan
-        path = plan["path"]
-        crossings = sum(a[0] != b[0] for a, b in itertools.pairwise(path))
-        return {**plan, "directions": plan["directions"] + ["cross"] * crossings}
-
-    def surveyed(method, pf):
-        @functools.wraps(method)
-        def wrapped(self, *args, **kwargs):
-            pf(self).surveying = True
-            try:
-                return method(self, *args, **kwargs)
-            finally:
-                pf(self).surveying = False
-        return wrapped
-
-    Pathfinder.planToTile = _planToTile
-    Navigator.nearby = surveyed(Navigator.nearby, lambda nav: nav.pf)
-    PlayerAI._exits = surveyed(PlayerAI._exits, lambda ai: ai.nav.pf)
-
-
 DOOR_POLLS = 40  # ~2 s at SETTLE_DELAY; Pallet's house door changed the map 1.05 s after the step onto it
 
 
@@ -330,14 +274,12 @@ def _check(player_ai):
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
     navigator = sys.modules[player_ai.Navigator.__module__]
-    if not callable(getattr(navigator.Pathfinder, "planToTile", None)):
-        raise changed("Navigator's Pathfinder.planToTile")
     Observation = player_ai.Observation
     for field in ("people", "screenMap", "toldBlock"):
         if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
             raise changed(f"Observation.{field}")
     for name in ("DIALOG_TEXT_CAP", "SYSTEM_PROMPT", "COMMANDS", "VERB_LOOKUP", "FUZZY_POOL", "friendlyMapName",
-                 "RETURN_TARGET", "EXIT_CATEGORY", "WALK_VERBS", "_bestMatch"):
+                 "WALK_VERBS", "_bestMatch"):
         if not hasattr(player_ai, name):
             raise changed(name)
     if not navigator.STANDING.startswith("someone"):  # _blockedBy puts the person's name in its place
@@ -401,7 +343,6 @@ def install(player_ai):
     player_ai.WALK_VERBS.add("talk")  # a talk that went nowhere counts toward the stuck check, as goto does
 
     player_ai.Navigator.occupied = _occupied
-    _countCrossings(player_ai)
     _waitOutDoors(player_ai)
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
     Actions._blockedText = _blockedText
@@ -566,9 +507,6 @@ def install(player_ai):
         if self.memory is not None:  # after observe: its objective block has advanced the walkthrough
             mapName = player_ai.friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
             self.memory.place = notes.where(mapName, self.book.current(self.memory))
-        if obs.fix and obs.destinations:
-            own = _ownExits(self.nav.pf.connections, obs.fix["mapName"], player_ai.RETURN_TARGET)
-            obs.destinations = _keepExits(obs.destinations, own, player_ai.EXIT_CATEGORY, self.cfg.destinationLimit)
         if not obs.inBattle:
             ram = self.nav._ramPos(obs.state)
             people = npcs.read(self.nav.client, ram)

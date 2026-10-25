@@ -716,7 +716,7 @@ class Navigator:
                 'kind': kind, 'category': category, 'name': name,
                 'map': m, 'tile': tile, 'interact': interact,
                 'found': plan['found'],
-                'steps': len(plan['directions']) if plan['found'] else None,
+                'steps': self.pf.surveySteps(plan) if plan['found'] else None,
                 'reason': plan['reason'],
             })
         results.sort(key=lambda e: (not e['found'], e['steps'] if e['found'] else 0,
