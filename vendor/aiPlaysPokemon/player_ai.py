@@ -79,6 +79,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
 
 import dialog
 import follow
+import menus
 import notes
 import npcs
 import offmap
@@ -1155,8 +1156,11 @@ class Actions:
     def _boxEffect(self) -> str:
         ram = self.nav._ramPos()
         self.met.check(self.client, self.memory, npcs.read(self.client, ram), ram, True)  # who opened it
+        menu = dialog.menuLine(self)
+        if menu and self.boxes.fieldByte(self.client) == 0:
+            return menu  # a menu with no message box (START): gStringVar4 holds no words of it
         said = self.boxes.heard(self.client)  # the box's words, else the plain line
-        if menu := dialog.menuLine(self):  # a question waits: its page did not move on
+        if menu:  # a question waits: its page did not move on
             return (said if dialog.SAYS in said else "") + menu
         return said or " - there is a text box on screen now; keep pressing A"
 
@@ -1894,6 +1898,13 @@ class Actions:
         except (MGBAError, ValueError):
             return {"open": False, "choice": None}
 
+    def _readMenu(self) -> dict | None:
+        """The list menu up from RAM (menus.read), or None: none up, a battle (its menus are not sMenu's), or RAM unread."""
+        try:
+            return None if self.client.game_state().get("in_battle") else menus.read(self.client)
+        except (MGBAError, ValueError):
+            return None
+
     # ---- misc -------------------------------------------------------------
 
     def wait(self, args: list) -> str:
@@ -2231,6 +2242,7 @@ class Observation:
     namingSoFar: str = ""               # what is already typed into it
     menuScreen: str = ""                # callback2 of a full screen over the map (PlayerAI._menuScreen)
     held: bool = False                  # the game holds the player, with no box the picture can see
+    menu: dict | None = None            # a list menu up, from RAM (menus.read): its lines and the cursor's line
     liveRequest: str = ""               # a short-term ask from the operator GUI
     requestBlock: str = ""              # how the report shows it (Watcher.requestBlock)
     dialogOpen: bool = False            # a message box is covering the screen
@@ -2274,6 +2286,10 @@ class Observation:
             # it cannot walk, and this is the part it must not skim.
             if self.choiceOpen and not self.dialogDoubted:
                 blocks.append(self._choiceBlock())
+            elif self.menu and not self.held:
+                blocks.append(self._listMenuBlock())
+        elif self.menu:
+            blocks.append(self._listMenuBlock())
         elif self.noDialogNotice:
             blocks.append(self._noDialogBlock())
         blocks.append(self.toldBlock)  # right after the box block: what the closed box said goes in front
@@ -2429,6 +2445,8 @@ class Observation:
         # not soften it. Saying "a box is open, you cannot walk" and then listing
         # `goto` underneath leaves the model to pick which half to believe, and
         # it picks the prose - which is how a misread costs a dozen turns.
+        if self.held and self.menu:
+            return self._listMenuBlock()
         if self.held:
             return "\n".join([  # noqa: FLY002 - one prompt line per item
                 "THE GAME IS HOLDING YOU: A BOX, A MENU OR A SCENE IS UP.",
@@ -2473,6 +2491,12 @@ class Observation:
         if self.dialogText:
             lines.append(dialog.READ_IT)
         return "\n".join(lines)
+
+    def _listMenuBlock(self) -> str:
+        return "\n".join([
+            "THE GAME IS HOLDING YOU: A MENU IS UP. YOU CANNOT WALK UNTIL IT CLOSES.",
+            f"  {menus.describe(self.menu)}",
+            "  Up and down move the cursor, A picks the line it is on, B backs out."])
 
     def _choiceBlock(self) -> str:
         """Say that the box is a question, and that B is one of the answers.
@@ -3315,6 +3339,10 @@ class PlayerAI:
             obs.noDialogNotice = False
             if obs.held:
                 obs.dialogText, obs.dialogTextLive = "", False
+        if not inBattle and not obs.namingOpen and not obs.menuScreen:
+            obs.menu = self.actions._readMenu()
+            if obs.menu and obs.choiceOpen and len(obs.menu["lines"]) == 2:
+                obs.choiceCursor = ("yes", "no")[obs.menu["cursor"]]  # the YES/NO menu: RAM beats the picture
         # Counted through the PC's own menu: the box and it hand the player back and forth.
         self._menuTurns = self._menuTurns + 1 if obs.menuScreen or obs.held else 0
 

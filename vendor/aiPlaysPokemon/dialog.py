@@ -6,6 +6,7 @@ Actions keeps the words through this module: in each press result, and in a bloc
 
 import time
 
+import menus
 import numpy as np
 from screen_state import BOX_BOTTOM, BOX_LEFT, BOX_RIGHT, BOX_TOP, _load, yesNoMenu
 
@@ -21,6 +22,7 @@ ARROW = 24        # right-hand columns of the box the bobbing ▼ moves in
 FIELD_BOX = 0x03000EB1  # 0 unless a field message box is up; set with the box's text in gStringVar4
 SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
+MENU_UP = " - a menu is up: {menu}. Up and down move the cursor, A picks the line it is on"
 YES_NO = " - a YES/NO menu is up{cursor}: answer it with `yes` or `no`"
 MOVED_ON = (" - the box moved on to part {part} of the same long message (its text is in the report). "
             "If the report shows a YES/NO question, answer it with `yes` or `no`; otherwise keep reading with A")
@@ -33,11 +35,17 @@ def flat(text: str, cap: int) -> str:
 
 
 def menuLine(actions) -> str:
-    """A press that leaves a YES/NO up: the box waits on an answer, so its page did not move on."""
+    """A press that leaves a menu up: the box waits on an answer, so its page did not move on."""
     menu = actions._readChoice()
     if not menu.get("open"):
-        return ""
+        return listMenu(actions)
     return YES_NO.format(cursor=f", the cursor is on {menu['choice'].upper()}" if menu.get("choice") else "")
+
+
+def listMenu(actions) -> str:
+    """A press that leaves a list menu up (the PC's, START, a shop's): its lines and where the cursor is now."""
+    menu = actions._readMenu()
+    return MENU_UP.format(menu=menus.describe(menu)) if menu else ""
 
 
 def ink(frame) -> int:

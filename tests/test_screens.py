@@ -12,10 +12,13 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
+import menus
 import naming_screen
+import numpy as np
 import offmap
 import player_ai
 import rommaps
+from mgba_client import GEN3_DECODE
 from screen_state import measure, yesNoMenu
 
 STATES = Path(__file__).parent / "states"
@@ -275,3 +278,57 @@ def test_pc_menu_holds_the_player_though_the_picture_shows_no_box(ai):
     assert not WALKING & obs.legalVerbs()
     assert "HOLDING YOU" in obs.render(ai.cfg, [])
     assert ai.nav._boxUp()  # what goto checks before it learns a refused step
+
+
+
+def tapAll(ai, buttons: list, wait: float):
+    for button in buttons:
+        ai.client.tap(button, player_ai.MENU_TAP_FRAMES)
+        time.sleep(wait)
+
+
+# state, taps to its menu, the menu's lines, the line the cursor opens on
+MENUS = [("pc_storage_box", ["B", "B"], ["WITHDRAW POKéMON", "DEPOSIT POKéMON", "MOVE POKéMON", "MOVE ITEMS",
+                                         "SEE YA!"], 0),
+         ("pewter", ["START"], ["POKéDEX", "POKéMON", "BAG", "AAAAAAA", "SAVE", "OPTION", "EXIT"], 4),
+         ("nurse_yesno", [], ["YES", "NO"], 0)]
+
+
+@pytest.mark.parametrize("state, taps, lines, cursor", MENUS, ids=[m[0] for m in MENUS])
+def test_a_menu_is_read_from_ram_with_its_lines_and_cursor(ai, state, taps, lines, cursor):
+    """The model looped in the PC's menu, A always picking WITHDRAW: the report names each line and the
+    cursor's, and a DOWN press says where the cursor landed."""
+    load(state)
+    tapAll(ai, taps, 1.5)
+    obs = ai.observe()
+    ai.actions.observation = obs
+    assert obs.menu == {"lines": lines, "cursor": cursor}, obs.menu
+    assert lines[cursor] in obs.render(ai.cfg, [])
+    result = ai.actions.execute("press", ["down"])
+    assert lines[cursor + 1] in result, result
+    assert ai.observe().menu["cursor"] == cursor + 1
+
+
+def test_a_closed_menu_is_not_reported(ai):
+    """sMenu keeps a closed menu's cursor: the menu counts only while its window and arrow are still drawn."""
+    load("pewter")
+    tapAll(ai, ["START", "B"], 0.8)
+    assert ai.observe().menu is None
+
+
+@pytest.mark.parametrize("fontId", sorted(menus.FONTS))
+@pytest.mark.parametrize("spacing", [0, 1])
+def test_every_named_letter_reads_back_in_every_font(fontId, spacing):
+    """Every character the codec names, drawn the way the game draws it from the ROM's glyphs, reads back."""
+    glyphs = {code: cell for code, cell, _, _ in menus._font(fontId, 0)}
+    named = [c for c in GEN3_DECODE if c in glyphs]
+    words = [named[i:i + 8] for i in range(0, len(named), 8)]
+    for word in words:
+        cells = [glyphs[c] for c in word]
+        band = np.zeros((cells[0].shape[0] + 2, sum(c.shape[1] + spacing for c in cells)), bool)
+        x = 0
+        for cell in cells:
+            band[:cell.shape[0], x:x + cell.shape[1]] = cell
+            x += cell.shape[1] + spacing
+        want = "".join(GEN3_DECODE[c] for c in word)
+        assert menus.text(menus.readLine(band, list(menus._font(fontId, 0)))) == want, [hex(c) for c in word]
