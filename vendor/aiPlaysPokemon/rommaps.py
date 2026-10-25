@@ -80,7 +80,7 @@ def placements(rom: bytes, bank: int, number: int) -> list:
             starts.append(u32(table + 1))
         table += 5
     out, seen, steps = [], set(), 0
-    queue = [(start, ()) for start in starts if isPtr(start)]
+    queue: list[tuple[int, tuple[tuple[int, bool], ...] | None]] = [(start, ()) for start in starts if isPtr(start)]
     while queue and steps < _MAX_SCRIPT_STEPS:
         pc, when = queue.pop(0)
         flag = None  # the flag the last checkflag read; any other op may have set the comparison instead
@@ -99,11 +99,14 @@ def placements(rom: bytes, bank: int, number: int) -> list:
                 pc += 5
             elif op in (_GOTO_IF, _CALL_IF):
                 # FALSE (0) after checkflag takes the branch while the flag is clear, TRUE (1) while it is set
-                known = when is not None and flag is not None and rom[pc - base + 1] in (0, 1)
                 isSet = rom[pc - base + 1] == 1
-                queue.append((u32(pc + 2), when + ((flag, isSet),) if known else None))
+                if when is None or flag is None or rom[pc - base + 1] not in (0, 1):
+                    taken = stays = None
+                else:
+                    taken, stays = when + ((flag, isSet),), when + ((flag, not isSet),)
+                queue.append((u32(pc + 2), taken))
                 if op == _GOTO_IF:
-                    when = when + ((flag, not isSet),) if known else None
+                    when = stays
                 pc += 6
             elif op in SCRIPT_LEN:
                 flag = u16(pc + 1) if op == CHECK_FLAG else None
@@ -132,9 +135,10 @@ class RomMaps:
         self.flagged = []  # (hide flag, map, grid tile, ground, painted, place tile): see show()
         self.walls = []  # (map, grid tile, ground, label): each object painted as a wall, for blockers()
         self.guards = []  # (((flag, set), ...), map, grid tile, ground): a person placements() stands there
+        self.still = []  # (hide flag, map, grid tile, ground): an unnamed person who never moves
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
-        self.lastFlag = max(f for f, *_ in self.flagged + [w for when, *_ in self.guards for w in when])
+        self.lastFlag = max(f for f, *_ in self.flagged + self.still + [w for when, *_ in self.guards for w in when])
 
     def _size(self, bank, number):
         layout = tiles._layout(self.rom, bank, number)
@@ -253,19 +257,29 @@ class RomMaps:
             if obj["flag"]:
                 self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], self._across(layout, (x, y))))
         # Painted only by show(): a guard on a doorstep painted now would drop the door from _connections for good.
-        for localId, (x, y), when in dict.fromkeys(placements(self.rom, bank, number)):
+        placed = dict.fromkeys(placements(self.rom, bank, number))
+        for localId, (x, y), when in placed:
             obj = standing.get(localId)
             if obj is None or when is None or not (0 <= x < w and 0 <= y < h):
                 continue
             when += ((obj["flag"], False),) if obj["flag"] else ()
             self.guards.append((when, name, (x, y), grid[y][x]))
             self.walls.append((name, (x, y), grid[y][x], SPRITES["people"].get(str(obj["graphics"]), "someone")))
+        # Someone who never moves never gets out of the way: planned through, goto stopped on him with "wait for
+        # them to move" (Cerulean). One a load script moves may not stand at his ROM tile, so he is left to live.
+        moved = {localId for localId, *_ in placed}
+        for obj in standing.values():
+            x, y = obj["tile"]
+            if obj["id"] not in moved and grid[y][x] in (pf.WALKABLE, pf.TALL_GRASS):
+                self.still.append((obj["flag"], name, (x, y), grid[y][x]))
+                self.walls.append((name, (x, y), grid[y][x], SPRITES["people"].get(str(obj["graphics"]), "someone")))
         return data
 
     def show(self, planner, hidden: set):
         """Put planner's grids, items and people in step with the game's set flags, hidden: an object whose hide flag
         is set (an item ball picked up, a Snorlax gone) is ground, and one whose flag is clear again (after a Load) is
-        back. A guard (placements()) is a wall while its flags say he stands there."""
+        back. A guard (placements()) is a wall while its flags say he stands there, and so is a still person
+        until his hide flag is set (flag 0: he has none)."""
         if getattr(planner, "_romHidden", None) == hidden:
             return
         if not hasattr(planner, "_romIndex"):
@@ -278,6 +292,8 @@ class RomMaps:
         for when, name, (x, y), ground in self.guards:
             standsNow = all((flag in hidden) == isSet for flag, isSet in when)
             planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if standsNow else ground
+        for flag, name, (x, y), ground in self.still:
+            planner.tileData[name]["tiles"][y][x] = ground if flag and flag in hidden else pf.BLOCKED
         items, objects = planner._romIndex
         planner.itemIndex = defaultdict(list, {k: [e for e in v if e not in gone] for k, v in items.items()})
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})

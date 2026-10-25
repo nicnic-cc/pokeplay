@@ -258,6 +258,27 @@ def test_ceruleanPolicemanShutsTheBurgledHouse(planner, maps):
         maps.show(planner, set())
 
 
+def test_everyStillPersonIsAWallUntilHidden(planner, maps):
+    """An unnamed person who never moves is a wall, and ground once his hide flag is set. Planned through, goto
+    stopped on him with "wait for them to move" and the model retried that about 8 times in Cerulean. Celadon's
+    boy at (25, 10) alone shuts the nook north of him, so blockers names him."""
+    assert len(maps.still) > 400, len(maps.still)
+    flags = {flag for flag, *_ in maps.still if flag}
+    try:
+        maps.show(planner, set())
+        wrong = [(n, (x, y)) for _, n, (x, y), _ in maps.still if planner.tileData[n]["tiles"][y][x] != BLOCKED]
+        assert not wrong, wrong[:5]
+        maps.show(planner, flags)
+        wrong = [(n, (x, y)) for f, n, (x, y), g in maps.still if f and planner.tileData[n]["tiles"][y][x] != g]
+        assert not wrong, wrong[:5]
+        maps.show(planner, set())
+        cel = "3-6-CeladonCity"
+        assert not planner.planToTile(cel, (25, 9), cel, (0, 22))["found"]
+        assert maps.blockers(planner, cel, (25, 9), cel, (0, 22)) == [(cel, (25, 10), "a boy")]
+    finally:
+        maps.show(planner, set())
+
+
 def test_everyItemBallIsAPlace(planner, maps):
     """A ball whose script is not finditem (a starter, a gift, the Silph Scope) is still a place named for what
     it holds: the objective's hint says `goto bulbasaur`, and a wall there knew no such place."""
