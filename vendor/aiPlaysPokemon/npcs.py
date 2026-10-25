@@ -29,6 +29,7 @@ UNKNOWN = "a person"
 LAST_TALKED = 0x020370D2
 REACH = 2           # Manhattan tiles to someone just talked to: 2 across a counter
 NOT_YET = " (not talked to yet)"
+TALKED = " (talked to)"
 NOT_NAMES = ("landmark", "pc")  # index categories that never name a person
 
 
@@ -131,6 +132,28 @@ def _offset(dc: int, dr: int) -> str:
     return ", ".join(parts)
 
 
+def playerFacing(client) -> str | None:
+    """The way the player faces, from their own slot in the object table."""
+    try:
+        raw = client.read_range(ADDR, SLOT * COUNT)
+    except (OSError, ValueError, RuntimeError):  # RuntimeError: MGBAError
+        return None
+    for i in range(min(COUNT, len(raw) // SLOT)):
+        s = raw[i * SLOT:(i + 1) * SLOT]
+        flags = struct.unpack_from("<I", s, 0)[0]
+        if flags & 1 and (flags & IS_PLAYER or s[8] == PLAYER_ID):
+            return FACING.get(s[0x18] & 0xF)
+    return None
+
+
+def faced(people, ram, facing) -> Person | None:
+    """The nearest person (not a thing) straight ahead within REACH: across a counter is 2."""
+    sx, sy = STEP.get(facing, (0, 0))
+    ahead = [p for p in people if not isThing(p) and (sx or sy)
+             for n in range(1, REACH + 1) if p.tile == (ram[2] + sx * n, ram[3] + sy * n)]
+    return min(ahead, key=lambda p: abs(p.tile[0] - ram[2]) + abs(p.tile[1] - ram[3]), default=None)
+
+
 def lastTalked(client) -> int | None:
     try:
         return struct.unpack("<H", bytes(client.read_range(LAST_TALKED, 2)))[0]
@@ -153,9 +176,11 @@ class Met:
         return set(self._store(memory).get(f"{ram[0]}-{ram[1]}", [])) if ram else set()
 
     def check(self, client, memory, people, ram, boxUp: bool) -> None:
-        """Mark the person the game last talked to, when that just changed, or a box is up on the map where it
-        last changed, and they are still within REACH: the value outlives the talk and the map, and a sign's box
-        leaves it as it was."""
+        """Mark who a box up is with: the person the player faces, or the one the game last talked to when
+        that just changed, or a box is up on the map where it last changed, still within REACH. The game's
+        value outlives the talk and the map, a sign's box leaves it as it was, and talking to someone with the
+        same local id on another map leaves it as it was too: that is what the faced person covers. The value
+        still catches someone who walked up and started the box themselves."""
         if ram is None:
             return
         now = lastTalked(client)
@@ -163,22 +188,22 @@ class Met:
         if now is not None and (changed or self.last is None):
             self.lastMap = ram[:2]
         self.last = now if now is not None else self.last
-        # Missed on purpose: on a new map, talking to someone with the last talk's local id leaves the value as
-        # it was, the same as a sign's box does, so they stay "not talked to yet".
-        if now is None or not (changed or (boxUp and self.lastMap == ram[:2])):
-            return
-        who = next((p for p in people if p.localId == now and not isThing(p)), None)
-        if who is None or abs(who.tile[0] - ram[2]) + abs(who.tile[1] - ram[3]) > REACH:
-            return
-        seen = self._store(memory).setdefault(f"{ram[0]}-{ram[1]}", [])
-        if now not in seen:
-            seen.append(now)
-            if memory is not None:
-                memory.save()
+        ids = []
+        if boxUp and (ahead := faced(people, ram, playerFacing(client))) is not None:
+            ids.append(ahead.localId)
+        if now is not None and (changed or (boxUp and self.lastMap == ram[:2])):
+            who = next((p for p in people if p.localId == now and not isThing(p)), None)
+            if who is not None and abs(who.tile[0] - ram[2]) + abs(who.tile[1] - ram[3]) <= REACH:
+                ids.append(now)
+        seen = self._store(memory).setdefault(f"{ram[0]}-{ram[1]}", []) if ids else []
+        new = [i for i in dict.fromkeys(ids) if i not in seen]
+        seen.extend(new)
+        if new and memory is not None:
+            memory.save()
 
 
 def report(people, ram, names=None, talked=None, signs=()) -> str:
-    """People within NEAR tiles of the player, nearest first, each by names[localId] and marked when not in
+    """People within NEAR tiles of the player, nearest first, each by names[localId] and marked by whether in
     talked (local ids), then things (item balls, signs) in a block of their own, since talk skips them; empty
     when there are none. A beaten trainer was talked to. The things block has one general line: nothing names
     a map or a fossil, or says a thing can be taken or opens a way (decided 2026-10-24, user)."""
@@ -196,8 +221,8 @@ def report(people, ram, names=None, talked=None, signs=()) -> str:
         sx, sy = STEP.get(p.facing, (0, 0))
         faces = (sx and not dr and dc * sx < 0) or (sy and not dc and dr * sy < 0)
         name = names.get(p.localId) or THINGS.get(p.gfx) or PEOPLE.get(p.gfx, UNKNOWN)
-        if talked is not None and not isThing(p) and p.localId not in talked and not name.endswith("(beaten)"):
-            name += NOT_YET
+        if talked is not None and not isThing(p) and not name.endswith("(beaten)"):
+            name += TALKED if p.localId in talked else NOT_YET
         if isThing(p):
             things.append((dist, f"- {name}, {_offset(dc, dr)}"))
         else:

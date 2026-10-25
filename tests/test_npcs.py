@@ -282,6 +282,19 @@ class Game:
         return struct.pack("<H", self.talked) if addr == npcs.LAST_TALKED else self.raw[:length]
 
 
+def facing(raw, way, bank=None, number=None):
+    """raw with the player turned way, every slot moved to map (bank, number) when given."""
+    out = bytearray(raw)
+    turn = {v: k for k, v in npcs.FACING.items()}[way]
+    for i in range(len(out) // npcs.SLOT):
+        at = i * npcs.SLOT
+        if out[at + 8] == npcs.PLAYER_ID:
+            out[at + 0x18] = (out[at + 0x18] & 0xF0) | turn
+        if bank is not None:
+            out[at + 0xA], out[at + 9] = bank, number
+    return bytes(out)
+
+
 class Saved:
     def __init__(self):
         self.data, self.saves = {}, 0
@@ -292,7 +305,7 @@ class Saved:
 
 def test_people_not_talked_to_are_marked_until_the_game_says_they_were():
     ram, memory = (4, 3, 6, 4), Saved()
-    game = Game(LAB, 4)  # the lab state was saved just after Oak spoke
+    game = Game(facing(LAB, "Down"), 4)  # the lab state was saved just after Oak spoke; nobody is below
     people, said = names(LAB, ram, LAB_MAP)
     met = npcs.Met()
     met.check(game, memory, people, ram, boxUp=False)
@@ -312,6 +325,28 @@ def test_people_not_talked_to_are_marked_until_the_game_says_they_were():
     other, kept = npcs.Met(), Saved()
     other.check(game, kept, people, far, boxUp=True)
     assert other.ids(kept, far) == set()
+
+
+def test_the_person_faced_when_a_box_opens_was_talked_to_whatever_their_local_id():
+    memory, met = Saved(), npcs.Met()
+    lab, there = (4, 3, 6, 4), (5, 7, 6, 5)  # there: another map whose Oak has the same local id
+    game = Game(facing(LAB, "Up"), 4)
+    met.check(game, memory, npcs.parse(game.raw, 4, 3), lab, boxUp=True)
+    assert met.ids(memory, lab) == {4}
+    game.raw = facing(LAB, "Up", 5, 7)  # the game's last-talked value stays 4: only the faced person tells
+    people = npcs.parse(game.raw, 5, 7)
+    met.check(game, memory, people, there, boxUp=True)  # 2 up: across a counter
+    assert met.ids(memory, there) == {4}
+    far = (5, 8, 6, 6)
+    game.raw = facing(LAB, "Up", 5, 8)
+    met.check(game, memory, npcs.parse(game.raw, 5, 8), far, boxUp=True)
+    assert met.ids(memory, far) == set()  # 3 up is out of reach
+    met.check(game, memory, people, there, boxUp=True)
+    assert memory.saves == 2  # a mark already kept is not saved again
+    said = {4: "Professor Oak", 8: "a lass (beaten)", 1: "an aide", 5: "an item ball"}
+    report = npcs.report(people, there, said, {4, 8})
+    assert "- Professor Oak (talked to), 2 up" in report, report
+    assert "- a lass (beaten), 1 up, 1 left" in report and "- an item ball, 1 up, 2 right" in report, report
 
 
 def test_a_follow_plans_beside_where_the_person_stands_now(make, monkeypatch):
