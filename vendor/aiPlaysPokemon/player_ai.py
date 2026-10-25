@@ -3580,9 +3580,13 @@ class PlayerAI:
         self.watcher.observing()
         # once a turn, before places: hide flags change by script (a pickup, an event), not mid-walk
         try:
-            self.maps.show(self.nav.pf, {int(f, 16) for f in self.nav.client.flags(0, self._lastHideFlag).get("set", [])})
-        except (MGBAError, ConnectionError, ValueError):
-            pass  # unread flags: keep the last view, as the planner did before
+            client = self.nav.client
+            flags = {int(f, 16) for f in client.flags(0, self._lastHideFlag).get("set", [])}
+            saveBlock = int.from_bytes(client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
+            raw = client.peek(saveBlock + rommaps.VARS_AT, 0x200)
+            self.maps.show(self.nav.pf, flags, {0x4000 + i: v for i, v in enumerate(struct.unpack("<256H", raw))})
+        except (MGBAError, ConnectionError, ValueError, struct.error):
+            pass  # unread flags or vars: keep the last view, as the planner did before
         self.client.screenshot(str(self.cfg.screenshotPath))
         state = self.client.game_state()
 

@@ -222,13 +222,22 @@ GUARDS = {  # where a map's load script stands a person while flags say so, foun
     ("3-10-SaffronCity", (33, 31)), ("3-15-FourIsland", (16, 14)), ("30-0-Route25_SeaCottage", (3, 3)),
     ("33-0-TwoIsland_JoyfulGameCorner", (6, 2)),
 }
+VAR_GUARDS = {  # the same while a saved var says so, found in the ROM on 2026-10-25
+    ("3-1-ViridianCity", (21, 11)), ("3-1-ViridianCity", (21, 8)), ("3-8-CinnabarIsland", (21, 8)),
+    ("3-8-CinnabarIsland", (15, 12)), ("14-9-SaffronCity_PokemonTrainerFanClub", (3, 4)),
+    ("14-9-SaffronCity_PokemonTrainerFanClub", (4, 6)), ("14-9-SaffronCity_PokemonTrainerFanClub", (10, 3)),
+    ("14-9-SaffronCity_PokemonTrainerFanClub", (7, 5)), ("14-9-SaffronCity_PokemonTrainerFanClub", (9, 6)),
+    ("31-0-SevenIsland_House_Room1", (3, 2)),
+}
 
 
 def test_everyGuardIsAWallWhileHisFlagsSaySo(planner, maps):
     """Each guard's tile is a wall with his flags as placements() read them, and ground once any one flips."""
-    assert {(name, tile) for _, name, tile, _ in maps.guards} == GUARDS
+    assert {(name, tile) for _, name, tile, _ in maps.guards} == GUARDS | VAR_GUARDS
     try:
         for when, name, (x, y), ground in maps.guards:
+            if any(len(c) == 3 for c in when):
+                continue
             stands = {flag for flag, isSet in when if isSet}
             maps.show(planner, stands)
             assert planner.tileData[name]["tiles"][y][x] == BLOCKED, (name, (x, y), when)
@@ -289,6 +298,28 @@ def test_everyItemBallIsAPlace(planner, maps):
                 assert maps.tileData[name]["items"].get(f"{y},{x}"), (name, obj["tile"])
     lab = {mapName for mapName, *_ in planner.itemIndex["bulbasaur"]}
     assert lab == {"4-3-PalletTown_ProfessorOaksLab"}, lab
+
+
+def test_everyVarGuardIsAWallWhileTheSaveVarsSaySo(planner, maps):
+    """Each guard a saved var places is a wall with the vars (and flags) as placements() read them, and ground
+    with any one var the other way or the vars unread. Viridian's old man lies across the road north on var 0."""
+    pick = lambda cond, value: value + {0: -1, 2: 1, 5: 1}.get(cond, 0)  # a value for which the condition holds
+    guards = [g for g in maps.guards if any(len(c) == 3 for c in g[0])]
+    assert {(name, tile) for _, name, tile, _ in guards} == VAR_GUARDS
+    try:
+        for when, name, (x, y), ground in guards:
+            flags = {c[0] for c in when if len(c) == 2 and c[1]}
+            conds = [c for c in when if len(c) == 3]
+            vars = {var: pick(cond, value) for var, cond, value in conds}
+            maps.show(planner, flags, vars)
+            assert planner.tileData[name]["tiles"][y][x] == BLOCKED, (name, (x, y), when)
+            maps.show(planner, flags)
+            assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), "vars unread")
+            for var, cond, value in conds:
+                maps.show(planner, flags, {**vars, var: pick(rommaps.NEGATION[cond], value)})
+                assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), hex(var))
+    finally:
+        maps.show(planner, set())
 
 
 def test_tanobyKeyBouldersMoveWithTheirFlag(planner, maps):
