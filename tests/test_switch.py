@@ -1,4 +1,4 @@
-"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle, and press A through a message left up, but never through a question. A switch that missed quotes only a battle message, never the move menu's type pane.
+"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle, and press A through a message left up, but never through a question: a battle's YES/NO gives the model `yes` and `no`, and other commands are refused. A switch that missed quotes only a battle message, never the move menu's type pane.
 
 switch also sends out from the party menu a faint opens, which B does not close.
 
@@ -138,6 +138,14 @@ def test_a_command_leaves_a_question_unanswered():
     obs = ai.observe()
     ai.actions.observation = obs
     result = ai._perform("use", ["supersonic"], obs)
-    assert "still showing a message" in result, result
+    assert "yes/no question" in result, result
     assert player_ai.battleMenu(ai.client.screen().get("callback2")) == ""
     assert player_ai.battlePages(ai.client) == (["Use next POKéMON?"], 0)
+
+
+def test_the_use_next_question_is_a_choice():
+    # tests/states/battle_use_next_yesno: "Use next POKéMON?" waits on YES/NO, so the model gets `yes` and `no`
+    ai = newPlayer()
+    loadState(ai, "battle_use_next_yesno")
+    obs = ai.observe()
+    assert obs.choiceOpen and obs.choiceCursor == "yes", (obs.choiceOpen, obs.choiceCursor)

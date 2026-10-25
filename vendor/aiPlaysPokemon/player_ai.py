@@ -289,7 +289,11 @@ def sendOutMenu(client, menu: str | None) -> bool:
 
 
 def battleChoice(client) -> dict:
-    """A battle's YES/NO: up once its page asks (ends in "?") and has printed. Its cursor is not sMenu's."""
+    """A battle's YES/NO: up once its page asks (ends in "?") and has printed. Its cursor is not sMenu's.
+
+    The page outlives its answer: the party menu that YES opens is drawn over the same question."""
+    if battleMenu(client.screen().get("callback2")) != "":
+        return {"open": False, "choice": None}
     pages, shown = battlePages(client)
     if shown is None or not pages[shown].endswith("?") or client.peek(dialog.PRINTER_IDLE, 1)[0]:
         return {"open": False, "choice": None}
@@ -3856,11 +3860,15 @@ class PlayerAI:
 
         gStringVar4 says what the last message *was*, and keeps saying it long
         after the box has closed - so the text is only reported while RAM says
-        a box is drawn. Battles are skipped: their own report describes the screen.
+        a box is drawn. A battle's box is skipped: its own report describes the screen.
+        Its YES/NO still counts, so the model gets `yes` and `no` there too.
         """
-        if inBattle or obs.namingOpen or not self.cfg.detectDialog:
+        if obs.namingOpen or not self.cfg.detectDialog:
             return
         choice = self.actions._readChoice()
+        if inBattle:
+            obs.choiceOpen, obs.choiceCursor = choice["open"], choice["choice"] or ""
+            return
         obs.dialogOpen = bool(ramBox(self.client, (screen or {}).get("callback2"), inBattle)) or choice["open"]
         obs.choiceOpen, obs.choiceCursor = choice["open"], choice["choice"] or ""
         if not obs.dialogOpen:
