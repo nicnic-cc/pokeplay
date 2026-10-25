@@ -115,6 +115,46 @@
       "completion": "you are in Cerulean City",
       "done": { "map": "3-3-CeruleanCity" },
       "skip_if": { "flag": "visited_cerulean_city" }
+    },
+    {
+      "id": "beat-misty",
+      "title": "Beat Misty and win the Cascade Badge",
+      "detail": "The Cerulean City gym is Misty's. She uses Water Pokemon: Grass and Electric moves hit them hard, and Fire and Rock moves barely scratch them. Beat her for your second badge.",
+      "hint": "Heal at the Pokemon Center first with `heal`, then `goto` the gym. If her team is too strong, `train` in the grass nearby first.",
+      "completion": "you have 2 gym badges",
+      "done": { "badges": 2 },
+      "skip_if": { "flag": "got_ss_ticket" }
+    },
+    {
+      "id": "beat-rival-cerulean",
+      "title": "Fight your rival north of Cerulean City",
+      "detail": "Your rival is waiting at the north edge of Cerulean City, on the way to Route 24. Beat him.",
+      "hint": "`heal` first. In the fight, the calculator's pick is usually right.",
+      "completion": "the game records that you have beaten your rival in Cerulean City",
+      "done": { "flag": "rival_cerulean" }
+    },
+    {
+      "id": "cross-nugget-bridge",
+      "title": "Cross Nugget Bridge on Route 24",
+      "detail": "Route 24 runs north from Cerulean City over Nugget Bridge. A line of trainers waits on the bridge, and one more stands at the far end. Get to the other side.",
+      "hint": "Heal before you set off, and again between fights if your team is low.",
+      "completion": "the game records that you have beaten the trainer at the end of Nugget Bridge",
+      "done": { "flag": "nugget_bridge" }
+    },
+    {
+      "id": "reach-bill",
+      "title": "Reach Bill's Sea Cottage on Route 25",
+      "detail": "Bill lives in the Sea Cottage at the east end of Route 25, which starts where Route 24 turns east. Go into his cottage.",
+      "completion": "you are inside the Sea Cottage",
+      "done": { "map": "30-0-Route25_SeaCottage" },
+      "skip_if": { "any": [{ "flag": "helped_bill" }, { "flag": "got_ss_ticket" }] }
+    },
+    {
+      "id": "get-ss-ticket",
+      "title": "Get the S.S. Ticket from Bill",
+      "detail": "Bill in the Sea Cottage needs your help. Help him, and he gives you the S.S. Ticket.",
+      "completion": "the game records that Bill gave you the S.S. Ticket",
+      "done": { "flag": "got_ss_ticket" }
     }
   ]
 }

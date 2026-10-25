@@ -359,6 +359,10 @@ local NAMED_FLAGS = {
     -- Fly-map flags, set on entering the map and never cleared.
     visited_mt_moon = { 0x8A5 },        -- FLAG_WORLD_MAP_MT_MOON_1F
     visited_cerulean_city = { 0x893 },  -- FLAG_WORLD_MAP_CERULEAN_CITY
+    rival_cerulean = { 0x64C, 0x64D, 0x64E },  -- trainers 332/333/334
+    nugget_bridge = { 0x664 },          -- trainer 356, the grunt at the end
+    helped_bill = { 0x233 },            -- FLAG_HELPED_BILL_IN_SEA_COTTAGE
+    got_ss_ticket = { 0x234 },          -- FLAG_GOT_SS_TICKET
 }
 
 -- ROM data table addresses (auto-detected per version)
