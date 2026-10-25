@@ -3716,10 +3716,12 @@ class PlayerAI:
         self._checkLearn(obs, state, screen)
 
         if inBattle:
+            # RAM keeps the map and tile through a battle, so the log, the page
+            # and notes keep the place. nav.observe() stays None in battle for
+            # its step and walk callers.
+            obs.fix = self.nav.tracker.locateFromState(self.nav._positionState())
             # The battle table is skipped while a learn prompt is up - see
-            # render() - but who we are fighting is still worth knowing, and
-            # the alternative branch below would try to take a map fix during
-            # a battle.
+            # render() - but who we are fighting is still worth knowing.
             if obs.learn is None:
                 self._fillBattle(obs, state)
             pages, shown = battlePages(self.client)

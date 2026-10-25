@@ -481,3 +481,15 @@ def test_every_named_letter_reads_back_in_every_font(fontId, spacing):
             x += cell.shape[1] + spacing
         want = "".join(GEN3_DECODE[c] for c in word)
         assert menus.text(menus.readLine(band, list(menus._font(fontId, 0)))) == want, [hex(c) for c in word]
+
+
+@pytest.mark.parametrize("state", ["battle_action_menu", "battle_move_menu", "battle_send_out",
+                                   "battle_zubat_fainted", "battle_two_noodles", "greg_battle_end"])
+def test_a_battle_turn_keeps_the_map_and_tile_ram_gives(ai, state):
+    """RAM holds the map and tile through a battle: the log, the page and notes name the place."""
+    load(state)
+    pos = ai.client.position()
+    obs = ai.observe()
+    assert obs.inBattle
+    assert (obs.fix["mapName"], tuple(obs.fix["tile"])) == (ai.nav.tracker._mapFromState(pos), (pos["x"], pos["y"]))
+    assert obs.destinations == []
