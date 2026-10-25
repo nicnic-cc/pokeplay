@@ -77,6 +77,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+import dialog
 import npcs
 import ollama
 import rommaps
@@ -156,8 +157,8 @@ BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
 
-# How many characters of an open text box the report quotes.
-DIALOG_TEXT_CAP = 400
+# How many characters of an open text box the report quotes: all mgba_server.lua's readDialogText reads.
+DIALOG_TEXT_CAP = 512
 
 # Battle menus are 2x2 grids whose cursor persists between turns, so "press A
 # twice to attack" is not reliable - you might attack with whatever you picked
@@ -769,6 +770,7 @@ class Actions:
         # on the strength of the taps alone.
         self.lastForget: dict | None = None
         self.met = npcs.Met()       # who the model has talked to
+        self.boxes = dialog.Conversation()  # what boxes said
 
     # ---- primitives -------------------------------------------------------
 
@@ -911,7 +913,8 @@ class Actions:
         return label + self._pressEffect(before)
 
     def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
-        return None
+        """A press while a text box is up, read page by page (dialog.Conversation.press); None: an ordinary press."""
+        return self.boxes.press(self, button, times, before)
 
     def _worldMark(self) -> dict | None:
         """The two things a button press can change: where you are, and whether
@@ -1139,7 +1142,10 @@ class Actions:
     def _boxEffect(self) -> str:
         ram = self.nav._ramPos()
         self.met.check(self.client, self.memory, npcs.read(self.client, ram), ram, True)  # who opened it
-        return " - there is a text box on screen now; keep pressing A"
+        said = self.boxes.heard(self.client)  # the box's words, else the plain line
+        if menu := dialog.menuLine(self):  # a question waits: its page did not move on
+            return (said if dialog.SAYS in said else "") + menu
+        return said or " - there is a text box on screen now; keep pressing A"
 
     def move(self, args: list) -> str:
         self._requireNoDialog()
@@ -2056,6 +2062,21 @@ def _partyWiped(state: dict) -> bool:
     return bool(party) and all(int(m.get("hp") or 0) <= 0 for m in party)
 
 
+# How observe starts the sentences it writes into dialogText when the game shows none of its own, and what NOTE
+# says instead (None: the sentence itself). Its "nothing else can happen" alone had the model `wait` a dozen turns.
+HARNESS_BOX = {"Your Pokemon have all fainted.": "Your Pokemon have all fainted. Press A to move the game's messages on "
+                                                  "until you are back at a Pokemon Center: waiting does not move them.",
+               "Several turns of trying to walk": None}
+
+
+def _boxToNote(obs) -> None:
+    """The harness's own sentence goes to NOTE, so the box block's "It says:" quotes only the game."""
+    start = next((s for s in HARNESS_BOX if obs.dialogText.startswith(s)), None)
+    if start is not None:
+        obs.note = " ".join(n for n in (HARNESS_BOX[start] or obs.dialogText, obs.note) if n)
+        obs.dialogText, obs.dialogTextLive = "", False
+
+
 def _ballCount(state: dict) -> int:
     """How many Poke Balls of any kind are in the bag.
 
@@ -2176,6 +2197,7 @@ class Observation:
     learnBlock: str = ""                # the ranked advice for that prompt
     screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
     people: str = ""                    # PEOPLE NEAR YOU (npcs.report), out of battle
+    toldBlock: str = ""                 # what the box just closed said (dialog.Conversation.update)
 
     # ---- rendering --------------------------------------------------------
 
@@ -2201,6 +2223,7 @@ class Observation:
                 blocks.append(self._choiceBlock())
         elif self.noDialogNotice:
             blocks.append(self._noDialogBlock())
+        blocks.append(self.toldBlock)  # right after the box block: what the closed box said goes in front
         blocks.append(self._situation())
         if self.learn is not None:
             # Deliberately instead of the battle report, not alongside it. The
@@ -2400,6 +2423,8 @@ class Observation:
         else:
             lines.append("  Press A to advance the text. Long conversations take "
                          "several presses; keep going until the box is gone.")
+        if self.dialogText:
+            lines.append(dialog.READ_IT)
         return "\n".join(lines)
 
     def _choiceBlock(self) -> str:
@@ -2617,8 +2642,8 @@ class Observation:
 
     @staticmethod
     def _lineCap(result: str) -> int:
-        """How many characters of a result the history keeps."""
-        return 180
+        """How many characters of a result the history keeps: a box's words need more room."""
+        return 260 if dialog.SAYS in result or dialog.SAID in result else 180
 
     @staticmethod
     def _line(entry: dict) -> str:
@@ -2867,7 +2892,7 @@ ACTION: use ember
 THINK: The wild Pidgey I came for is nearly out of HP, so it is ball time.
 ACTION: bag poke ball
 
-THINK: There is a text box on screen, so I need to advance it.
+THINK: The clerk's box says the bridge north is closed until noon, so I will take the east road.
 ACTION: press a
 
 THINK: The keyboard is up for my new Charmander, and TOASTY suits it.
@@ -3357,6 +3382,7 @@ class PlayerAI:
                                         self._checkPendingForget(state),
                                         self._repeatAlert(),
                                         self._stuckNote) if n)
+        _boxToNote(obs)
         return obs
 
     # ---- what is on screen ------------------------------------------------

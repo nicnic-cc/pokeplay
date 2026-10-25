@@ -1,7 +1,7 @@
 """Make the model read text boxes instead of only clearing them.
 
 Upstream reports a box as an obstacle ("press A until it is gone") and forgets the words once it closes.
-These hooks keep the words: in each press result, and in a block after the conversation ends.
+Actions keeps the words through this module: in each press result, and in a block after the conversation ends.
 """
 
 import time
@@ -9,15 +9,9 @@ import time
 import numpy as np
 from screen_state import BOX_BOTTOM, BOX_LEFT, BOX_RIGHT, BOX_TOP, _load, yesNoMenu
 
-OLD_EXAMPLE = ("THINK: There is a text box on screen, so I need to advance it.\n"
-               "ACTION: press a")
-NEW_EXAMPLE = ("THINK: The clerk's box says the bridge north is closed until noon, so I will take the east road.\n"
-               "ACTION: press a")
-
 READ_IT = ("  Boxes often say where to go or what to do next. Read what it says: "
            "it can change your plan.")
 
-BOX_CAP = 512     # characters of an open box in the report: all mgba_server.lua's readDialogText reads
 PRESS_CAP = 200   # characters of the box in one press result
 TOLD_CAP = 400    # characters of the whole conversation in the block
 TOLD_TURNS = 5    # overworld reports that show the block
@@ -36,17 +30,6 @@ BUSY = " - the box has not changed yet; the game is busy behind it, press A agai
 def flat(text: str, cap: int) -> str:
     out = " ".join((text or "").split())
     return out if len(out) <= cap else out[:cap - 3] + "..."
-
-
-def withBoxExample(prompt: str) -> str:
-    """The system prompt with a box example that uses what was said; loud if upstream changed the old one."""
-    assert OLD_EXAMPLE in prompt, "upstream's text box example moved: update harness/dialog.py"
-    return prompt.replace(OLD_EXAMPLE, NEW_EXAMPLE)
-
-
-def lineCap(result: str) -> int:
-    """How much of a result the history keeps: a box's words need more room than upstream's 180."""
-    return 260 if SAYS in result or SAID in result else 180
 
 
 def menuLine(actions) -> str:

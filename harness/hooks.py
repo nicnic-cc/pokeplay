@@ -5,11 +5,9 @@ them; SEAMS stops the runner when upstream drops a seam call. Only harness/run.p
 install it.
 """
 
-import dataclasses
 import functools
 import inspect
 
-import dialog
 import follow
 import notes
 import npcs
@@ -19,24 +17,13 @@ import offmap
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "_run", "beatenTrainers"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_awaitBox", "_menuTap", "name", "_readChoice", "goto",
-                "_requireNoDialog", "_boxEffect"),
-    "Observation": ("_namingBlock", "_liveRequestBlock", "_situation",
-                    "_dialogBlock"),
+                "_requireNoDialog", "_pressFirst"),
+    "Observation": ("_namingBlock", "_liveRequestBlock"),
     "PlayerAI": ("observe", "step", "_perform", "_record", "_objectiveBlock"),
     "Brain": ("__init__", "decide", "_chat"),
 }
 # Seams the patches rely on: class.method -> what it must still call or read.
-SEAMS = {"Actions.press": "_pressFirst", "Actions._pressEffect": "_boxEffect",
-         "Actions.name": "_onNamed", "Observation._line": "_lineCap", "Observation._dialogBlock": "DIALOG_TEXT_CAP",
-         "PlayerAI._log": "self._record("}
-
-
-def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
-    """The seam press calls first: the black screen after a blackout (offmap.throughScurry), then a text box
-    read page by page (harness/dialog.py)."""
-    if (mark := offmap.throughScurry(self, button)) is not None:
-        return f"pressed {button}" + self._pressEffect(mark)
-    return self.boxes.press(self, button, times, before)
+SEAMS = {"Actions.press": "_pressFirst", "Actions.name": "_onNamed", "PlayerAI._log": "self._record("}
 
 
 class _Spy:
@@ -132,21 +119,6 @@ def _makeUnnote(player_ai):
     return unnote
 
 
-# How upstream's observe starts the sentences it writes into dialogText when the game shows none of its own,
-# and what NOTE says instead (None: upstream's). Its "nothing else can happen" alone had the model `wait` a dozen turns.
-HARNESS_BOX = {"Your Pokemon have all fainted.": "Your Pokemon have all fainted. Press A to move the game's messages on "
-                                                  "until you are back at a Pokemon Center: waiting does not move them.",
-               "Several turns of trying to walk": None}
-
-
-def _boxToNote(obs):
-    """Upstream's own sentence goes to NOTE, so the box block's "It says:" quotes only the game."""
-    start = next((s for s in HARNESS_BOX if obs.dialogText.startswith(s)), None)
-    if start is not None:
-        obs.note = " ".join(n for n in (HARNESS_BOX[start] or obs.dialogText, obs.note) if n)
-        obs.dialogText, obs.dialogTextLive = "", False
-
-
 def _check(player_ai):
     """Raise RuntimeError naming the first upstream piece that is not as these hooks expect."""
     def changed(where):
@@ -159,10 +131,7 @@ def _check(player_ai):
         for name in names:
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
-    Observation = player_ai.Observation
-    if "toldBlock" in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, "toldBlock"):
-        raise changed("Observation.toldBlock")
-    for name in ("DIALOG_TEXT_CAP", "SYSTEM_PROMPT", "COMMANDS", "VERB_LOOKUP", "FUZZY_POOL", "friendlyMapName",
+    for name in ("COMMANDS", "VERB_LOOKUP", "FUZZY_POOL", "friendlyMapName",
                  "WALK_VERBS", "_bestMatch"):
         if not hasattr(player_ai, name):
             raise changed(name)
@@ -182,10 +151,6 @@ def _check(player_ai):
         if method is None or seam not in inspect.getsource(method):
             raise RuntimeError(f"upstream dropped the call to {seam} in player_ai.{key}: put it back in "
                                f"vendor/aiPlaysPokemon")
-    for start in HARNESS_BOX:
-        if start not in inspect.getsource(player_ai.PlayerAI.observe):
-            raise RuntimeError(f"upstream reworded {start!r} in player_ai.PlayerAI.observe: update HARNESS_BOX "
-                               f"in harness/hooks.py")
     # a substring check can't tell: upstream's _pressEffect already has a local named after
     if "after" not in inspect.signature(player_ai.Actions._pressEffect).parameters:
         raise RuntimeError("upstream dropped the after parameter of player_ai.Actions._pressEffect: put it "
@@ -197,10 +162,6 @@ def install(player_ai):
     if getattr(player_ai, "_hooksInstalled", False):
         return
     _check(player_ai)
-
-    # Read at call time, so assigning here is enough; the example assert runs once, before any other patch.
-    player_ai.SYSTEM_PROMPT = dialog.withBoxExample(player_ai.SYSTEM_PROMPT)
-    player_ai.DIALOG_TEXT_CAP = dialog.BOX_CAP
 
     Memory = player_ai.Memory
     Memory.place = {}  # set each turn by observe below: where a note written now was written
@@ -225,22 +186,19 @@ def install(player_ai):
     player_ai.WALK_VERBS.add("talk")  # a talk that went nowhere counts toward the stuck check, as goto does
 
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
+    pressFirst = Actions._pressFirst
+
+    @functools.wraps(pressFirst)
+    def _pressFirst(self, button, times, before):
+        """The black screen after a blackout (offmap.throughScurry) comes before a text box's press."""
+        if (mark := offmap.throughScurry(self, button)) is not None:
+            return f"pressed {button}" + self._pressEffect(mark)
+        return pressFirst(self, button, times, before)
+
     Actions._pressFirst = _pressFirst
     Actions.unnote = _makeUnnote(player_ai)
     Actions.talk = _makeTalk(player_ai)  # execute runs getattr(actions, verb): no other attribute may take a verb's name
     Actions.goto = _makeGoto(player_ai)
-
-    boxEffect = Actions._boxEffect
-
-    @functools.wraps(boxEffect)
-    def _boxEffect(self):
-        default = boxEffect(self)  # first: it marks who opened the box
-        said = self.boxes.heard(self.client)  # the box's words, else upstream's line
-        if menu := dialog.menuLine(self):  # a question waits: its page did not move on
-            return (said if dialog.SAYS in said else "") + menu
-        return said or default
-
-    Actions._boxEffect = _boxEffect
 
     pressEffect = Actions._pressEffect
 
@@ -274,7 +232,6 @@ def install(player_ai):
     @functools.wraps(init)
     def _init(self, *args, **kwargs):
         init(self, *args, **kwargs)
-        self.boxes = dialog.Conversation()        # what boxes said
         self.names = offmap.GivenNames()          # no name given twice
 
     Actions.__init__ = _init
@@ -286,29 +243,6 @@ def install(player_ai):
         return offmap.namingBlock(self.state, self.namingSoFar) or naming(self)
 
     Observation._namingBlock = _namingBlock
-    Observation.toldBlock = ""  # a class default set by dialog.Conversation.update: instances read it
-
-    Observation._lineCap = staticmethod(dialog.lineCap)  # a box's words need more room than 180
-
-    dialogBlock = Observation._dialogBlock
-
-    @functools.wraps(dialogBlock)
-    def _dialogBlock(self):
-        text = dialogBlock(self)
-        if self.dialogDoubted or not self.dialogText:  # the doubted block returns early; nothing quoted, nothing to read
-            return text
-        return text + "\n" + dialog.READ_IT
-
-    Observation._dialogBlock = _dialogBlock
-
-    situation = Observation._situation
-
-    @functools.wraps(situation)
-    def _situation(self):
-        text = situation(self)  # render puts it right after the box block: what the closed box said goes in front
-        return f"{self.toldBlock}\n\n{text}" if self.toldBlock else text
-
-    Observation._situation = _situation
 
     objectiveBlock = PlayerAI._objectiveBlock
 
@@ -351,9 +285,8 @@ def install(player_ai):
     @functools.wraps(observe)
     def _observe(self):
         obs = observe(self)
-        _boxToNote(obs)
         offmap.markOffMap(obs, obs.state)  # title and intro are not the map
-        self.actions.boxes.update(obs)
+        self.actions.boxes.update(obs)  # after markOffMap, which can open a box: moves into observe with it
         if self.memory is not None:  # after observe: its objective block has advanced the walkthrough
             mapName = player_ai.friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
             self.memory.place = notes.where(mapName, self.book.current(self.memory))
