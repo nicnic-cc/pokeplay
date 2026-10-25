@@ -1,7 +1,7 @@
 """switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle.
 
 Live, on tests/states/battle_two_noodles (Mt Moon, NOODLE the Ivysaur out against a Paras, NOODLE the Zubat in slot 2):
-docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_switch.py
+deploy/test-box.sh run tests/test_switch.py
 """
 
 import time
