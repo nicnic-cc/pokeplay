@@ -1,4 +1,4 @@
-"""harness/npcs.py, Navigator.occupied and hooks.install: people on screen are walked round, waited for, not taken for walls,
+"""harness/npcs.py and Navigator.occupied: people on screen are walked round, waited for, not taken for walls,
 and named from the ROM's object index or their sprite.
 
 Real Pallet Town grid, fake world and client, no emulator: deploy/test-box.sh run tests/test_npcs.py
@@ -21,7 +21,7 @@ import player_ai
 from navigator import BLOCKED_LIMIT, Navigator
 from pathfinder import BLOCKED, Pathfinder
 
-hooks.install(player_ai)  # sets Navigator.occupied, as harness/run.py does
+hooks.install(player_ai)  # as harness/run.py does
 PF = Pathfinder()
 TOWN = "3-0-PalletTown"
 BANK, NUMBER = 3, 0
@@ -171,9 +171,9 @@ def test_only_people_on_screen_are_seen():
     assert npcs.read(Dump(), (3, 19, 14, 31)) == []  # 8 left, off the side
 
 
-def test_without_the_hook_people_stay_invisible_as_upstream(make):
+def test_a_person_the_object_table_missed_is_learned_as_a_wall(make):
     nav = make(World((12, 8), people=[(12, 5)]))
-    nav.occupied = None
+    nav.occupied = lambda ram: set()
     result = walk(nav)
     assert result["status"] == "arrived", result  # the bump is learned as a wall and walked round
     assert nav._learned == (TOWN, [[12, 6, "Up"]])
@@ -260,7 +260,7 @@ def test_a_bump_names_who_is_in_the_way(make, monkeypatch):
     x, y = world.ram(world.player)
     monkeypatch.setattr(nav, "_ramPos", lambda *_a: (BANK, NUMBER, x, y))
     monkeypatch.setattr(nav, "locate", lambda: {"mapName": TOWN, "tile": world.player})
-    said = hooks._blockedBy(nav, "Up")
+    said = nav.blockedBy("Up")
     assert said.startswith("stopped: a girl is standing at (12, 5)"), said  # slot() draws everyone as gfx 7
 
 

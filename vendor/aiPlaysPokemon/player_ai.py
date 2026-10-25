@@ -77,6 +77,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+import npcs
 import ollama
 import rommaps
 import tiles
@@ -767,6 +768,7 @@ class Actions:
         # action in the harness with no undo, so "it worked" is never asserted
         # on the strength of the taps alone.
         self.lastForget: dict | None = None
+        self.met = npcs.Met()       # who the model has talked to
 
     # ---- primitives -------------------------------------------------------
 
@@ -1135,6 +1137,8 @@ class Actions:
         return False
 
     def _boxEffect(self) -> str:
+        ram = self.nav._ramPos()
+        self.met.check(self.client, self.memory, npcs.read(self.client, ram), ram, True)  # who opened it
         return " - there is a text box on screen now; keep pressing A"
 
     def move(self, args: list) -> str:
@@ -1160,11 +1164,8 @@ class Actions:
         where = self._whereNow()
         if outcome == "blocked":
             return (f"walked {walked} of {steps} tile(s) {direction}, then "
-                    f"{self._blockedText(direction)}. {where}")
+                    f"{self.nav.blockedBy(direction)}. {where}")
         return f"walked {walked} tile(s) {direction}. {where}"
-
-    def _blockedText(self, direction: str) -> str:
-        return "hit something solid"
 
     def _whereNow(self) -> str:
         fix = self.nav.locate()
@@ -2173,6 +2174,8 @@ class Observation:
     balls: int = 0                      # Poke Balls in the bag, all kinds
     learn: object = None                # move_learn.Pending, if a prompt is up
     learnBlock: str = ""                # the ranked advice for that prompt
+    screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
+    people: str = ""                    # PEOPLE NEAR YOU (npcs.report), out of battle
 
     # ---- rendering --------------------------------------------------------
 
@@ -2234,6 +2237,8 @@ class Observation:
             blocks.append(self._party())
             blocks.append(self._bag(cfg.bagLimit))
         else:
+            if not self._screenCovered():
+                blocks += [self.screenMap, self.people]
             blocks.append(self._party())
             # `heal` is a walking command, so it belongs with the places for
             # exactly the same reason: offering it while a box is up would
@@ -3322,6 +3327,14 @@ class PlayerAI:
                     obs.hidden = len(found) - len(kept)
                     found = kept
                 obs.destinations = self._keepOwnExits(found, obs.fix["mapName"])
+            ram = self.nav._ramPos(state)
+            people = npcs.read(self.nav.client, ram)
+            met = self.actions.met
+            met.check(self.nav.client, self.memory, people, ram, obs.dialogOpen)
+            if ram:
+                obs.people = npcs.report(people, ram, npcs.names(self.nav, people, ram, obs.fix),
+                                         met.ids(self.memory, ram))
+                obs.screenMap = tiles.screenMap(ram, {p.tile for p in people})
 
         if objective is not None:
             obs.hiddenPlaces = objective.hidden

@@ -8,69 +8,27 @@ install it.
 import dataclasses
 import functools
 import inspect
-import sys
 
 import dialog
 import follow
 import notes
 import npcs
 import offmap
-import tiles
 
 # Every class.method the patches below read, wrap or replace.
 USED = {
-    "Navigator": ("_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead",
-                  "beatenTrainers"),
+    "Navigator": ("_boxUp", "_ramPos", "_run", "beatenTrainers"),
     "Actions": ("__init__", "_pressEffect", "_worldMark", "_awaitBox", "_menuTap", "name", "_readChoice", "goto",
                 "_requireNoDialog", "_boxEffect"),
-    "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
+    "Observation": ("_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
     "PlayerAI": ("observe", "step", "_perform", "_record", "_objectiveBlock"),
     "Brain": ("__init__", "decide", "_chat"),
 }
 # Seams the patches rely on: class.method -> what it must still call or read.
-SEAMS = {"Actions.move": "_blockedText", "Actions.press": "_pressFirst", "Actions._pressEffect": "_boxEffect",
+SEAMS = {"Actions.press": "_pressFirst", "Actions._pressEffect": "_boxEffect",
          "Actions.name": "_onNamed", "Observation._line": "_lineCap", "Observation._dialogBlock": "DIALOG_TEXT_CAP",
-         "PlayerAI._log": "self._record(", "Navigator._walk": "self.occupied("}  # not "occupied": _walk also calls _occupiedAhead
-
-
-def _occupied(nav, ram):
-    """RAM tiles of the people on screen, where they stand and where they came from."""
-    return {t for p in npcs.read(nav.client, ram) for t in (p.tile, p.prev)}
-
-
-def _names(nav, people, ram, fix) -> dict:
-    """What to call each person on screen (npcs.labels), from the planner's object index on this map."""
-    shift = (fix["tile"][0] - ram[2], fix["tile"][1] - ram[3]) if fix and ram else None
-    pf = nav.pf
-    return npcs.labels(people, fix and fix.get("mapName"), shift, pf.objectIndex, pf.objectTrainers,
-                       nav.beatenTrainers)
-
-
-def _blockedBy(nav, direction: str) -> str:
-    """What a refused step ran into: an open text box, a person, or what the ROM says the tile is."""
-    from navigator import (  # the walk's own words; player_ai put navigator on the path
-        BOX_STOP,
-        STANDING,
-    )
-    if nav._boxUp():
-        return "stopped: " + BOX_STOP
-    ram = nav._ramPos()
-    fix = nav.locate()
-    if ram and fix and nav._occupiedAhead(ram, direction):
-        said = STANDING.format(tile=nav._expectedTile(tuple(fix["tile"]), direction))
-        people = npcs.read(nav.client, ram)
-        if who := npcs.ahead(people, ram, direction):
-            name = _names(nav, people, ram, fix)[who.localId]
-            said = (f"{name} is in the way at {who.tile}: check it with A or go around" if npcs.isThing(who)
-                    else said.replace("someone", name, 1))
-        return "stopped: " + said
-    return (ram and tiles.blockedBy(ram, direction)) or "hit something solid"
-
-
-def _blockedText(self, direction: str) -> str:
-    """The seam move calls for the words after a refused step."""
-    return _blockedBy(self.nav, direction)
+         "PlayerAI._log": "self._record("}
 
 
 def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
@@ -116,7 +74,7 @@ def _onScreenNames(actions):
     """follow.onScreen with this turn's names for each person."""
     obs = actions.observation
     fix = obs.fix if obs is not None else None
-    return follow.onScreen(actions.nav, lambda people, ram: _names(actions.nav, people, ram, fix))
+    return follow.onScreen(actions.nav, lambda people, ram: npcs.names(actions.nav, people, ram, fix))
 
 
 def _makeTalk(player_ai):
@@ -201,17 +159,13 @@ def _check(player_ai):
         for name in names:
             if not callable(getattr(owner, name, None)):
                 raise changed(f"{cls}.{name}")
-    navigator = sys.modules[player_ai.Navigator.__module__]
     Observation = player_ai.Observation
-    for field in ("people", "screenMap", "toldBlock"):
-        if field in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, field):
-            raise changed(f"Observation.{field}")
+    if "toldBlock" in {f.name for f in dataclasses.fields(Observation)} or hasattr(Observation, "toldBlock"):
+        raise changed("Observation.toldBlock")
     for name in ("DIALOG_TEXT_CAP", "SYSTEM_PROMPT", "COMMANDS", "VERB_LOOKUP", "FUZZY_POOL", "friendlyMapName",
                  "WALK_VERBS", "_bestMatch"):
         if not hasattr(player_ai, name):
             raise changed(name)
-    if not navigator.STANDING.startswith("someone"):  # _blockedBy puts the person's name in its place
-        raise changed("navigator.STANDING")
     for verb, *_ in (UNNOTE, TALK):
         if hasattr(player_ai.Actions, verb) or verb in player_ai.VERB_LOOKUP:
             raise changed(f"Actions.{verb}")
@@ -270,9 +224,7 @@ def install(player_ai):
         player_ai.FUZZY_POOL.append(word)
     player_ai.WALK_VERBS.add("talk")  # a talk that went nowhere counts toward the stuck check, as goto does
 
-    player_ai.Navigator.occupied = _occupied
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
-    Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst
     Actions.unnote = _makeUnnote(player_ai)
     Actions.talk = _makeTalk(player_ai)  # execute runs getattr(actions, verb): no other attribute may take a verb's name
@@ -282,12 +234,11 @@ def install(player_ai):
 
     @functools.wraps(boxEffect)
     def _boxEffect(self):
-        ram = self.nav._ramPos()
-        self.met.check(self.client, self.memory, npcs.read(self.client, ram), ram, True)  # who opened it
+        default = boxEffect(self)  # first: it marks who opened the box
         said = self.boxes.heard(self.client)  # the box's words, else upstream's line
         if menu := dialog.menuLine(self):  # a question waits: its page did not move on
             return (said if dialog.SAYS in said else "") + menu
-        return said or boxEffect(self)
+        return said or default
 
     Actions._boxEffect = _boxEffect
 
@@ -325,7 +276,6 @@ def install(player_ai):
         init(self, *args, **kwargs)
         self.boxes = dialog.Conversation()        # what boxes said
         self.names = offmap.GivenNames()          # no name given twice
-        self.met = npcs.Met()                     # who the model has talked to
 
     Actions.__init__ = _init
 
@@ -336,9 +286,7 @@ def install(player_ai):
         return offmap.namingBlock(self.state, self.namingSoFar) or naming(self)
 
     Observation._namingBlock = _namingBlock
-    Observation.people = ""   # a class default: the dataclass has no slots, instances read it
-    Observation.screenMap = ""
-    Observation.toldBlock = ""  # set by dialog.Conversation.update
+    Observation.toldBlock = ""  # a class default set by dialog.Conversation.update: instances read it
 
     Observation._lineCap = staticmethod(dialog.lineCap)  # a box's words need more room than 180
 
@@ -361,17 +309,6 @@ def install(player_ai):
         return f"{self.toldBlock}\n\n{text}" if self.toldBlock else text
 
     Observation._situation = _situation
-
-    party = Observation._party
-
-    @functools.wraps(party)
-    def _party(self):
-        text = party(self)
-        if self.inBattle or self._screenCovered():
-            return text
-        return "\n\n".join(block for block in (self.screenMap, self.people, text) if block)
-
-    Observation._party = _party
 
     objectiveBlock = PlayerAI._objectiveBlock
 
@@ -420,14 +357,6 @@ def install(player_ai):
         if self.memory is not None:  # after observe: its objective block has advanced the walkthrough
             mapName = player_ai.friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
             self.memory.place = notes.where(mapName, self.book.current(self.memory))
-        if not obs.inBattle:
-            ram = self.nav._ramPos(obs.state)
-            people = npcs.read(self.nav.client, ram)
-            met = self.actions.met
-            met.check(self.nav.client, self.memory, people, ram, obs.dialogOpen)
-            obs.people = (npcs.report(people, ram, _names(self.nav, people, ram, obs.fix), met.ids(self.memory, ram))
-                          if ram else "")
-            obs.screenMap = tiles.screenMap(ram, {p.tile for p in people}) if ram else ""
         return obs
 
     PlayerAI.observe = _observe

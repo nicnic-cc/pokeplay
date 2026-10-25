@@ -35,10 +35,13 @@ import io
 import os
 import sys
 import time
-from collections.abc import Callable
 
 from locationTracker import LocationTracker
 from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', '..', 'harness'))
+import npcs
+import tiles
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from screen_state import dialogBoxOpen
@@ -149,11 +152,6 @@ DOOR_POLLS = 40
 
 
 class Navigator:
-    # Optional callable taking the RAM position (bank, number, x, y) and returning
-    # the set of (x, y) RAM tiles on that map where something stands right now
-    # (people, say). None means nothing moves, and walks plan on the map alone.
-    occupied: Callable[[tuple], set] | None = None
-
     def __init__(self, host='127.0.0.1', port=54321, connect=True,
                  pathfinder=None, tracker=None, screenshotPath=None,
                  client=None):
@@ -784,7 +782,7 @@ class Navigator:
 
             ram = self._ramPos(state)
             crowd = set()
-            if self.occupied and ram:
+            if ram:
                 shift = (curTile[0] - ram[2], curTile[1] - ram[3])
                 crowd = {(x + shift[0], y + shift[1]) for x, y in self.occupied(ram)}
             self.pf.avoid = {curMap: crowd}
@@ -913,12 +911,33 @@ class Navigator:
         hit = {(c, r) for m, c, r in plan.get('path') or [] if m == curMap and (c, r) in crowd}
         return hit or crowd
 
+    def occupied(self, ram):
+        """RAM tiles of the people on screen, where they stand and where they came from;
+        ram is the RAM position (bank, number, x, y)."""
+        return {t for p in npcs.read(self.client, ram) for t in (p.tile, p.prev)}
+
     def _occupiedAhead(self, ram, direction):
         """Does something stand on the RAM tile one step from ram toward direction?"""
-        if not self.occupied or not ram:
+        if not ram:
             return False
         dx, dy = STEP_DELTA[direction]
         return (ram[2] + dx, ram[3] + dy) in self.occupied(ram)
+
+    def blockedBy(self, direction):
+        """What a refused step ran into: an open text box, a person, or what the ROM says the tile is."""
+        if self._boxUp():
+            return "stopped: " + BOX_STOP
+        ram = self._ramPos()
+        fix = self.locate()
+        if ram and fix and self._occupiedAhead(ram, direction):
+            said = STANDING.format(tile=self._expectedTile(tuple(fix["tile"]), direction))
+            people = npcs.read(self.client, ram)
+            if who := npcs.ahead(people, ram, direction):
+                name = npcs.names(self, people, ram, fix)[who.localId]
+                said = (f"{name} is in the way at {who.tile}: check it with A or go around" if npcs.isThing(who)
+                        else said.replace("someone", name, 1))
+            return "stopped: " + said
+        return (ram and tiles.blockedBy(ram, direction)) or "hit something solid"
 
     def _expectedTile(self, tile, move):
         dc, dr = STEP_DELTA[move]
