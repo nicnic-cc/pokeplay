@@ -320,7 +320,8 @@ def battleText(client: MGBAClient) -> str:
 
 
 def battlePages(client: MGBAClient) -> tuple[list[str], int | None]:
-    """The battle message's pages, and which one is on screen (None while the printer is not on it)."""
+    """The battle message's pages, and which one is on screen (None while the printer is not on it).
+    No pages while the buffer holds the healthbox or the move menu: no message."""
     try:
         raw = client.peek(BATTLE_TEXT, BATTLE_TEXT_LEN)
         at = int.from_bytes(client.peek(TEXT_PRINTER_CHAR, 4), "little") - BATTLE_TEXT
@@ -331,7 +332,7 @@ def battlePages(client: MGBAClient) -> tuple[list[str], int | None]:
     body = raw[:end].rstrip(bytes([PAGE_BREAK]))
     pages = [" ".join(gen3_decode_text(p).split()) for p in body.split(bytes([PAGE_BREAK]))]
     if any(a == CONTROL and b in STYLE_CODES for a, b in itertools.pairwise(body)):
-        return pages, None
+        return [], None
     # a page waiting for A has the printer just past its break, so count the breaks before that
     shown = min(raw[:at - 1].count(PAGE_BREAK), len(pages) - 1) if 0 < at <= end + 1 else None
     return pages, shown

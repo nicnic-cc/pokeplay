@@ -42,6 +42,17 @@ def test_press_at_menu_edge_says_so_at_once(state, button, still):
     assert took < 1.0, f"{took:.2f}s: {result}"
 
 
+def test_a_on_fight_says_the_move_menu_opened():
+    """The move menu's type pane draws through the battle text buffer: an A on FIGHT was quoted as the battle moving on."""
+    ai = newPlayer()
+    loadState(ai, "battle_action_menu")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("press", ["a"], obs)
+    assert "TYPE/" not in result and "moved on" not in result, result
+    assert "move menu is open" in result and "cursor is on TACKLE" in result, result
+
+
 def test_blackout_presses_report_the_battle_moving_on():
     """A party wipe's messages land after the tap: each A must read as progress, not three alike (the repeat alert)."""
     ai = newPlayer()

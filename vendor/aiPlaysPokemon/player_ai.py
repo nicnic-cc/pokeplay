@@ -1098,8 +1098,12 @@ class Actions:
                 # not quoting the battle text: it is mid-redraw at this point
                 return f" - the {before['menu']} closed, back to the battle"
             if after["text"] and after["text"] != before["text"]:
-                pages, _ = battlePages(self.client)  # a new message opens on its first page
-                return f' - the battle moved on: "{pages[0] if pages else after["text"]}"'
+                pages, shown = battlePages(self.client)
+                if pages:  # a new message opens on its first page, before the printer reaches it
+                    return f' - the battle moved on: "{pages[0 if shown is None else shown]}"'
+                if after["text"].startswith("TYPE/"):
+                    return (f" - the move menu is open; the cursor is on "
+                            f"{self._moveName(after)}; A uses it")
             if before.get("pressed") == "A" and after["text"]:
                 # the same text after an A: a new page, the fade out after the last one, or a message moving on by itself
                 if self._battleEnded(BATTLE_FADE):
@@ -1207,8 +1211,7 @@ class Actions:
         if None in (before["cursor"], after["cursor"]) or after["menu"]:
             return None
         (action, move), (wasAction, wasMove) = after["cursor"], before["cursor"]
-        slots = {i: m for m, i in (self.observation.moveSlots if self.observation else [])}
-        moveName = slots.get(move, f"move slot {move + 1}")
+        moveName = self._moveName(after)
         if move != wasMove:
             return f" - the cursor is on {moveName} in the move menu; A uses it"
         if action != wasAction and action < len(ACTION_NAMES):
@@ -1224,6 +1227,12 @@ class Actions:
             name = ACTION_NAMES[action]
             return f" - there is nothing {side} {name}; the cursor is still on {name}; A picks it"
         return None
+
+    def _moveName(self, mark: dict) -> str:
+        """The move under the move menu's cursor in mark."""
+        move = (mark["cursor"] or (0, 0))[1]
+        slots = {i: m for m, i in (self.observation.moveSlots if self.observation else [])}
+        return slots.get(move, f"move slot {move + 1}")
 
     def _menuSettled(self, mark: dict) -> dict:
         """A battle menu opens or closes, the next message prints, or the battle
