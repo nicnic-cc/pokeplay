@@ -108,7 +108,10 @@ from matchup import (
 )
 from mgba_client import BUTTONS, MGBAClient, MGBAError
 from move_learn import (
+    BATTLE_TEXT,
+    BATTLE_TEXT_LEN,
     CURSOR_ROWS,
+    PAGE_BREAK,
     SUMMARY_CALLBACK,
     LearnError,
     MoveBook,
@@ -117,6 +120,7 @@ from move_learn import (
     pendingLearn,
     readCursor,
 )
+from move_learn import TEXT_END as BATTLE_TEXT_END
 from move_learn import (
     rank as rankLearn,
 )
@@ -156,6 +160,12 @@ BATTLE_FADE = 1.5  # past BAG_FADE: the last page's A fades the battle out, in_b
 # B out of the bag or party menu: the battle screen's callback2 is back ~0.8 s later, and a tap
 # lands only 0.3-0.4 s after that, while the "What will" prompt already shows (LeafGreen v1.1).
 BATTLE_RESHOW = 0.6
+# After a command, the battle's messages that move on by themselves (the foe's move, its effect) print while the
+# model thinks: the watch quotes them until the battle waits for input. The cap is game seconds, past a whole turn
+# (one move and its effect: ~8 s). The move menu's buffer stays up ~1 s after A on a move before "used" prints, so
+# reached by the command it counts as open only once it holds this long (LeafGreen v1.1).
+BATTLE_WATCH = 20.0
+MOVE_MENU_QUIET = 2.0
 BACK_OUT_PRESSES = 4  # A and B taps a battle command spends: messages, then menus (summary, party menu, back to the action menu)
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
@@ -2130,17 +2140,67 @@ class Actions:
         self._requireContext(verb)
         self.lastTarget, self.lastStatus, self.lastItem = "", "", None
         self.lastForget, self.battleSaid = None, []
+        before = self._battleText()
         try:
             out = method(args)
         except ActionError as exc:
             if self.battleSaid:
                 raise ActionError(f"{exc}{self._battleSaidLine()}") from exc
             raise
-        return out + self._battleSaidLine() if self.battleSaid else out
+        out = out + self._battleSaidLine() if self.battleSaid else out
+        return self._watchBattle(out, before)
 
     def _battleSaidLine(self) -> str:
         said = " / ".join(f'"{t}"' for t in self.battleSaid)
         return f" (before that the battle said: {said})"
+
+    def _battleText(self) -> str:
+        try:
+            return battleText(self.client) if self.client.game_state().get("in_battle") else ""
+        except (MGBAError, ValueError, AttributeError):
+            return ""
+
+    def _watchBattle(self, out: str, before: str) -> str:
+        """The messages that print after the command and move on by themselves, until the battle waits for input.
+
+        Waits: "What will X do?", a menu over the battle, a page that waits for A (its buffer has a page break; one
+        that moves on by itself has none), a question, the move menu, or the battle over. `before` is the battle
+        text when the command began: a move menu the command started on is open, not the one A just left."""
+        if self.client is None:
+            return out
+        heard: list[str] = []
+        expired, quiet, last = self._gameDeadline(BATTLE_WATCH), None, None
+        while not expired():
+            try:
+                if not self.client.game_state().get("in_battle"):
+                    break
+                menu = battleMenu(self.client.screen().get("callback2"))
+                text = battleText(self.client)
+                raw = self.client.peek(BATTLE_TEXT, BATTLE_TEXT_LEN)
+                pages, shown = battlePages(self.client)
+            except (MGBAError, ValueError):
+                break
+            if menu or (menu == "" and text.startswith("What will")):
+                break
+            if menu == "" and text.startswith("TYPE/"):
+                if before.startswith("TYPE/"):
+                    break
+                if text != last:
+                    quiet = self._gameDeadline(MOVE_MENU_QUIET)
+                elif quiet():
+                    break
+            elif menu == "" and pages:
+                said = pages[0 if shown is None else shown]
+                if said not in heard and f'"{said}"' not in out:
+                    heard.append(said)
+                end = raw.find(BATTLE_TEXT_END)
+                if PAGE_BREAK in raw[:len(raw) if end < 0 else end] or pages[-1].endswith("?"):
+                    break
+            last = text
+            time.sleep(MENU_TAP_DELAY)
+        if not heard:
+            return out
+        return out + " - then the battle said: " + " / ".join(f'"{t}"' for t in heard)
 
     def _requireContext(self, verb: str):
         """Refuse a command the report did not offer this turn.

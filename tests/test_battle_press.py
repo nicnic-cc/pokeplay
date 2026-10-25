@@ -1,6 +1,7 @@
-"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close. A trainer's "sent out" message is quoted without its pause code.
+"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close. A trainer's "sent out" message is quoted without its pause code. A move's result names the foe's move, which moves on by itself while the model thinks.
 
-Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped and greg_intro_box:
+Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box and
+greg_what_will (its "What will NOODLE do?", the foe moves second):
 deploy/test-box.sh run tests/test_battle_press.py
 """
 
@@ -111,6 +112,16 @@ def test_sent_out_is_quoted_without_its_pause():
         if "sent out" in results[-1]:
             break
     assert '"BUG CATCHER GREG sent out WEEDLE!"' in results[-1], results
+
+
+def test_use_names_the_foes_move():
+    """The foe's move prints and moves on by itself after the command returns: the next report is already "What will"."""
+    ai = newPlayer()
+    loadState(ai, "greg_what_will")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("use", ["tackle"], obs)
+    assert "Foe WEEDLE used" in result, result
 
 
 @pytest.mark.parametrize("delay", [0.0, 2.0])  # still black before the warp; the text half printed
