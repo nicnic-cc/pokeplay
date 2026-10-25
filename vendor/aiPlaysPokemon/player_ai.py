@@ -65,6 +65,7 @@ import difflib
 import io
 import json
 import re
+import struct
 import sys
 import threading
 import time
@@ -137,8 +138,6 @@ from objectives import (
 )
 from offmap import INTRO_RAM, WHITEOUT_CB2, ramOf
 from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES
-from screen_state import measure as measureScreen
-from screen_state import yesNoMenu
 
 # Every wait below is in game seconds, 60 emulated frames each (Actions._gameSleep): an emulator
 # behind real time stretches a fade past a wall-clock sleep, and the taps after it are dropped.
@@ -205,6 +204,23 @@ FIELD_SCREENS = frozenset({
     "080565C9", "0805681D", "08056761", "08056731", "080C9BE5", "080567F1", "080568BD",
     "080568F5", "08056659", WHITEOUT_CB2,
     "080565BD", "0800FDB1", "0801051D", BATTLE_MAIN, "080777FD"})
+YES_NO_LINES = ["YES", "NO"]
+
+
+INTRO_SPEECH = "0812EB61"  # callback2 through Oak's speech (tests/states/intro_oak)
+BATTLE_YES_NO = 0x02023E83  # gBattleCommunication[CURSOR_POSITION]: 0 on YES, 1 on NO (pokefirered Cmd_yesnoboxlearnmove)
+
+
+def ramBox(client, callback2, inBattle: bool) -> str | None:
+    """dialog.boxState where window 0 is the message box: on the map and in Oak's speech. A full screen has none
+    (""). None in a battle, whose report reads its own text, and when RAM is unread."""
+    if inBattle:
+        return None
+    if callback2 in FIELD_SCREENS or callback2 == INTRO_SPEECH:
+        return dialog.boxState(client)
+    return ""
+
+
 # The full screens the model can open from START or a PC, measured from each: what to call it, and
 # how to leave it. Each closes with B; the box's first B asks "Continue BOX operations?", and B
 # answers NO.
@@ -272,6 +288,15 @@ def sendOutMenu(client, menu: str | None) -> bool:
         return client.peek(PARTY_MENU_ACTION, 1)[0] == PARTY_ACTION_SEND_OUT
     except (MGBAError, ValueError, IndexError):
         return False
+
+
+def battleChoice(client) -> dict:
+    """A battle's YES/NO: up once its page asks (ends in "?") and has printed. Its cursor is not sMenu's."""
+    pages, shown = battlePages(client)
+    if shown is None or not pages[shown].endswith("?") or client.peek(dialog.PRINTER_IDLE, 1)[0]:
+        return {"open": False, "choice": None}
+    cursor = client.peek(BATTLE_YES_NO, 1)[0]
+    return {"open": True, "choice": ("yes", "no")[cursor] if cursor < 2 else None}
 
 # The bag is a row of pockets with the item list underneath, and it reopens on
 # the pocket it was left at. RIGHT steps one pocket along the row, LEFT steps one back:
@@ -459,14 +484,8 @@ class Config:
     # objectives are meant to break; say so in the prompt when it happens.
     repeatAlert: int = 3
 
-    # Text-box handling. Detection is a pixel heuristic, so it gets a trust
-    # window: after this many turns of claiming a box is open with nothing in
-    # the game changing, the harness stops acting on it and hands the walking
-    # commands back. A misread would otherwise wedge the player pressing A at
-    # scenery. The window is short because pressing A at a real box always
-    # changes something - it turns the page, or it closes the box and the player
-    # can move again - so several presses that change nothing at all is already
-    # strong evidence there is no box, not a conversation being slow.
+    # Text-box handling, from RAM (ramBox). dialogTrustTurns: presses of A at a
+    # frozen tile before the stuck guess warns it may not be a box at all.
     detectDialog: bool = True
     dialogTrustTurns: int = 3
     moveBudget: int = 300               # navigator step budget per goal
@@ -1045,11 +1064,9 @@ class Actions:
         dialog = False
         if self.cfg.detectDialog and not state.get("in_battle"):
             try:
-                # a yes/no menu is only drawn over a real box, even one measure takes for scenery
-                reading = measureScreen(self.client.screenshot())
-                dialog = bool(reading["open"] or reading.get("yesNo")) or (
-                    self.nav.controlsLocked() and self.client is not None
-                    and self.client.screen().get("callback2") in FIELD_SCREENS)
+                callback2 = self.client.screen().get("callback2") if self.client is not None else None
+                dialog = bool(ramBox(self.client, callback2, False)) or (
+                    self.nav.controlsLocked() and callback2 in FIELD_SCREENS)
             except (MGBAError, ValueError):
                 dialog = False
         # In a battle the dialog test above is skipped and the map never moves,
@@ -2113,10 +2130,18 @@ class Actions:
         return f"picked {name}" + self.press(["a"]).removeprefix("pressed A")
 
     def _readChoice(self) -> dict:
-        try:
-            return yesNoMenu(self.client.screenshot())
-        except (MGBAError, ValueError):
+        """The YES/NO menu from RAM: menus.read on the map, the battle's own cursor in a battle."""
+        if self.client is None:
             return {"open": False, "choice": None}
+        try:
+            if self.client.game_state().get("in_battle"):
+                return battleChoice(self.client)
+            menu = menus.read(self.client)
+        except (MGBAError, ValueError, IndexError, struct.error):
+            return {"open": False, "choice": None}
+        if menu is None or menu["lines"] != YES_NO_LINES:
+            return {"open": False, "choice": None}
+        return {"open": True, "choice": ("yes", "no")[menu["cursor"]]}
 
     def _readMenu(self) -> dict | None:
         """The list menu up from RAM (menus.read), or None: none up, a battle (its menus are not sMenu's), or RAM unread."""
@@ -2373,8 +2398,8 @@ def _frozenWay(entry: dict) -> str:
 
 
 # How many turns in a row a walking command can fail to move the player at
-# all before that is treated as an unskippable dialog or cutscene the pixel
-# detector missed, rather than a coincidence. One such turn happens on an
+# all before that is treated as an unskippable dialog or cutscene the box
+# test missed, rather than a coincidence. One such turn happens on an
 # ordinary wall; the same tile refusing every direction tried, turn after
 # turn, is what the "trying to move instead of pressing A" symptom looks
 # like from RAM.
@@ -2391,15 +2416,12 @@ def _ramTuple(state: dict) -> tuple | None:
 def _partyWiped(state: dict) -> bool:
     """True once every non-egg party member is at 0 HP.
 
-    This is the one moment the pixel dialog detector cannot be trusted. The
-    blackout/whiteout screen is plain text over a black background rather
-    than the bordered box screen_state.measure looks for, and it can be
-    running with in_battle already back to False - so the usual box heuristic
-    sees a full-screen flat colour and calls it scenery, and the harness hands
+    The blackout's text is no field message box, and it can run with
+    in_battle already back to False - so the box test can miss it and hand
     the model an ordinary overworld report while the game is ignoring
-    everything except A. Party HP is read straight from RAM, so this is the
-    one signal that sequence cannot hide from, and it needs no trust window:
-    it is self-clearing, since a blackout always ends with a full heal.
+    everything except A. Party HP is the one signal that sequence cannot
+    hide from, and it is self-clearing, since a blackout always ends with a
+    full heal.
     """
     party = [m for m in (state.get("party") or []) if not m.get("is_egg")]
     return bool(party) and all(int(m.get("hp") or 0) <= 0 for m in party)
@@ -2522,7 +2544,7 @@ class Observation:
     namingOpen: bool = False            # the keyboard screen is asking for a name
     namingSoFar: str = ""               # what is already typed into it
     menuScreen: str = ""                # callback2 of a full screen over the map (PlayerAI._menuScreen)
-    held: bool = False                  # the game holds the player, with no box the picture can see
+    held: bool = False                  # the game holds the player with no box drawn: a field menu (START, the PC's)
     menu: dict | None = None            # a list menu up, from RAM (menus.read): its lines and the cursor's line
     liveRequest: str = ""               # a short-term ask from the operator GUI
     requestBlock: str = ""              # how the report shows it (Watcher.requestBlock)
@@ -3488,7 +3510,7 @@ class PlayerAI:
         self.nav = Navigator(client=self.client,
                              screenshotPath=str(cfg.screenshotPath))
         self.maps = rommaps.need()
-        self._lastHideFlag = max(flag for flag, *_ in self.maps.flagged)
+        self._lastHideFlag = self.maps.lastFlag
         self.battle = Session(data=GameData.load())
         self.roster = Roster.load()
         self.brain = Brain(cfg)
@@ -3513,8 +3535,6 @@ class PlayerAI:
         # ever grows, so folding every turn's party into it is the whole job,
         # and the marks ride in memory so a restart doesn't unlearn them.
         self._pp = PPWatcher.fromDict(self.memory.data.get("pp_seen"))
-        self._dialogStreak = 0
-        self._dialogMarker = None
         self._menuTurns = 0         # observations in a row on a full screen over the map
         # See _stuckOnDialog: RAM position from the previous observation, and
         # how many turns in a row a walking command has failed to move it at
@@ -3610,18 +3630,17 @@ class PlayerAI:
                           inBattle=inBattle,
                           screenshotPath=self.cfg.screenshotPath)
         obs.sendOut = inBattle and sendOutMenu(self.client, battleMenu(screen.get("callback2")))
-        # The keyboard screen has its own callback2, so unlike a dialog it can
-        # be recognised outright rather than inferred from pixels.
+        # The keyboard screen has its own callback2.
         obs.namingOpen = namingScreenOpen(screen)
         if obs.namingOpen:
             obs.namingSoFar = currentName(self.client) or ""
         obs.menuScreen = self._menuScreen(screen, state, inBattle, obs.namingOpen)
         self._checkDialog(obs, state, screen, inBattle)
         if obs.menuScreen:
-            # The box test reads a full screen's panels as no box, or as one: neither is a text box.
+            # A full screen's own menus (its YES/NO too) are no text box.
             obs.dialogOpen = obs.choiceOpen = obs.noDialogNotice = False
         elif not inBattle and not obs.namingOpen and self.nav.controlsLocked():
-            # The game's word beats the picture, which misses field menus (the PC's) and some boxes.
+            # The lock holds the player with no box drawn while a field menu is up (START, the PC's).
             obs.held = not obs.dialogOpen
             obs.dialogOpen, obs.dialogDoubted = True, False
             obs.noDialogNotice = False
@@ -3629,17 +3648,11 @@ class PlayerAI:
                 obs.dialogText, obs.dialogTextLive = dialog.drawn(self.client), False
         if not inBattle and not obs.namingOpen and not obs.menuScreen:
             obs.menu = self.actions._readMenu()
-            if obs.menu and obs.choiceOpen and len(obs.menu["lines"]) == 2:
-                obs.choiceCursor = ("yes", "no")[obs.menu["cursor"]]  # the YES/NO menu: RAM beats the picture
         # Counted through the PC's own menu: the box and it hand the player back and forth.
-        self._menuTurns = self._menuTurns + 1 if obs.menuScreen or obs.held else 0
+        self._menuTurns = self._menuTurns + 1 if obs.menuScreen or obs.held or obs.menu else 0
 
-        # Overrides whatever the pixel test and in_battle just decided - see
-        # _partyWiped for why the box detector cannot see this one. Not doubted
-        # like an ordinary text box: it takes several turns of pressing A to
-        # get through blackout's messages and the walk back to the Center, and
-        # the trust window would talk itself out of a box that is still very
-        # much there.
+        # Overrides whatever the box test and in_battle just decided - see
+        # _partyWiped for why the box test cannot see this one.
         if _partyWiped(state):
             obs.dialogOpen = True
             obs.dialogDoubted = False
@@ -3650,14 +3663,11 @@ class PlayerAI:
                                   "until that finishes.")
                 obs.dialogTextLive = True
 
-        # Same kind of override, for a different blind spot: an NPC's
-        # unskippable line (Mom's "you're back, I healed your team" after a
-        # blackout is the one that flushed this out) drawn over a busy,
-        # pale-walled room can push screen_state's box colour over its
-        # "that's just scenery" threshold, so the pixel test reports no box at
-        # all while the game accepts nothing but A. See _stuckOnDialog.
+        # Same kind of override, a safety net for any box or cutscene the box
+        # test misses while the game accepts nothing but A (Mom's line after a
+        # blackout once hid from the old pixel test). See _stuckOnDialog.
         if obs.dialogOpen:
-            # Real detection - either the pixel test above, or _partyWiped -
+            # Real detection - either the box test above, or _partyWiped -
             # already has an answer for this turn, so the immobility heuristic
             # stands down and resets rather than adding its own opinion. That
             # reset matters as much as the check itself: this override only
@@ -3682,12 +3692,11 @@ class PlayerAI:
                 "Several turns of trying to walk in different directions "
                 "have not moved you at all. That is not an ordinary wall - "
                 "it almost certainly means a text box or cutscene is on "
-                "screen that the harness could not see in the picture.")
+                "screen that the harness could not detect.")
             obs.dialogTextLive = True
             # This keeps re-firing every turn the tile stays frozen and
             # nothing else explains why, which is the right call while it is
-            # really a dialog the pixel test cannot see - the ordinary trust
-            # window would talk itself out of a box mid-conversation. But if
+            # really a box the harness cannot see. But if
             # pressing A for a long time hasn't budged the tile either, this
             # probably isn't a box at all, and a human should know that rather
             # than watch it press A in silence forever. Folded into the note
@@ -3877,63 +3886,23 @@ class PlayerAI:
 
     def _checkDialog(self, obs: Observation, state: dict, screen: dict,
                      inBattle: bool):
-        """Decide whether a message box is up, and how much to trust that.
+        """Decide from RAM (ramBox) whether a message box is up, and whether a YES/NO waits on it.
 
-        Two sources, and neither is sufficient alone. The pixels say whether a
-        box is *drawn*; gStringVar4 says what the last message *was*, and keeps
-        saying it long after the box has closed - so the text is only reported
-        when the picture agrees there is something to read.
-
-        Battles are skipped: their own report already describes the screen, and
-        the split message/menu row down there doesn't look like a plain box.
+        gStringVar4 says what the last message *was*, and keeps saying it long
+        after the box has closed - so the text is only reported while RAM says
+        a box is drawn. Battles are skipped: their own report describes the screen.
         """
         if inBattle or obs.namingOpen or not self.cfg.detectDialog:
-            self._dialogStreak = 0
             return
-
-        reading = measureScreen(str(self.cfg.screenshotPath))
-        obs.dialogOpen = reading["open"]
-        obs.choiceOpen = bool(reading.get("yesNo"))
-        obs.choiceCursor = reading.get("choice") or ""
-        # A yes/no menu is only ever drawn on top of a message box, so it is the
-        # one piece of evidence here that outranks the flat-row heuristic. Worth
-        # saying outright because the two used to disagree: the menu's own white
-        # is what pushed a real box over the "that colour is all over the world,
-        # it is scenery" threshold, and a rejected box takes the question with
-        # it - the model got an ordinary overworld turn and answered a question
-        # it could not see. screen_state masks the menu out now, so this is a
-        # backstop rather than the fix.
-        if obs.choiceOpen:
-            obs.dialogOpen = True
+        choice = self.actions._readChoice()
+        obs.dialogOpen = bool(ramBox(self.client, (screen or {}).get("callback2"), inBattle)) or choice["open"]
+        obs.choiceOpen, obs.choiceCursor = choice["open"], choice["choice"] or ""
         if not obs.dialogOpen:
-            self._dialogStreak = 0
             # No box, and the last thing we did was press A at one anyway. The
             # model is arguing with the screenshot, so answer it directly.
             obs.noDialogNotice = self._lastActionWasAdvance()
             return
-
         obs.dialogText = dialog.words(self.client, (screen or {}).get("dialog_text", "") or "")
-
-        # The trust window. A conversation that is going somewhere redraws its
-        # box on every press, and ends by letting the player move again. If
-        # neither the box nor the player has changed after several presses, the
-        # harness is probably arguing with a wall - so it stops insisting.
-        #
-        # Only turns that actually pressed A or B count towards that. A box that
-        # sits unchanged while the model writes notes has not failed to advance;
-        # it has not been asked to, and holding it against the box would doubt a
-        # real conversation for the crime of being talked over.
-        marker = (reading["fingerprint"], self._ramSignature(state))
-        if marker != getattr(self, "_dialogMarker", None):
-            self._dialogStreak = 0
-            self._dialogMarker = marker
-        elif self._lastActionWasAdvance():
-            self._dialogStreak += 1
-        # The window exists because the flat-row test is a guess. The yes/no
-        # menu is not a guess - it is a rectangle in a fixed place with a cursor
-        # in it - so a frame carrying one is never talked out of.
-        obs.dialogDoubted = (self._dialogStreak > self.cfg.dialogTrustTurns
-                             and not obs.choiceOpen)
 
     def _lastActionWasAdvance(self) -> bool:
         """Did last turn press one of the two buttons a text box listens to?"""
@@ -3961,11 +3930,6 @@ class PlayerAI:
         if not (0 <= row < info["heightTiles"] and 0 <= col < info["widthTiles"]):
             return True
         return info["tiles"][row][col] == BLOCKED
-
-    @staticmethod
-    def _ramSignature(state: dict) -> tuple:
-        p = state.get("player", {}) or {}
-        return (p.get("map_bank"), p.get("map_number"), p.get("x"), p.get("y"))
 
     # ---- destinations -----------------------------------------------------
 
@@ -4331,10 +4295,9 @@ class PlayerAI:
 
         # The two message stages really are yes/no questions, so they borrow the
         # machinery that answers those rather than growing a second pair of
-        # verbs that mean the same thing. screen_state now finds the battle's
-        # menu as well as the overworld one, so the cursor reads here too.
+        # verbs that mean the same thing.
         if pending.stage in ("question", "giveup"):
-            menu = yesNoMenu(str(self.cfg.screenshotPath))
+            menu = self.actions._readChoice()
             obs.choiceOpen = True
             obs.choiceCursor = menu.get("choice") or ""
         elif pending.stage == "intro":

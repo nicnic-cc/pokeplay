@@ -40,9 +40,9 @@ from locationTracker import LocationTracker
 from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import dialog
 import npcs
 import tiles
-from screen_state import dialogBoxOpen
 
 # Reuse the existing mGBA client for the wire protocol.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'mGBA'))
@@ -989,7 +989,7 @@ class Navigator:
         every other one finds its box on the first look.
         """
         for attempt in range(CONVERSE_OPEN_POLLS):
-            if self.controlsLocked() or dialogBoxOpen(self._screenshot()):
+            if self.controlsLocked() or dialog.boxState(self.client):
                 return True
             time.sleep(CONVERSE_OPEN_DELAY)
         return False

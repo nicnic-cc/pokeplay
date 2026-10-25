@@ -8,8 +8,6 @@ import struct
 import time
 
 import menus
-import numpy as np
-from screen_state import BOX_BOTTOM, BOX_LEFT, BOX_RIGHT, BOX_TOP, _load, yesNoMenu
 
 READ_IT = ("  Boxes often say where to go or what to do next. Read what it says: "
            "it can change your plan.")
@@ -19,9 +17,13 @@ TOLD_CAP = 400    # characters of the whole conversation in the block
 TOLD_TURNS = 5    # turns after the close that show the block
 SETTLE_CAP = 2.0  # game seconds (Actions._gameDeadline) a page may take to print; the nurse's YES/NO draws ~1 s after the A
 BUSY_CAP = 5.0    # game seconds an unchanged box may hide the game at work; the nurse's heal takes ~3.4 s
-ARROW = 24        # right-hand columns of the box the bobbing ▼ moves in
-FIELD_BOX = 0x03000EB1  # 0 unless a field message box is up; set with the box's text in gStringVar4
-PRINTER_IDLE = 0x02020034 + 0x1B  # sTextPrinters[0].active: 0 once the box's text has printed with no wait for A
+# sGlobalScriptContext.mode (the context starts at 0x03000EB0): 0 stopped, 1 running bytecode, 2 waiting in a native.
+# Nonzero while a script's box is up, so it tells the box's words from an old box's in gStringVar4.
+FIELD_BOX = 0x03000EB1
+PRINTER = 0x02020034  # sTextPrinters[0] (pokefirered struct TextPrinter): windowId at +4, active at +0x1B, state at +0x1C
+PRINTER_IDLE = PRINTER + 0x1B  # active: 0 once the box's text has printed with no wait for A
+PRINTER_SIZE = 0x24
+WAITS_FOR_A = {1, 2, 3}  # RENDER_STATE_WAIT, _CLEAR, _SCROLL_START: each waits for a button
 MENU_WAIT = 0.5   # game seconds a printed box may take to draw its menu; the PC's comes ~0.3 s after its text
 SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
@@ -83,27 +85,24 @@ def awaitMenu(actions) -> None:
         time.sleep(0.05)
 
 
-def ink(frame) -> int:
-    """Pixels in the box that are not its white: letters add ink, the bobbing ▼ only moves it."""
-    box = frame[BOX_TOP:BOX_BOTTOM, BOX_LEFT:BOX_RIGHT].reshape(-1, 3).astype(np.int32)
-    codes = (box[:, 0] << 16) | (box[:, 1] << 8) | box[:, 2]
-    return int(codes.size - np.bincount(np.unique(codes, return_inverse=True)[1]).max())
-
-
-def boxCrop(client):
-    """The box's pixels without the ▼, or None with no frame: an A that turned a page changes them."""
+def boxMark(client):
+    """What a page turn or the game at work changes: printer 0's place in its text and state, and the words drawn.
+    Leaves out the bobbing ▼'s counters (+0x14 to +0x1A). None unread."""
     try:
-        return _load(client.screenshot())[BOX_TOP:BOX_BOTTOM, BOX_LEFT:BOX_RIGHT - ARROW].copy()
-    except (RuntimeError, OSError, ValueError, TypeError):
+        printer = client.peek(PRINTER, PRINTER_SIZE)
+    except (RuntimeError, OSError, ValueError):
         return None
+    if len(printer) < PRINTER_SIZE:
+        return None
+    return printer[:0x10] + printer[0x1B:0x1D], drawn(client)
 
 
-def awaitChange(actions, crop, wasUp) -> None:
-    """Wait while the box looks as it did before the A: the game is at work behind it (the nurse's heal) or closing it."""
+def awaitChange(actions, mark, wasUp) -> None:
+    """Wait while the box is as it was before the A: the game is at work behind it (the nurse's heal) or closing it."""
     client, expired = actions.client, actions._gameDeadline(BUSY_CAP)
     while not expired():
-        now = boxCrop(client)
-        if now is None or not np.array_equal(now, crop) or (wasUp and Conversation.fieldByte(client) == 0):
+        now = boxMark(client)
+        if now is None or now != mark or (wasUp and Conversation.fieldByte(client) == 0):
             return
         time.sleep(0.1)
 
@@ -116,20 +115,29 @@ def battleStarting(client) -> bool:
         return False
 
 
+def boxState(client) -> str | None:
+    """The message box from RAM: "printing", "waiting" for A, "question" (a menu over it), "shown" (its text done,
+    nothing asked), "" with none, None unread. A battle or a full screen draws its own window 0: callers skip them.
+
+    Printer 0 is active only while it prints or waits for A. Once done, the box is drawn while window 0's tilemap
+    is placed (menus.placed): its pixels keep old words after some closes."""
+    try:
+        printer = client.peek(PRINTER, PRINTER_SIZE)
+        if printer[0x1B] and printer[4] == 0:
+            return "waiting" if printer[0x1C] in WAITS_FOR_A else "printing"
+        if not menus.placed(client, 0):
+            return ""
+        return "question" if menus.read(client) else "shown"
+    except (RuntimeError, OSError, ValueError, IndexError, struct.error):
+        return None
+
+
 def menuAfterPrint(actions) -> bool:
     """Wait for the page to finish printing; True if a YES/NO opened at its end, so the next A would answer it."""
-    last, still, expired = None, 0, actions._gameDeadline(SETTLE_CAP)
-    while not expired() and still < 2:
-        try:
-            frame = _load(actions.client.screenshot())
-        except (RuntimeError, OSError, ValueError):
-            frame = None
-        if frame is None:
-            break  # no frame to watch the printing on: take the menu reading as it stands
-        if yesNoMenu(frame)["open"]:
-            return True
-        now = ink(frame)
-        still, last = (still + 1 if now == last else 0), now
+    expired = actions._gameDeadline(SETTLE_CAP)
+    while boxState(actions.client) == "printing" and not expired():
+        time.sleep(0.05)
+    awaitMenu(actions)
     return actions._readChoice()["open"]
 
 
@@ -205,10 +213,10 @@ class Conversation:
             actions._menuTap(button, times)
             return (f"pressed {button}" + (f" x{times}" if times > 1 else "") + (menuLine(actions) or
                     f" - a plain text box ignores {button}; if the screenshot shows a menu, it moved the cursor"))
-        said, kind, taps, after = [], "", 0, before
+        said, kind, taps, after, mark = [], "", 0, before, None
         client, gone, battle = actions.client, False, False
         for _ in range(times):
-            crop, wasUp, page = boxCrop(client), self.fieldByte(client), drawn(client)
+            mark, wasUp, page = boxMark(client), self.fieldByte(client), drawn(client)
             actions._menuTap(button, 1)
             taps += 1
             if (opened := actions.fadeEffect()) is not None:
@@ -217,8 +225,8 @@ class Conversation:
             if after is not None:
                 after = actions._awaitBox(before, after)  # a box that closes and reopens is still talking
             text = self.read(client)
-            if text == self.lastHeard and crop is not None:
-                awaitChange(actions, crop, wasUp)
+            if text == self.lastHeard and mark is not None:
+                awaitChange(actions, mark, wasUp)
                 text = self.read(client)
             if wasUp and self.fieldByte(client) == 0:
                 # the game took the box down while its picture fades: the buffer holds the old words, or a menu
@@ -242,7 +250,7 @@ class Conversation:
             return out + " - a battle started"
         if gone or (after is not None and not after["dialog"]):
             return out + " - the text box is gone; you can walk again"
-        if kind == "same" and not said and np.array_equal(boxCrop(client), crop):
+        if kind == "same" and not said and mark is not None and boxMark(client) == mark:
             return out + BUSY
         return out + (menuLine(actions) or
                       (MOVED_ON.format(part=self.part) if kind == "same" and not said else " - the box is still up"))

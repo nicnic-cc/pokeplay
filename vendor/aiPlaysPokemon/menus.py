@@ -24,6 +24,7 @@ from mgba_client import GEN3_DECODE  # the codec sits in mGBA/, as for naming_sc
 MENU = 0x0203ADE4     # sMenu (pokefirered src/menu.c, struct Menu): left, top, cursorPos, min, max, windowId, fontId, ...
 WINDOWS = 0x020204B4  # gWindows[32] (src/window.c): bg, left, top, width, height, palette, baseBlock u16, tileData
 WINDOW_SIZE, WINDOW_COUNT = 12, 32
+BG_CONFIGS = 0x030008E8  # sGpuBgConfigs2[4] (src/bg.c): u32 baseTile:10.., tilemap buffer pointer, x, y
 ROM_BASE = 0x08000000
 ARROW = 0xEF          # ▶, gText_SelectorArrow2: Menu_RedrawCursor draws it at (left, top + cursor * optionHeight)
 SPACE_GAP = 4         # blank columns between two glyphs' ink that mean a space; letters leave 1 to 3
@@ -127,6 +128,19 @@ def _window(client, windowId: int) -> np.ndarray | None:
     if bg == 0xFF or not data or not across or not down:
         return None
     return _pixels(client.read_range(data, 32 * across * down), across, down)
+
+
+def placed(client, windowId: int) -> bool:
+    """The window is on screen: PutWindowTilemap writes baseTile + baseBlock at its top left in its background's
+    buffer, ClearWindowTilemap a clear tile. Its pixels outlive a close, so they cannot say. BGs are 32 tiles wide."""
+    bg, left, top, _, _, _, block, _ = struct.unpack("<6BHI", client.peek(WINDOWS + WINDOW_SIZE * windowId, WINDOW_SIZE))
+    if bg >= 4:
+        return False
+    base, tilemap = struct.unpack("<II", client.peek(BG_CONFIGS + 16 * bg, 8))
+    if not tilemap:
+        return False
+    (entry,) = struct.unpack("<H", client.peek(tilemap + 2 * (32 * top + left), 2))
+    return entry & 0x3FF == ((base & 0x3FF) + block) & 0x3FF
 
 
 def _ink(band: np.ndarray) -> np.ndarray:

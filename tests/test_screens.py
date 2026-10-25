@@ -303,7 +303,7 @@ def test_pc_menu_holds_the_player_though_the_picture_shows_no_box(ai):
         ai.client.tap("B", player_ai.MENU_TAP_FRAMES)
         time.sleep(1.5)
     obs = ai.observe()
-    assert obs.context == "dialog" and obs.held, obs.screen
+    assert obs.context == "dialog" and obs.menu, obs.screen
     assert not WALKING & obs.legalVerbs()
     assert "HOLDING YOU" in obs.render(ai.cfg, [])
     assert ai.nav._boxUp()  # what goto checks before it learns a refused step
@@ -388,6 +388,45 @@ def test_the_box_read_off_its_window_is_a_page_of_gstringvar4(ai, state):
     drawn = menus.boxText(ai.client)
     stored = " ".join(ai.client.screen()["dialog_text"].split())
     assert drawn and drawn in stored, (drawn, stored)
+
+
+# What each state's frame shows in the message box: on the map, in Oak's speech and on a full
+# screen RAM says; None in a battle, whose report reads its own text
+BOXES = [("bedroom", ""), ("lab_starters", ""), ("pallet_out", ""), ("pallet_south", ""), ("pewter", ""),
+         ("route3", ""), ("route3_edge", ""), ("pc_boxed", ""), ("moon_b2f_fossils", ""), ("nurse_welcome", "waiting"),
+         ("miguel_intro_box", "waiting"), ("greg_intro_box", "shown"), ("miguel_after_battle", "shown"),
+         ("mtmoon_1f_before_miguel", "shown"), ("nurse_yesno", "question"), ("pc_item_storage_menu", "question"),
+         ("intro_oak", "waiting"), ("intro_naming", ""), ("pc_storage_box", ""), ("bag_town_map_use", ""),
+         ("battle_action_menu", None), ("battle_use_next_yesno", None)]
+
+
+@pytest.mark.parametrize("state, box", BOXES, ids=[b[0] for b in BOXES])
+def test_the_box_is_read_from_ram_as_its_frame_shows_it(ai, state, box):
+    """The picture missed some boxes and took scenery for others: RAM says, and the report follows it."""
+    load(state)
+    time.sleep(2.0)  # a page that loads mid-print (Oak's) has printed
+    screen, inBattle = ai.client.screen(), bool(ai.client.game_state().get("in_battle"))
+    assert player_ai.ramBox(ai.client, screen.get("callback2"), inBattle) == box
+    if box is not None and screen.get("callback2") in player_ai.FIELD_SCREENS:  # the intro is a box turn (offmap)
+        obs = ai.observe()
+        assert (obs.dialogOpen, obs.choiceOpen) == (bool(box), state == "nurse_yesno"), obs.screen
+
+
+@pytest.mark.parametrize("state, up", [("pewter", False), ("nurse_welcome", True), ("nurse_yesno", True)])
+def test_a_walk_waits_on_a_box_read_from_ram(ai, state, up):
+    """goto asks the navigator whether a box holds the player before it learns a refused step as a wall."""
+    load(state)
+    assert ai.nav._boxUp() == up
+
+
+def test_a_battles_yes_no_is_read_from_ram(ai):
+    """"Use next POKéMON?" waits on YES/NO: its cursor is gBattleCommunication's, not sMenu's."""
+    load("battle_use_next_yesno")
+    assert ai.actions._readChoice() == {"open": True, "choice": "yes"}
+    tapAll(ai, ["DOWN"], 0.5)
+    assert ai.actions._readChoice() == {"open": True, "choice": "no"}
+    load("battle_action_menu")
+    assert not ai.actions._readChoice()["open"]
 
 
 def test_a_closed_menu_is_not_reported(ai):
