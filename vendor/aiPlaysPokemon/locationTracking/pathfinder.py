@@ -957,18 +957,11 @@ class Pathfinder:
         walked onto, others are approached + interacted with.
         """
         target = name.lower()
-        best = None
-        for category, entries in self.objectIndex.items():
-            interact = category not in WALK_THROUGH_OBJECT_CATEGORIES
-            for (m, c, r, oname) in entries:
-                if oname.lower() != target:
-                    continue
-                plan = self.planToTile(fromMap, fromTile, m, (c, r),
-                                       interact=interact, **kwargs)
-                if plan['found'] and (best is None or
-                                      len(plan['directions']) < len(best['directions'])):
-                    best = plan
-        return best or self._failPlan(None, None, f"no object named '{name}'")
+        candidates = [(m, c, r, category not in WALK_THROUGH_OBJECT_CATEGORIES)
+                      for category, entries in self.objectIndex.items()
+                      for (m, c, r, oname) in entries if oname.lower() == target]
+        return self._nearest(candidates, fromMap, fromTile, what=f"object named '{name}'",
+                             **kwargs)
 
     def planToObjectCategory(self, category, fromMap, fromTile, **kwargs):
         """Plan a route to the nearest persistent object of a category.
@@ -977,9 +970,10 @@ class Pathfinder:
         'landmark'-category target is walked onto rather than approached.
         """
         interact = category not in WALK_THROUGH_OBJECT_CATEGORIES
-        candidates = [(m, c, r) for (m, c, r, _name) in self.objectIndex.get(category, [])]
-        return self._nearest(candidates, fromMap, fromTile, interact=interact,
-                             notFound=f"no '{category}' object found", **kwargs)
+        candidates = [(m, c, r, interact)
+                      for (m, c, r, _name) in self.objectIndex.get(category, [])]
+        return self._nearest(candidates, fromMap, fromTile, what=f"'{category}' object",
+                             **kwargs)
 
     def planToItem(self, itemName, fromMap, fromTile, collected=None, **kwargs):
         """Plan a route to the nearest matching uncollected item.
@@ -987,10 +981,10 @@ class Pathfinder:
         ``collected`` is an optional set of (map, col, row) tuples to skip.
         """
         collected = collected or set()
-        candidates = [(m, c, r) for (m, c, r) in self.itemIndex.get(itemName.lower(), [])
+        candidates = [(m, c, r, True) for (m, c, r) in self.itemIndex.get(itemName.lower(), [])
                       if (m, c, r) not in collected]
-        return self._nearest(candidates, fromMap, fromTile, interact=True,
-                             notFound=f"no item '{itemName}' available", **kwargs)
+        return self._nearest(candidates, fromMap, fromTile, what=f"item '{itemName}'",
+                             **kwargs)
 
     def planToCatch(self, species, fromMap, fromTile, capabilities=None,
                     warpStack=None):
@@ -1075,11 +1069,13 @@ class Pathfinder:
                                   f"{notFound} - " + "; ".join(reasons))
         return best[1]
 
-    def _nearest(self, candidates, fromMap, fromTile, interact, notFound,
-                 **kwargs):
-        """Pick the candidate (map, col, row) with the shortest plan."""
+    def _nearest(self, candidates, fromMap, fromTile, what, **kwargs):
+        """Pick the candidate (map, col, row, interact) with the shortest plan.
+
+        On failure the reason tells none known apart from known but unreached:
+        told "no object named X" for a place it had seen, the model gave it up."""
         best = None
-        for (m, c, r) in candidates:
+        for (m, c, r, interact) in candidates:
             plan = self.planToTile(fromMap, fromTile, m, (c, r), interact=interact,
                                    **kwargs)
             if plan["found"]:
@@ -1087,7 +1083,9 @@ class Pathfinder:
                 if best is None or steps < best[0]:
                     best = (steps, plan)
         if best is None:
-            return self._failPlan(None, None, notFound)
+            return self._failPlan(None, None, (
+                f"{what}: known, but no route reaches it from here" if candidates
+                else f"no {what} known"))
         return best[1]
 
     def encounterMoves(self, mapName, tile, method):

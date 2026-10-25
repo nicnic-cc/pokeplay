@@ -163,6 +163,16 @@ def test_blockersNameTheFossil(planner, maps):
         maps.show(planner, set())
 
 
+def test_unreachedObjectIsStillKnown(planner):
+    """Misty is in the index but no plan reaches her from behind Mt Moon's fossils: told "no object named", goto
+    said the place did not exist. A name no object has still says so."""
+    b2f, name = "1-3-MtMoon_B2F", "LEADER MISTY"
+    assert any(e[3] == name for entries in planner.objectIndex.values() for e in entries)
+    plan = planner.planToObjectName(name, b2f, (13, 9))
+    assert not plan["found"] and "known, but no route" in plan["reason"], plan["reason"]
+    assert planner.planToObjectName("NO SUCH NAME", b2f, (13, 9))["reason"] == "no object named 'NO SUCH NAME' known"
+
+
 def test_blockersNameEveryWallThatShutsAWay(planner, maps):
     """Each object wall of every map lifted alone (a boulder, a cut tree, a fossil): where that opens a tile on its
     map, blockers from beside the wall to that tile names walls, and lifting just those opens the way. Only Mt
