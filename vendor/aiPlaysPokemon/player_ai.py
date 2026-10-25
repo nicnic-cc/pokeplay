@@ -3488,8 +3488,7 @@ class PlayerAI:
         # One client, shared by everything: the navigator's step verification,
         # the battle snapshot and our own screenshots all talk over the same
         # socket, so nothing can observe a different frame than anything else.
-        self.nav = Navigator(client=self.client,
-                             screenshotPath=str(cfg.screenshotPath))
+        self.nav = Navigator(client=self.client)
         self.maps = rommaps.need()
         self._lastHideFlag = self.maps.lastFlag
         self.battle = Session(data=GameData.load())
@@ -3568,8 +3567,8 @@ class PlayerAI:
     def _loadAddresses(self):
         """Register gStringVar4/gTasks if discover.py has found them before.
 
-        Optional: without them SCREEN just omits dialog_text, and the model
-        falls back to reading the text box off the screenshot.
+        Optional: without them SCREEN just omits dialog_text, and the box's
+        words come only from the page drawn in it (menus.boxText).
         """
         path = HERE / "mGBA" / "addresses.json"
         if not path.exists():
@@ -3733,8 +3732,8 @@ class PlayerAI:
             # the ball fails once and the model learns what it is fighting.
             obs.trainerBattle = int(state.get("enemy_party_count") or 0) > 1
         else:
-            # observe() is the navigator's own fix: RAM map id first, template
-            # match only when that map isn't registered yet.
+            # observe() is the navigator's own fix, from RAM alone: None on a
+            # map the tracker doesn't know.
             obs.fix, _pos = self.nav.observe()
             obs.lostOnMap = self._lostOnMap(obs.fix)
             if (obs.fix is not None and self.cfg.showDestinations

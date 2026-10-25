@@ -154,14 +154,9 @@ DOOR_WAIT = 2.0
 
 class Navigator:
     def __init__(self, host='127.0.0.1', port=54321, connect=True,
-                 pathfinder=None, tracker=None, screenshotPath=None,
-                 client=None):
+                 pathfinder=None, tracker=None, client=None):
         self.pf = pathfinder or Pathfinder()
         self.tracker = tracker or LocationTracker()
-        # Capture into the shared screenshot.png in the repo root (parent of
-        # locationTracking) so every tool reads/writes the same file.
-        self.screenshotPath = screenshotPath or os.path.normpath(
-            os.path.join(os.path.dirname(__file__), '..', 'screenshot.png'))
         self.client = client
         if self.client is None and connect:
             self.client = MGBAClient(host=host, port=port)
@@ -221,12 +216,6 @@ class Navigator:
         except (MGBAError, ConnectionError, ValueError):
             return None
         return {int(f, 16) - TRAINER_FLAGS_START for f in reply.get('set', [])}
-
-    def _screenshot(self):
-        if self.client is None:
-            return None
-        self.client.screenshot(self.screenshotPath)
-        return self.screenshotPath
 
     def _tap(self, button, frames=16):
         if self.client is not None:
