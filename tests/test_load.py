@@ -1,6 +1,6 @@
 """What a load does to the model's memory: Runner.loaded rebuilds progress from the game and cuts the log and notes (harness/run.py).
 
-Runs in the box against the live emulator: docker exec -w /repo pp pytest tests/test_load.py
+Runs against a test box's emulator: deploy/test-box.sh run tests/test_load.py
 """
 
 import json

@@ -1,10 +1,10 @@
 """Hold the emulator across several commands: load a saved state, step it command by command, then put the live game back.
 
-In the box, start the holder in the background, then send it commands one call at a time:
-  docker exec -d pp python3 /repo/tests/hold.py start STATE [--idle SECONDS]
-  docker exec -w /repo pp python3 tests/hold.py do COMMAND...   (as tests/one_turn.py: a lone button is `press`)
-  docker exec -w /repo pp python3 tests/hold.py save NAME       (as one_turn.py --save)
-  docker exec -w /repo pp python3 tests/hold.py end
+In a test box (deploy/test-box.sh), start the holder in the background, then send it commands one call at a time:
+  docker exec -d pp-test-1 python3 /repo/tests/hold.py start STATE [--idle SECONDS]
+  docker exec -w /repo pp-test-1 python3 tests/hold.py do COMMAND...   (as tests/one_turn.py: a lone button is `press`)
+  docker exec -w /repo pp-test-1 python3 tests/hold.py save NAME       (as one_turn.py --save)
+  docker exec -w /repo pp-test-1 python3 tests/hold.py end
 While held the runner is paused and refuses /resume. end, --idle seconds (600) with no command, or SIGTERM put the
 live game back and resume the runner if it was playing and nobody paused it meanwhile. The holder's own output goes to /tmp/pp-hold.log.
 The game runs on between a command's report and `save`: a moment that passes without A (a blackout after its last
@@ -81,7 +81,7 @@ def ask(msg: dict) -> str:
     while not SOCK.exists():
         if not (holderAlive() or holderStarting()) or time.time() > end:
             tail = LOG.read_text()[-2000:] if LOG.exists() else ""
-            sys.exit(f"no hold: start one with docker exec -d pp python3 /repo/tests/hold.py start STATE\n{tail}")
+            sys.exit(f"no hold: start one with docker exec -d pp-test-1 python3 /repo/tests/hold.py start STATE\n{tail}")
         time.sleep(0.5)
     with socket.socket(socket.AF_UNIX) as s:
         s.connect(str(SOCK))

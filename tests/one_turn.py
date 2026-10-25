@@ -1,7 +1,7 @@
 """One turn from a saved state: load tests/states/STATE.ss0, play COMMAND as the model's own command (a lone button
 is `press`), wait the runner's turn delay, print the result and the next turn's report; the live game is put back after.
 
-In the box: docker exec -w /repo pp python3 tests/one_turn.py STATE COMMAND... [--save NAME]
+In a test box (deploy/test-box.sh): docker exec -w /repo pp-test-1 python3 tests/one_turn.py STATE COMMAND... [--save NAME]
 e.g. one_turn.py bedroom a, or one_turn.py bedroom goto Pallet Town
 --save NAME writes the game as it is after the press to tests/states/NAME.ss0, so that moment can be replayed.
 Several commands in a row, inspected between them: tests/hold.py.

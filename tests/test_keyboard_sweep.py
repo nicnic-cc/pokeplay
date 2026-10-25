@@ -1,6 +1,6 @@
 """Naming keyboard: a key tapped twice in a row types twice (sweep S2-6).
 
-Runs in the box against the live emulator: docker exec -w /repo pp pytest tests/test_keyboard_sweep.py
+Runs against a test box's emulator: deploy/test-box.sh run tests/test_keyboard_sweep.py
 """
 
 import test_screens  # puts /app on the path

@@ -1,6 +1,6 @@
 """The Gen 3 text codec in vendor/aiPlaysPokemon/mGBA: letters encode to letter codes, and FINDTEXT finds ROM text.
 
-Runs in the box against the live emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_codec.py
+Runs against a test box's emulator: deploy/test-box.sh run tests/test_codec.py
 """
 
 import sys

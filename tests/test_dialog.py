@@ -1,6 +1,6 @@
 """harness/dialog.py: which box words reach the model, in press results and the block after a box closes.
 
-Pure logic on fake observations, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_dialog.py
+Pure logic on fake observations, no emulator: deploy/test-box.sh run tests/test_dialog.py
 """
 
 import sys

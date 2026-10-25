@@ -2,7 +2,7 @@
 is) and its _describeRun wrap (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
 and _boxToNote (upstream's own sentence in dialogText goes to NOTE, not the quoted box text).
 
-Pure logic on fake turns, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_stuck.py
+Pure logic on fake turns, no emulator: deploy/test-box.sh run tests/test_stuck.py
 """
 
 import sys

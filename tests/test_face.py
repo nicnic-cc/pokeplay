@@ -1,7 +1,7 @@
 """POSITION's facing and Navigator._face: the turn before an interact press keeps the player on the approach tile.
 
 Runs in the box against the live emulator, from tests/states/pallet_out.ss0:
-docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_face.py
+deploy/test-box.sh run tests/test_face.py
 """
 
 import shutil

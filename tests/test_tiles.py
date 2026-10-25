@@ -1,7 +1,7 @@
 """harness/tiles.py: painted grids against the ROM's walls and ledges and the ROM fit of their offsets, map edges from the
 ROM, what a refused step ran into, the screen as text.
 
-Reads only the ROM and the tileData JSONs, so it leaves the live game alone: docker exec -w /repo pp pytest tests/test_tiles.py
+Reads only the ROM and the tileData JSONs, so it leaves the live game alone: deploy/test-box.sh run tests/test_tiles.py
 """
 
 import inspect

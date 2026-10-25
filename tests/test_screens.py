@@ -1,6 +1,6 @@
 """The real harness on real save states: what the model may do on each kind of screen, and save/load itself.
 
-Runs in the box against the live emulator: docker exec -w /repo pp pytest tests
+Runs against a test box's emulator: deploy/test-box.sh run tests
 """
 
 import shutil

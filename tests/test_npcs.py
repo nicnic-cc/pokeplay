@@ -1,7 +1,7 @@
 """harness/npcs.py, Navigator.occupied and hooks.install: people on screen are walked round, waited for, not taken for walls,
 and named from the ROM's object index or their sprite.
 
-Real Pallet Town grid, fake world and client, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_npcs.py
+Real Pallet Town grid, fake world and client, no emulator: deploy/test-box.sh run tests/test_npcs.py
 """
 
 import struct

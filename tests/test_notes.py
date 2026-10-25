@@ -1,7 +1,7 @@
 """hooks.install's notes (harness/notes.py): each note shows its age, map and goal, 'that goal is done' once that
 objective is finished, and `unnote <words>` drops only the notes holding those words.
 
-Pure logic on a memory file in a temp folder, no emulator: docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_notes.py
+Pure logic on a memory file in a temp folder, no emulator: deploy/test-box.sh run tests/test_notes.py
 """
 
 import copy

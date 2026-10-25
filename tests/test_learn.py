@@ -2,7 +2,7 @@
 the learned step is dropped once the player is on another map.
 
 Runs in the box against the live emulator, from tests/states/bedroom.ss0:
-docker exec -w /repo pp pytest -q -p no:cacheprovider tests/test_learn.py
+deploy/test-box.sh run tests/test_learn.py
 """
 
 import shutil
