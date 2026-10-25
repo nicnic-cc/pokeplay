@@ -150,7 +150,7 @@ class Conversation:
     def reset(self):
         """Forget everything; a load puts the game at a moment these pages do not belong to."""
         self.pages, self.told, self.closedAt = [], [], 0
-        self.running, self.lastRaw, self.doubted = False, None, False
+        self.running, self.lastRaw = False, None
         self.beforeBox = self.lastHeard = None
         self.part = 1
 
@@ -265,13 +265,10 @@ class Conversation:
             # A box up as a battle starts is a trainer's challenge, and a battle outdates any told block: shown after
             # it, either reads as what the battle came to. The battle's own words reach the model in battle reports.
             self.pages, self.told, self.running = [], [], False
-            self.doubted, self.lastHeard, self.part, self.beforeBox = False, None, 1, raw
+            self.lastHeard, self.part, self.beforeBox = None, 1, raw
             return
         if obs.namingOpen:
             return  # not a conversation, and neither ends one
-        if obs.dialogDoubted:
-            self.doubted = True  # most likely scenery, so its "words" are an earlier box's
-            return
         # A real box has gStringVar4 text; dialogTextLive marks a battle message, read live (harness words go to NOTE).
         real = obs.dialogOpen and bool(obs.dialogText) and not obs.dialogTextLive
         if real:
@@ -284,11 +281,11 @@ class Conversation:
             return
         if self.running:
             self.running = False
-            if self.pages and not self.doubted:
+            if self.pages:
                 self.told, self.closedAt = self.pages, obs.turn
             # The model closed a box with A: "you pressed A and nothing answered" is wrong about that.
             obs.noDialogNotice = False
-        self.pages, self.doubted, self.lastHeard, self.part = [], False, None, 1
+        self.pages, self.lastHeard, self.part = [], None, 1
         if not obs.dialogOpen:
             self.beforeBox = raw
         age = obs.turn - self.closedAt

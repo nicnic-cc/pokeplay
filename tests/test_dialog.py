@@ -29,10 +29,10 @@ class FakeClient:
         return bytes([self.fieldBox])
 
 
-def obs(raw: str, box: bool, doubted: bool = False, turn: int = 1):
+def obs(raw: str, box: bool, turn: int = 1):
     """One turn's observation: what gStringVar4 holds and whether the pixel test saw a box."""
     return SimpleNamespace(turn=turn, screen={"dialog_text": raw}, inBattle=False, namingOpen=False,
-                           dialogOpen=box, dialogDoubted=doubted, dialogText=raw if box else "",
+                           dialogOpen=box, dialogText=raw if box else "",
                            dialogTextLive=False, dialogFresh=False, toldBlock="", noDialogNotice=False)
 
 
@@ -91,14 +91,6 @@ def test_paging_through_one_message_does_not_repeat_its_words():
     again, more = talk.heard(FakeClient(NEW)), talk.heard(FakeClient(NEW))
     assert NEW not in again and NEW not in more
     assert again != more  # identical results read as a frozen box, and the model gives up on it
-
-
-def test_a_box_the_harness_stopped_believing_is_not_told():
-    talk = Conversation()
-    talk.update(obs(OLD, box=False))
-    talk.update(obs(NEW, box=True))
-    talk.update(obs(NEW, box=True, doubted=True))
-    assert closeAndRead(talk, NEW) == ""
 
 
 def test_a_box_from_before_a_battle_is_not_told_after_it():

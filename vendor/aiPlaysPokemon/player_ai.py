@@ -80,6 +80,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
 
 import dialog
 import follow
+import gametime
 import menus
 import notes
 import npcs
@@ -88,6 +89,7 @@ import ollama
 import rommaps
 import tiles
 from damage_calc import GameData
+from gametime import FPS
 from live_calc import (
     Session,
     Snapshot,
@@ -139,11 +141,7 @@ from objectives import (
 from offmap import INTRO_RAM, WHITEOUT_CB2, ramOf
 from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES
 
-# Every wait below is in game seconds, 60 emulated frames each (Actions._gameSleep): an emulator
-# behind real time stretches a fade past a wall-clock sleep, and the taps after it are dropped.
-# mGBA's own count, not the game's gMain.vblankCounter2, which skips frames during some fades.
-FPS = 60
-GAME_WAIT_CAP = 4  # a wait gives up after this many times its length in wall time: a frozen emulator
+# Every wait below is in game seconds (gametime).
 
 # Raw taps into a menu need a beat to land: the tap returns when its frames
 # elapse, but the menu redraws a few frames later, and a second tap fired into
@@ -835,28 +833,11 @@ class Actions:
 
     # ---- primitives -------------------------------------------------------
 
-    def _frame(self) -> int | None:
-        try:
-            return self.client.frame()
-        except (MGBAError, ValueError, AttributeError):
-            return None
-
     def _gameDeadline(self, seconds: float):
-        """A check that turns true once the game has run `seconds` (see FRAME_COUNTER)."""
-        start, cap = self._frame(), time.monotonic() + GAME_WAIT_CAP * seconds + 1
-        def expired() -> bool:
-            if time.monotonic() >= cap:
-                return True
-            now = self._frame()
-            return start is None or now is None or now - start >= seconds * FPS
-        return expired
+        return gametime.deadline(self.client, seconds)
 
     def _gameSleep(self, seconds: float):
-        """Sleep until the game has run `seconds`; at full speed the plain sleep covers it."""
-        expired = self._gameDeadline(seconds)
-        time.sleep(seconds)
-        while not expired():
-            time.sleep(1 / FPS)
+        gametime.sleep(self.client, seconds)
 
     def _menuTap(self, button: str, times: int = 1):
         for _ in range(times):
@@ -1013,7 +994,7 @@ class Actions:
         if obs is not None and obs.namingOpen:
             raise ActionError("a naming keyboard is on screen - answer with "
                               "`name <what to call it>` first")
-        if obs is not None and obs.dialogOpen and not obs.dialogDoubted:
+        if obs is not None and obs.dialogOpen:
             raise ActionError("there is a text box on screen - the game ignores "
                               "movement until it is cleared. Press A to advance "
                               "it first")
@@ -2551,7 +2532,6 @@ class Observation:
     dialogOpen: bool = False            # a message box is covering the screen
     dialogText: str = ""                # what it says, if gStringVar4 is known
     dialogTextLive: bool = False        # ...and that text is current, not stale
-    dialogDoubted: bool = False         # asserted too long without anything moving
     choiceOpen: bool = False            # a YES/NO menu is waiting on an answer
     choiceCursor: str = ""              # which of the two it is currently on
     noDialogNotice: bool = False        # pressing A at nothing; say so outright
@@ -2587,7 +2567,7 @@ class Observation:
             blocks.append(self._dialogBlock())
             # After the box, not instead of it: the model still needs to know
             # it cannot walk, and this is the part it must not skim.
-            if self.choiceOpen and not self.dialogDoubted:
+            if self.choiceOpen:
                 blocks.append(self._choiceBlock())
             elif self.menu and not self.held:
                 blocks.append(self._listMenuBlock())
@@ -2664,7 +2644,7 @@ class Observation:
         these is up every button press belongs to it.
         """
         return (self.namingOpen or bool(self.menuScreen)
-                or (self.dialogOpen and not self.dialogDoubted))
+                or self.dialogOpen)
 
     def legalVerbs(self) -> set:
         """The commands this turn's report offers - the menu, as a set."""
@@ -2695,12 +2675,12 @@ class Observation:
         # up.
         if self.learn is not None and self.learn.stage == "list":
             return "learn"
-        if self.choiceOpen and not self.dialogDoubted:
+        if self.choiceOpen:
             # A question is its own context, and a narrower one than dialog:
             # `press` stays available, but `yes` and `no` are the answers, and
             # listing them is what keeps the model from reaching for B.
             return "choice"
-        if self.dialogOpen and not self.dialogDoubted:
+        if self.dialogOpen:
             return "dialog"
         if self.inBattle:
             return "battle"
@@ -2747,10 +2727,6 @@ class Observation:
         return "\n".join(lines)
 
     def _dialogBlock(self) -> str:
-        # Once the box is doubted this block has to change its story completely,
-        # not soften it. Saying "a box is open, you cannot walk" and then listing
-        # `goto` underneath leaves the model to pick which half to believe, and
-        # it picks the prose - which is how a misread costs a dozen turns.
         if self.held and self.menu:
             return self._listMenuBlock()
         if self.held:
@@ -2760,14 +2736,6 @@ class Observation:
                  "see which it is."),
                 ("  In a menu (the PC's, a shop's) the arrows move the cursor, "
                  "A picks the line it is on and B backs out. In text, A reads on.")])
-        if self.dialogDoubted:
-            return ("\n".join([  # noqa: FLY002 - one prompt line per item
-                "THERE IS PROBABLY NO TEXT BOX ON SCREEN.",
-                ("  Something down there looked like one, but pressing A has "
-                "changed nothing for several turns, so it was most likely "
-                "scenery. Stop pressing A."),
-                ("  Treat this as an ordinary turn: walk, use `goto`, or explore. "
-                "Everything below is real.")]))
 
         lines = ["A TEXT BOX IS OPEN ON SCREEN."]
         if self.dialogText:
@@ -3642,7 +3610,7 @@ class PlayerAI:
         elif not inBattle and not obs.namingOpen and self.nav.controlsLocked():
             # The lock holds the player with no box drawn while a field menu is up (START, the PC's).
             obs.held = not obs.dialogOpen
-            obs.dialogOpen, obs.dialogDoubted = True, False
+            obs.dialogOpen = True
             obs.noDialogNotice = False
             if obs.held:  # gStringVar4 is no box's words here, but a menu's help may be drawn in the box
                 obs.dialogText, obs.dialogTextLive = dialog.drawn(self.client), False
@@ -3655,7 +3623,6 @@ class PlayerAI:
         # _partyWiped for why the box test cannot see this one.
         if _partyWiped(state):
             obs.dialogOpen = True
-            obs.dialogDoubted = False
             if not obs.dialogText:
                 obs.dialogText = ("Your Pokemon have all fainted. The game is "
                                   "ending the battle and carrying you back to "
@@ -3687,7 +3654,6 @@ class PlayerAI:
             self._lastRam = _ramTuple(state)
         elif not obs.menuScreen and self._stuckOnDialog(state):
             obs.dialogOpen = True
-            obs.dialogDoubted = False
             obs.dialogText = (
                 "Several turns of trying to walk in different directions "
                 "have not moved you at all. That is not an ordinary wall - "

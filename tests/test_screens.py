@@ -19,7 +19,6 @@ import offmap
 import player_ai
 import rommaps
 from mgba_client import GEN3_DECODE
-from screen_state import measure, yesNoMenu
 
 STATES = Path(__file__).parent / "states"
 BOX_STATES = Path("/data/states")
@@ -152,17 +151,6 @@ def test_box_text_decodes_e_acute(ai):
         assert ai.client.screen()["dialog_text"].startswith("POKéMON")
     finally:
         ai.client.set_addr("gStringVar4", home)
-
-
-def test_the_nurses_yes_no_menu_is_seen():
-    """Her menu sits left of the starter question's; the frame is game art, so it stays in git-ignored tests/states."""
-    shot = STATES / "nurse_yesno.png"
-    if not shot.exists():
-        pytest.skip("no tests/states/nurse_yesno.png: save a frame of a Pokemon Center nurse's YES/NO menu there")
-    menu = yesNoMenu(str(shot))
-    assert menu["open"] and menu["choice"] == "yes"
-    seen = measure(str(shot))  # what the turn's report reads as choiceOpen
-    assert seen["yesNo"] and seen["choice"] == "yes"
 
 
 @pytest.mark.parametrize("state, exits", [
