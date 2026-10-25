@@ -328,6 +328,14 @@ def test_a_menu_is_read_from_ram_with_its_lines_and_cursor(ai, state, taps, line
     assert ai.observe().menu["cursor"] == cursor + 1
 
 
+def test_a_press_result_names_a_menu_the_game_draws_after_its_box(ai):
+    """The PC draws its menu ~0.3 s after the box's text: the result read before it and named only the box."""
+    load("pc_storage_box")
+    ai.actions.observation = ai.observe()
+    result = ai.actions.execute("press", ["b", "2"])
+    assert "[WITHDRAW POKéMON] / DEPOSIT POKéMON" in result, result
+
+
 def test_a_closed_menu_is_not_reported(ai):
     """sMenu keeps a closed menu's cursor: the menu counts only while its window and arrow are still drawn."""
     load("pewter")

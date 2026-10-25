@@ -20,6 +20,8 @@ SETTLE_CAP = 2.0  # seconds a page may take to print; the nurse's YES/NO draws ~
 BUSY_CAP = 5.0    # seconds an unchanged box may hide the game at work; the nurse's heal takes ~3.4 s
 ARROW = 24        # right-hand columns of the box the bobbing ▼ moves in
 FIELD_BOX = 0x03000EB1  # 0 unless a field message box is up; set with the box's text in gStringVar4
+PRINTER_IDLE = 0x02020034 + 0x1B  # sTextPrinters[0].active: 0 once the box's text has printed with no wait for A
+MENU_WAIT = 0.5   # seconds a printed box may take to draw its menu; the PC's comes ~0.3 s after its text
 SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
 MENU_UP = (" - a menu is up: {menu}. `pick <line>` picks a line by its words or number; up and down move the cursor, "
@@ -37,6 +39,7 @@ def flat(text: str, cap: int) -> str:
 
 def menuLine(actions) -> str:
     """A press that leaves a menu up: the box waits on an answer, so its page did not move on."""
+    awaitMenu(actions)
     menu = actions._readChoice()
     if not menu.get("open"):
         return listMenu(actions)
@@ -47,6 +50,20 @@ def listMenu(actions) -> str:
     """A press that leaves a list menu up (the PC's, START, a shop's): its lines and where the cursor is now."""
     menu = actions._readMenu()
     return MENU_UP.format(menu=menus.describe(menu)) if menu else ""
+
+
+def awaitMenu(actions) -> None:
+    """Wait up to MENU_WAIT for a menu the game draws after a box's text (the PC's own): a box that waits for A,
+    or no box, has none coming."""
+    end = time.monotonic() + MENU_WAIT
+    while time.monotonic() < end:
+        try:
+            idle = actions.client.peek(PRINTER_IDLE, 1)[0] == 0
+        except (RuntimeError, OSError, ValueError, IndexError):
+            return
+        if not idle or not Conversation.fieldByte(actions.client) or actions._readMenu() or actions._readChoice()["open"]:
+            return
+        time.sleep(0.05)
 
 
 def ink(frame) -> int:
