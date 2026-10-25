@@ -57,9 +57,9 @@ class LocationTracker:
     # ripper included, not a half-screen of padding - so on those it is simply
     # wrong, and wrong by a different amount per map. 3-0-PalletTown is 24 tiles
     # wide and the town proper is 20 of them, which leaves no room at all for a
-    # 7-column border. Those maps are big enough to template-match, so rather
-    # than measuring 40-odd rips by hand, measureOffset works the correction out
-    # from a screenshot and records it in mapOffsets.json.
+    # 7-column border. The tracker applies no per-map correction: play places
+    # the player by RAM tiles only (locateFromState), so only locatePlayer's
+    # RAM fallback and its agreement warning use this.
     BORDER_OFFSET = (PLAYER_TILE_X, PLAYER_TILE_Y)
 
     # If the best neighbor match is below this, fall back to a full scan.
@@ -107,12 +107,6 @@ class LocationTracker:
         # warning fired first silenced the other for that map forever.
         self._ramDisagreeWarned = set()
         self._mapNameByBankNum = dict(rommaps.need().names)  # the ROM's map list, not mapIds.json (_loadMapIds)
-
-        # mapName -> (dx, dy) correcting RAM coords onto the image grid.
-        self.mapOffsets = {}
-        self._mapOffsetsPath = None
-        self._mapOffsetsRaw = {}
-        self._loadMapOffsets(connectionDataDir)
 
         self.currentMap = None
         self.currentPosition = None  # (x, y) pixel coords of player on the map
@@ -277,128 +271,6 @@ class LocationTracker:
             'source': 'template',
         }
 
-    def _loadMapOffsets(self, connectionDataDir):
-        """Load per-map RAM->image tile overrides: imageTile = ram + (dx, dy).
-
-        Optional; maps with no entry use BORDER_OFFSET, which is right for every
-        rip rendered with the standard camera border.
-        """
-        self._mapOffsetsPath = os.path.join(connectionDataDir, 'mapOffsets.json')
-        if not os.path.exists(self._mapOffsetsPath):
-            return
-        with open(self._mapOffsetsPath, 'r') as f:
-            self._mapOffsetsRaw = json.load(f)
-        for mapName, off in self._mapOffsetsRaw.items():
-            if mapName.startswith('_'):      # comment keys
-                continue
-            if isinstance(off, (list, tuple)) and len(off) == 2:
-                self.mapOffsets[mapName] = (int(off[0]), int(off[1]))
-        if self.mapOffsets:
-            print(f'LocationTracker: {len(self.mapOffsets)} map coordinate '
-                  f'offset(s) loaded.')
-
-    def offsetFor(self, mapName):
-        """The RAM->image correction currently in force for a map."""
-        return self.mapOffsets.get(mapName, self.BORDER_OFFSET)
-
-    def isMatchable(self, mapName):
-        """Whether cv2.matchTemplate can be run against this map at all.
-
-        Purely a size guard - a rip smaller than the screen can't contain the
-        screenshot. Note that no rip currently is, so this excludes nothing: it
-        is emphatically *not* an "is this an interior" test, and callers must not
-        treat a True here as licence to trust the match. A small room's floor
-        repeats, which is exactly the texture that produces a confident match at
-        the wrong offset.
-        """
-        image = self.maps.get(mapName)
-        return (image is not None
-                and image.shape[0] >= self.SCREEN_HEIGHT
-                and image.shape[1] >= self.SCREEN_WIDTH)
-
-    def matchTile(self, screenshotPath, mapName):
-        """Where a screenshot puts the player on one *named* map.
-
-        Unlike locatePlayer this asks no question about identity - the caller
-        already knows which map it is - which is what makes it the primitive for
-        measuring a rip's offset: the answer owes nothing to RAM, so it can be
-        compared against RAM. Returns (tile, confidence), or None when the frame
-        is flat/unreadable, the map can't be matched, or the match is weak.
-        """
-        if not self.isMatchable(mapName):
-            return None
-        screenshot = cv2.imread(screenshotPath)
-        if screenshot is None:
-            return None
-        detail = float(cv2.cvtColor(screenshot, cv2.COLOR_BGR2GRAY).std())
-        if detail < self.MIN_SCREEN_STDDEV:
-            return None
-        best = self._matchAgainst(screenshot, [mapName])
-        if best is None or best[1] < self.MIN_CONFIDENCE:
-            return None
-        _name, confidence, location = best
-        tile = ((location[0] + self.PLAYER_OFFSET_X) // self.TILE_SIZE,
-                (location[1] + self.PLAYER_OFFSET_Y) // self.TILE_SIZE)
-        return tile, confidence
-
-    def measureOffset(self, mapName, tiles, gameState):
-        """Work out a map's true RAM->image offset from matched screenshots.
-
-        `tiles` are image tiles from matchTile on successive captures of the
-        same map. They must agree: the camera scrolls smoothly through a step,
-        so a single capture caught mid-walk lands a tile off, and one sample
-        can't tell that apart from a genuinely mis-framed rip. Two captures that
-        name the same tile mean the player was standing still, and then the gap
-        against RAM is the rip's framing and nothing else.
-
-        Returns the measured (dx, dy), or None if the samples don't agree or
-        there are no RAM coordinates to compare them with.
-        """
-        if not tiles or len({tuple(t) for t in tiles}) != 1:
-            return None
-        player = (gameState or {}).get('player', gameState or {})
-        x, y = player.get('x'), player.get('y')
-        if x is None or y is None:
-            return None
-        tile = tiles[0]
-        return (tile[0] - x, tile[1] - y)
-
-    def recordOffset(self, mapName, offset, persist=True):
-        """Apply a measured offset. True if it changed.
-
-        Writing it out rather than holding it in memory is usually the point:
-        the correction is a property of the rip, not of this session, so
-        measuring it once should fix the map for every later run and for the
-        map editor.
-
-        `persist=False` applies it for this session only, and exists because a
-        wrong offset written to disk is far worse than no offset at all: every
-        later run inherits it, the player's believed tile sits one square off
-        the real one, and the planner confidently routes them into furniture
-        that the grid says is empty. Only a corroborated measurement earns a
-        place in the file; a single-sample guess has to prove itself first.
-        """
-        offset = (int(offset[0]), int(offset[1]))
-        # "Already in force" is not the same as "already saved": a session-only
-        # offset applied earlier must not stop the corroborated measurement that
-        # confirms it from reaching the file.
-        inForce = self.offsetFor(mapName) == offset
-        onDisk = tuple(self._mapOffsetsRaw.get(mapName, ())) == offset
-        if inForce and (not persist or onDisk):
-            return False
-        previous = self.offsetFor(mapName)
-        self.mapOffsets[mapName] = offset
-        if persist:
-            self._mapOffsetsRaw[mapName] = list(offset)
-            if self._mapOffsetsPath:
-                os.makedirs(os.path.dirname(self._mapOffsetsPath), exist_ok=True)
-                with open(self._mapOffsetsPath, 'w') as f:
-                    json.dump(self._mapOffsetsRaw, f, indent=2, sort_keys=True)
-        where = 'Recorded in mapOffsets.json.' if persist else 'This session only.'
-        print(f'LocationTracker: measured {mapName} offset {list(offset)} '
-              f'(was {list(previous)}) - imageTile = ram + offset. {where}')
-        return True
-
     def locateFromState(self, gameState):
         """Fix the player from RAM alone: the tile is RAM x, y, with no offset.
 
@@ -443,9 +315,9 @@ class LocationTracker:
         """Player's (col, row) on the map image, from RAM, or None.
 
         SaveBlock1's x/y are map-local, while the images include the border the
-        map is rendered with, so BORDER_OFFSET converts between them.
-        mapOffsets.json overrides that per map for any rip framed differently,
-        and _checkRamAgreement polices the result as you play.
+        map is rendered with, so BORDER_OFFSET converts between them. It is
+        wrong for rips framed differently (most overworld ones), which is what
+        _checkRamAgreement warns about.
         """
         if not gameState:
             return None
@@ -453,7 +325,7 @@ class LocationTracker:
         x, y = player.get('x'), player.get('y')
         if x is None or y is None:
             return None
-        dx, dy = self.mapOffsets.get(mapName, self.BORDER_OFFSET)
+        dx, dy = self.BORDER_OFFSET
         return (x + dx, y + dy)
 
     def _checkRamAgreement(self, mapName, best, ramTile):
@@ -475,12 +347,10 @@ class LocationTracker:
         drift = max(abs(tile[0] - ramTile[0]), abs(tile[1] - ramTile[1]))
         if drift > 1 and mapName not in self._ramDisagreeWarned:
             self._ramDisagreeWarned.add(mapName)
-            current = self.offsetFor(mapName)
             print(f'LocationTracker: WARNING {mapName} template tile {tile} != '
-                  f'RAM tile {ramTile} under offset {list(current)}. The map '
-                  f'image origin is offset from the game grid; RAM-based fixes '
-                  f'on it will be wrong until it is remeasured (navigator does '
-                  f'that automatically, or use mapIdMapper.py --offset).')
+                  f'RAM tile {ramTile} under offset {list(self.BORDER_OFFSET)}. '
+                  f'The map image origin is offset from the game grid; RAM-based '
+                  f'fixes on it will be wrong.')
 
     def _neighborCandidates(self):
         """Current map + its connection neighbors, in match-priority order."""
