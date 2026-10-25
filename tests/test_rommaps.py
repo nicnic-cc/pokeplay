@@ -121,6 +121,22 @@ def test_fossilsWallOffTheWayNorth(planner, maps):
         maps.show(planner, set())
 
 
+def test_blockersNameTheFossil(planner, maps):
+    """With both fossils in place there is no way from B2F's south side to Route 4 past B1F, and blockers names
+    the fossil the way runs through: told only "no route found", the model wrote that the path was blocked and
+    gave up. Once the fossils are gone the way is open, and nothing is named on a way no object shuts."""
+    b2f, route4 = "1-3-MtMoon_B2F", ("3-22-Route4", (32, 5))
+    assert not planner.planToTile(b2f, (13, 9), *route4)["found"]
+    assert maps.blockers(planner, b2f, (13, 9), *route4) == [(b2f, (13, 7), "a fossil")]
+    assert not planner.planToTile(b2f, (13, 9), *route4)["found"]  # the walls are back
+    assert maps.blockers(planner, b2f, (13, 9), "3-3-CeruleanCity", (107, 3)) == []
+    maps.show(planner, {0x2F, 0x30})
+    try:
+        assert planner.planToTile(b2f, (13, 9), *route4)["found"]
+    finally:
+        maps.show(planner, set())
+
+
 def test_everyItemBallIsAPlace(planner, maps):
     """A ball whose script is not finditem (a starter, a gift, the Silph Scope) is still a place named for what
     it holds: the objective's hint says `goto bulbasaur`, and a wall there knew no such place."""

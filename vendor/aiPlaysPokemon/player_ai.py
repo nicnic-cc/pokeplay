@@ -1336,7 +1336,7 @@ class Actions:
             label, entry = hit
             if not entry["found"]:
                 raise ActionError(f"{label} is known but not reachable from here "
-                                  f"({entry['reason']})")
+                                  f"({self._blockedBy(entry) or entry['reason']})")
             self.lastTarget = label
             result = self.nav.goToTile(entry["map"], entry["tile"],
                                        interact=entry["interact"],
@@ -1368,6 +1368,20 @@ class Actions:
         self.lastTarget = hit[1]
         result = self.nav.goTo(hit[1], maxSteps=self.cfg.moveBudget)
         return self._describeRun(result)
+
+    def _blockedBy(self, entry: dict) -> str:
+        """"the way is blocked by a fossil at (13, 7)" when only object walls shut the way to entry
+        (RomMaps.blockers), else "". States the fact only, never what to do about it (decided 2026-10-24)."""
+        obs = self.observation
+        if obs is None or obs.fix is None:
+            return ""
+        curMap = obs.fix["mapName"]
+        found = rommaps.need().blockers(self.nav.pf, curMap, tuple(obs.fix["tile"]), entry["map"], tuple(entry["tile"]),
+                                   capabilities=self.nav.inferCapabilities(obs.state),
+                                   warpStack=self.nav.warpStack, interact=entry["interact"])
+        return "the way is blocked by " + " and ".join(
+            f"{label} at {tile}" + ("" if m == curMap else f" on {friendlyMapName(m)}")
+            for m, tile, label in found) if found else ""
 
     def _onScreen(self):
         """follow.onScreen, each person named as this turn's PEOPLE NEAR YOU names them."""

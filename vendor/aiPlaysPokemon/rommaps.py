@@ -30,7 +30,8 @@ SCRIPT_LEN = {**_FIXED_LEN, GIVE_MON: 15}
 OBSTACLES = {95: pf.CUTTABLE, 96: pf.SMASHABLE_ROCK, 97: pf.STRENGTH_BOULDER, 109: pf.BLOCKED}  # Snorlax
 PEOPLE = {64: ("Nurse", "pokemon_center"), 88: ("Mom", "pokemon_center"), 68: ("Clerk", "mart"),
           71: ("Professor Oak", "npc"), 76: ("Daisy", "npc"), 72: ("Rival", "npc")}  # by OBJ_EVENT_GFX id
-THINGS = {int(k) for k in json.loads(Path(__file__).with_name("sprites.json").read_text())["things"]}
+SPRITES = json.loads(Path(__file__).with_name("sprites.json").read_text())
+THINGS = {int(k): label for k, label in SPRITES["things"].items()}
 
 # How a warp fires (pokefirered field_control_avatar.c): a door by pressing Up into it from below
 # (TryDoorWarp); arrows and stairs by pressing their way while standing on them (TryArrowWarp); the rest by
@@ -71,6 +72,7 @@ class RomMaps:
         self.names = defaultNames(self.rom)
         self.species = RomReader(romPath)
         self.flagged = []  # (hide flag, map, grid tile, ground, painted, place tile): see show()
+        self.walls = []  # (map, grid tile, ground, label): each object painted as a wall, for blockers()
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
 
@@ -170,6 +172,7 @@ class RomMaps:
                 # objects in Gen 3, not tiles: the layout shows ground. Things never walk, so they are walls
                 # here: seen only live, Mt Moon's fossils turned heal back and forth as they came on screen.
                 grid[y][x] = OBSTACLES.get(obj["graphics"], pf.BLOCKED)
+                self.walls.append((name, (x, y), ground, SPRITES["things"].get(str(obj["graphics"])) or SPRITES["people"][str(obj["graphics"])]))
                 if obj["flag"]:
                     self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], None))
                 continue
@@ -205,6 +208,28 @@ class RomMaps:
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})
         planner._romHidden = hidden
         planner._reachCache.clear()  # reach was flooded on the old grids
+
+    def blockers(self, planner, fromMap, fromTile, toMap, toTile, **kwargs) -> list:
+        """(map, tile, label) of each object wall standing on a way to toTile, when only object walls shut it:
+        the plan is made again with every object wall that stands now (not hidden by show()) lifted to its
+        ground. [] when that plan finds no way either. Mt Moon B2F's fossils shut the way north, and a model
+        told only "no route found" wrote that the path was blocked and gave up."""
+        lifted = [(name, (x, y), ground) for name, (x, y), ground, _ in self.walls
+                  if planner.tileData[name]["tiles"][y][x] != ground]
+        painted = {(name, x, y): planner.tileData[name]["tiles"][y][x] for name, (x, y), _ in lifted}
+        try:
+            for name, (x, y), ground in lifted:
+                planner.tileData[name]["tiles"][y][x] = ground
+            planner._reachCache.clear()
+            plan = planner.planToTile(fromMap, fromTile, toMap, toTile, **kwargs)
+        finally:
+            for (name, x, y), tile in painted.items():
+                planner.tileData[name]["tiles"][y][x] = tile
+            planner._reachCache.clear()
+        if not plan["found"]:
+            return []
+        labels = {(name, *tile): label for name, tile, _, label in self.walls}
+        return [(m, (x, y), labels[m, x, y]) for m, x, y in dict.fromkeys(plan["path"]) if (m, x, y) in painted]
 
     @staticmethod
     def _across(layout, tile):
