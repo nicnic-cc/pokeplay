@@ -4,6 +4,7 @@ Pure logic on fake observations, no emulator: deploy/test-box.sh run tests/test_
 """
 
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -151,6 +152,10 @@ class FakeActions:
 
     def fadeEffect(self):
         return None  # no fake step fades to a full screen
+
+    def _gameDeadline(self, seconds: float):
+        end = time.monotonic() + seconds  # no emulator, so no frames: wall time stands in
+        return lambda: time.monotonic() >= end
 
 
 def openBox() -> Conversation:

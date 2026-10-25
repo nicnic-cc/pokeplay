@@ -17,12 +17,12 @@ READ_IT = ("  Boxes often say where to go or what to do next. Read what it says:
 PRESS_CAP = 200   # characters of the box in one press result
 TOLD_CAP = 400    # characters of the whole conversation in the block
 TOLD_TURNS = 5    # turns after the close that show the block
-SETTLE_CAP = 2.0  # seconds a page may take to print; the nurse's YES/NO draws ~1 s after the A
-BUSY_CAP = 5.0    # seconds an unchanged box may hide the game at work; the nurse's heal takes ~3.4 s
+SETTLE_CAP = 2.0  # game seconds (Actions._gameDeadline) a page may take to print; the nurse's YES/NO draws ~1 s after the A
+BUSY_CAP = 5.0    # game seconds an unchanged box may hide the game at work; the nurse's heal takes ~3.4 s
 ARROW = 24        # right-hand columns of the box the bobbing ▼ moves in
 FIELD_BOX = 0x03000EB1  # 0 unless a field message box is up; set with the box's text in gStringVar4
 PRINTER_IDLE = 0x02020034 + 0x1B  # sTextPrinters[0].active: 0 once the box's text has printed with no wait for A
-MENU_WAIT = 0.5   # seconds a printed box may take to draw its menu; the PC's comes ~0.3 s after its text
+MENU_WAIT = 0.5   # game seconds a printed box may take to draw its menu; the PC's comes ~0.3 s after its text
 SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
 MENU_UP = (" - a menu is up: {menu}. `pick <line>` picks a line by its words or number; up and down move the cursor, "
@@ -72,8 +72,8 @@ def listMenu(actions) -> str:
 def awaitMenu(actions) -> None:
     """Wait up to MENU_WAIT for a menu the game draws after a box's text (the PC's own): a box that waits for A,
     or no box, has none coming."""
-    end = time.monotonic() + MENU_WAIT
-    while time.monotonic() < end:
+    expired = actions._gameDeadline(MENU_WAIT)
+    while not expired():
         try:
             idle = actions.client.peek(PRINTER_IDLE, 1)[0] == 0
         except (RuntimeError, OSError, ValueError, IndexError):
@@ -98,10 +98,10 @@ def boxCrop(client):
         return None
 
 
-def awaitChange(client, crop, wasUp) -> None:
+def awaitChange(actions, crop, wasUp) -> None:
     """Wait while the box looks as it did before the A: the game is at work behind it (the nurse's heal) or closing it."""
-    end = time.monotonic() + BUSY_CAP
-    while time.monotonic() < end:
+    client, expired = actions.client, actions._gameDeadline(BUSY_CAP)
+    while not expired():
         now = boxCrop(client)
         if now is None or not np.array_equal(now, crop) or (wasUp and Conversation.fieldByte(client) == 0):
             return
@@ -118,8 +118,8 @@ def battleStarting(client) -> bool:
 
 def menuAfterPrint(actions) -> bool:
     """Wait for the page to finish printing; True if a YES/NO opened at its end, so the next A would answer it."""
-    last, still, end = None, 0, time.monotonic() + SETTLE_CAP
-    while time.monotonic() < end and still < 2:
+    last, still, expired = None, 0, actions._gameDeadline(SETTLE_CAP)
+    while not expired() and still < 2:
         try:
             frame = _load(actions.client.screenshot())
         except (RuntimeError, OSError, ValueError):
@@ -218,7 +218,7 @@ class Conversation:
                 after = actions._awaitBox(before, after)  # a box that closes and reopens is still talking
             text = self.read(client)
             if text == self.lastHeard and crop is not None:
-                awaitChange(client, crop, wasUp)
+                awaitChange(actions, crop, wasUp)
                 text = self.read(client)
             if wasUp and self.fieldByte(client) == 0:
                 # the game took the box down while its picture fades: the buffer holds the old words, or a menu
