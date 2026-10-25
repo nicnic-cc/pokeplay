@@ -217,6 +217,47 @@ def test_blockersNameEveryWallThatShutsAWay(planner, maps):
     assert not wrong, f"{len(wrong)} of {len(cases)} walls not named, first: {wrong[:5]}"
 
 
+GUARDS = {  # where a map's load script stands a person while flags say so, found in the ROM on 2026-10-25
+    ("3-3-CeruleanCity", (30, 12)), ("3-3-CeruleanCity", (26, 31)), ("3-3-CeruleanCity", (27, 31)),
+    ("3-10-SaffronCity", (33, 31)), ("3-15-FourIsland", (16, 14)), ("30-0-Route25_SeaCottage", (3, 3)),
+    ("33-0-TwoIsland_JoyfulGameCorner", (6, 2)),
+}
+
+
+def test_everyGuardIsAWallWhileHisFlagsSaySo(planner, maps):
+    """Each guard's tile is a wall with his flags as placements() read them, and ground once any one flips."""
+    assert {(name, tile) for _, name, tile, _ in maps.guards} == GUARDS
+    try:
+        for when, name, (x, y), ground in maps.guards:
+            stands = {flag for flag, isSet in when if isSet}
+            maps.show(planner, stands)
+            assert planner.tileData[name]["tiles"][y][x] == BLOCKED, (name, (x, y), when)
+            for flag, _ in when:
+                maps.show(planner, stands ^ {flag})
+                assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), flag)
+    finally:
+        maps.show(planner, set())
+
+
+def test_ceruleanPolicemanShutsTheBurgledHouse(planner, maps):
+    """Cerulean's load script stands the policeman in the burgled house's door until FLAG_GOT_SS_TICKET. Planned as
+    open ground, goto Route 5 stopped on him again and again, told to wait for him to move. blockers may name the
+    Slowbro and lass in the south gap instead: they stand on the same flag, on the shorter way."""
+    cer, route5, ssTicket = "3-3-CeruleanCity", ("3-23-Route5", (15, 0)), 0x234
+    try:
+        maps.show(planner, set())
+        plan = planner.planToTile(cer, (23, 12), *route5)
+        assert (cer, 30, 12) not in (plan["path"] or []), plan["path"]
+        named = {tile for m, tile, _ in maps.blockers(planner, cer, (23, 12), *route5) if m == cer}
+        assert named & {(30, 12), (26, 31), (27, 31)}, named
+        maps.show(planner, {ssTicket})
+        plan = planner.planToTile(cer, (23, 12), *route5)
+        assert plan["found"] and (cer, 30, 12) in plan["path"], plan
+        assert any(m == "7-1-CeruleanCity_House2" for m, *_ in plan["path"]), plan["path"]
+    finally:
+        maps.show(planner, set())
+
+
 def test_everyItemBallIsAPlace(planner, maps):
     """A ball whose script is not finditem (a starter, a gift, the Silph Scope) is still a place named for what
     it holds: the objective's hint says `goto bulbasaur`, and a wall there knew no such place."""

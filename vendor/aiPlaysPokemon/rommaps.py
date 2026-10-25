@@ -26,7 +26,10 @@ ITEM_BALL = 92
 # What a gift ball's script hands over (a starter, the dojo's, Electrode at the Power Plant, the Silph Scope).
 SET_VAR, GIVE_ITEM_VAR = 0x16, 0x8000  # setvar; giveitem's setorcopyvar (FIND_ITEM's 0x1A) loads VAR_0x8000
 SHOW_MON, GIVE_MON, WILD_BATTLE = 0x75, 0x79, 0xB6  # showmonpic, givemon, setwildbattle: species comes first
-SCRIPT_LEN = {**_FIXED_LEN, GIVE_MON: 15}
+# FRLG's own commands past upstream's table (loadhelp .. setmonmetlocation): Cerulean's load script opens with
+# setworldmapflag, and a walk that stops there never reads the policeman's setobjectxyperm.
+SCRIPT_LEN = {**_FIXED_LEN, GIVE_MON: 15, 0xC8: 5, 0xC9: 1, 0xCA: 1, 0xCB: 1, 0xCD: 3, 0xCE: 3, 0xCF: 1, 0xD0: 3,
+              0xD2: 4, 0xD3: 5}
 OBSTACLES = {95: pf.CUTTABLE, 96: pf.SMASHABLE_ROCK, 97: pf.STRENGTH_BOULDER, 109: pf.BLOCKED}  # Snorlax
 PEOPLE = {64: ("Nurse", "pokemon_center"), 88: ("Mom", "pokemon_center"), 68: ("Clerk", "mart"),
           71: ("Professor Oak", "npc"), 76: ("Daisy", "npc"), 72: ("Rival", "npc")}  # by OBJ_EVENT_GFX id
@@ -57,6 +60,61 @@ def _tileType(collision: int, attr: int) -> int:
     return pf.TALL_GRASS if (attr >> 24) & 7 == 1 else pf.WALKABLE  # land encounters, caves included
 
 
+CHECK_FLAG, SET_OBJECT_XY_PERM = 0x2B, 0x63
+TABLE_SCRIPTS = {2, 4}  # MAP_SCRIPT_ON_FRAME_TABLE, ON_WARP_INTO_MAP_TABLE: run on a var's value, not on load
+STANDING = {0, 1, 7, 8, 9, 10} | set(range(0x0D, 0x19))  # MOVEMENT_TYPE_NONE, LOOK_AROUND, FACE_*, ROTATE_*
+
+
+def placements(rom: bytes, bank: int, number: int) -> list:
+    """(local id, tile, when) for each setobjectxyperm in the map's load scripts: the game puts that object there
+    before it appears. when is ((flag, set), ...), the checkflag branches that lead to it; None when a var or a
+    special decides instead, which the planner cannot follow. Cerulean's policeman stands in the burgled house's
+    door until FLAG_GOT_SS_TICKET is set this way, while his ROM entry has him beside it."""
+    base = tiles.ROM_BASE
+    u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
+    u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
+    isPtr = lambda at: base <= at < base + len(rom)
+    table, starts = u32(tiles._header(rom, bank, number) + 8), []
+    while isPtr(table) and rom[table - base]:
+        if rom[table - base] not in TABLE_SCRIPTS:
+            starts.append(u32(table + 1))
+        table += 5
+    out, seen, steps = [], set(), 0
+    queue = [(start, ()) for start in starts if isPtr(start)]
+    while queue and steps < _MAX_SCRIPT_STEPS:
+        pc, when = queue.pop(0)
+        flag = None  # the flag the last checkflag read; any other op may have set the comparison instead
+        while isPtr(pc) and (pc, when) not in seen and steps < _MAX_SCRIPT_STEPS:
+            seen.add((pc, when))
+            steps += 1
+            op = rom[pc - base]
+            if op == SET_OBJECT_XY_PERM:
+                out.append((u16(pc + 1), (u16(pc + 3), u16(pc + 5)), when))
+            if op in _END:
+                break
+            if op in (_CALL, _GOTO):
+                queue.append((u32(pc + 1), when))
+                if op == _GOTO:
+                    break
+                pc += 5
+            elif op in (_GOTO_IF, _CALL_IF):
+                # FALSE (0) after checkflag takes the branch while the flag is clear, TRUE (1) while it is set
+                known = when is not None and flag is not None and rom[pc - base + 1] in (0, 1)
+                isSet = rom[pc - base + 1] == 1
+                queue.append((u32(pc + 2), when + ((flag, isSet),) if known else None))
+                if op == _GOTO_IF:
+                    when = when + ((flag, not isSet),) if known else None
+                pc += 6
+            elif op in SCRIPT_LEN:
+                flag = u16(pc + 1) if op == CHECK_FLAG else None
+                pc += SCRIPT_LEN[op]
+                continue
+            else:
+                break
+            flag = None
+    return out
+
+
 def defaultNames(rom: bytes) -> dict:
     """(bank, number) -> planner name like "3-19-Route1", from pokefirered's data/maps/map_groups.json."""
     groups = json.loads((Path(__file__).with_name("mapnames.json")).read_text())
@@ -73,8 +131,10 @@ class RomMaps:
         self.species = RomReader(romPath)
         self.flagged = []  # (hide flag, map, grid tile, ground, painted, place tile): see show()
         self.walls = []  # (map, grid tile, ground, label): each object painted as a wall, for blockers()
+        self.guards = []  # (((flag, set), ...), map, grid tile, ground): a person placements() stands there
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
+        self.lastFlag = max(f for f, *_ in self.flagged + [w for when, *_ in self.guards for w in when])
 
     def _size(self, bank, number):
         layout = tiles._layout(self.rom, bank, number)
@@ -148,6 +208,7 @@ class RomMaps:
             if ids:
                 data["objectTrainers"][key] = list(ids)
 
+        standing = {}
         for (x, y), (_, behaviour) in layout.items():
             if behaviour == PC:
                 put((x, y), "PC", "pc")
@@ -183,17 +244,28 @@ class RomMaps:
             elif obj["graphics"] in PEOPLE:
                 label, category = PEOPLE[obj["graphics"]]
             else:
+                if obj["movement"] in STANDING:
+                    standing[obj["id"]] = obj
                 continue  # unnamed people are routed round live (Navigator.occupied), not planned to
             if grid[y][x] != pf.WARP:  # one on a warp tile is a scripted visitor, routed round live
                 grid[y][x] = pf.PERSISTENT_OBJECT
             put(self._across(layout, (x, y)), label, category, ids)
             if obj["flag"]:
                 self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], self._across(layout, (x, y))))
+        # Painted only by show(): a guard on a doorstep painted now would drop the door from _connections for good.
+        for localId, (x, y), when in dict.fromkeys(placements(self.rom, bank, number)):
+            obj = standing.get(localId)
+            if obj is None or when is None or not (0 <= x < w and 0 <= y < h):
+                continue
+            when += ((obj["flag"], False),) if obj["flag"] else ()
+            self.guards.append((when, name, (x, y), grid[y][x]))
+            self.walls.append((name, (x, y), grid[y][x], SPRITES["people"].get(str(obj["graphics"]), "someone")))
         return data
 
     def show(self, planner, hidden: set):
-        """Put planner's grids, items and people in step with the game: an object whose hide flag is in hidden
-        (an item ball picked up, a Snorlax gone) is ground, and one whose flag is clear again (after a Load) is back."""
+        """Put planner's grids, items and people in step with the game's set flags, hidden: an object whose hide flag
+        is set (an item ball picked up, a Snorlax gone) is ground, and one whose flag is clear again (after a Load) is
+        back. A guard (placements()) is a wall while its flags say he stands there."""
         if getattr(planner, "_romHidden", None) == hidden:
             return
         if not hasattr(planner, "_romIndex"):
@@ -203,6 +275,9 @@ class RomMaps:
             planner.tileData[name]["tiles"][y][x] = ground if flag in hidden else painted
             if flag in hidden and place:
                 gone.add((name, *place))
+        for when, name, (x, y), ground in self.guards:
+            standsNow = all((flag in hidden) == isSet for flag, isSet in when)
+            planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if standsNow else ground
         items, objects = planner._romIndex
         planner.itemIndex = defaultdict(list, {k: [e for e in v if e not in gone] for k, v in items.items()})
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})
