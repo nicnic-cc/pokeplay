@@ -322,6 +322,34 @@ def test_everyVarGuardIsAWallWhileTheSaveVarsSaySo(planner, maps):
         maps.show(planner, set())
 
 
+def test_everyMovedPersonIsAWallAtHomeWhileNoPlacementHolds(planner, maps):
+    """A standing person a load script moves stands at his ROM tile while none of his placements holds. Left
+    unpainted, Viridian's old man was open ground there once his scene var reached 2."""
+    viridian, oldMan, sceneVar = "3-1-ViridianCity", (21, 6), 0x4051
+    grid = planner.tileData[viridian]["tiles"]
+    try:
+        maps.show(planner, set(), {sceneVar: 2})
+        assert grid[oldMan[1]][oldMan[0]] == BLOCKED
+        maps.show(planner, set(), {sceneVar: 0})
+        assert grid[oldMan[1]][oldMan[0]] != BLOCKED
+        assert len(maps.homes) >= 8, maps.homes
+        for whens, flag, name, (x, y), ground in maps.homes:
+            for when in whens:  # this placement holds: he stands there, not at home
+                vars = {c[0]: c[2] + {0: -1, 2: 1, 5: 1}.get(c[1], 0) for c in when if len(c) == 3}
+                maps.show(planner, {c[0] for c in when if len(c) == 2 and c[1]}, vars)
+                assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), when)
+            flags = {c[0] for w in whens for c in w if len(c) == 2 and not c[1]}
+            vars = {c[0]: 0xFFFF for w in whens for c in w if len(c) == 3}
+            assert not any(rommaps.holds(w, flags, vars) for w in whens), (name, whens)
+            maps.show(planner, flags, vars)
+            assert planner.tileData[name]["tiles"][y][x] == BLOCKED, (name, (x, y), whens)
+            if flag:
+                maps.show(planner, flags | {flag}, vars)
+                assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), "hidden")
+    finally:
+        maps.show(planner, set())
+
+
 def test_tanobyKeyBouldersMoveWithTheirFlag(planner, maps):
     """Sevault Canyon's Tanoby Key load script puts its 7 boulders on new tiles once the puzzle is solved (flag
     0x849): each is a wall where it stands now and its other tile is ground, whichever way the flag is."""

@@ -159,6 +159,7 @@ class RomMaps:
         self.walls = []  # (map, grid tile, ground, label): each object painted as a wall, for blockers()
         self.guards = []  # (when, map, grid tile, ground): a person placements() stands there
         self.still = []  # (hide flag, map, grid tile, ground): an unnamed person who never moves
+        self.homes = []  # (whens, hide flag, map, ROM tile, ground): a guard's own tile while no when holds
         self.moves = []  # (when, hide flag, map, ROM tile, ground, new tile, its ground, painted)
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
@@ -304,20 +305,29 @@ class RomMaps:
             self.guards.append((when, name, (x, y), grid[y][x]))
             self.walls.append((name, (x, y), grid[y][x], SPRITES["people"].get(str(obj["graphics"]), "someone")))
         # Someone who never moves never gets out of the way: planned through, goto stopped on him with "wait for
-        # them to move" (Cerulean). One a load script moves may not stand at his ROM tile, so he is left to live.
-        moved = {localId for localId, *_ in placed}
+        # them to move" (Cerulean). One a load script moves stands at his ROM tile while none of its whens holds
+        # (Viridian's old man once his scene var is 2), and is left to live where anything else decides.
+        moved = defaultdict(list)
+        for localId, _, when in placed:
+            moved[localId].append(when)
         for obj in standing.values():
             x, y = obj["tile"]
-            if obj["id"] not in moved and grid[y][x] in (pf.WALKABLE, pf.TALL_GRASS):
+            whens = moved.get(obj["id"], [])
+            if None in whens or grid[y][x] not in (pf.WALKABLE, pf.TALL_GRASS):
+                continue
+            if whens:
+                self.homes.append((tuple(whens), obj["flag"], name, (x, y), grid[y][x]))
+            else:
                 self.still.append((obj["flag"], name, (x, y), grid[y][x]))
-                self.walls.append((name, (x, y), grid[y][x], SPRITES["people"].get(str(obj["graphics"]), "someone")))
+            self.walls.append((name, (x, y), grid[y][x], SPRITES["people"].get(str(obj["graphics"]), "someone")))
         return data
 
     def show(self, planner, hidden: set, vars: dict | None = None):
         """Put planner's grids, items and people in step with the game's set flags, hidden, and its vars: an object whose hide flag
         is set (an item ball picked up, a Snorlax gone) is ground, and one whose flag is clear again (after a Load) is
-        back. A guard (placements()) is a wall while his flags and vars say he stands there, and so is a still person
-        until his hide flag is set (flag 0: he has none). An object a load script moves while its flags say so
+        back. A guard (placements()) is a wall while his flags and vars say he stands there, and at his ROM tile while
+        they say he stands at none of his placements. A still person is a wall until his hide flag is set (flag 0:
+        he has none). An object a load script moves while its flags say so
         stands at its new tile then and at its ROM tile otherwise."""
         vars = vars or {}
         if getattr(planner, "_romShown", None) == (hidden, vars):
@@ -329,6 +339,11 @@ class RomMaps:
             planner.tileData[name]["tiles"][y][x] = ground if flag in hidden else painted
             if flag in hidden and place:
                 gone.add((name, *place))
+        for whens, flag, name, (x, y), ground in self.homes:  # before guards: one may stand where another lived
+            # a when on a var not read is not known false: he is left to live
+            known = all(c[0] in vars for w in whens for c in w if len(c) == 3)
+            home = known and not (flag and flag in hidden) and not any(holds(w, hidden, vars) for w in whens)
+            planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if home else ground
         for when, name, (x, y), ground in self.guards:
             planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if holds(when, hidden, vars) else ground
         for flag, name, (x, y), ground in self.still:
