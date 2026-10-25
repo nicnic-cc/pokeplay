@@ -114,6 +114,9 @@ class FakeActions:
     def _readChoice(self) -> dict:
         return self.menus[max(self.step, 0)]
 
+    def _readMenu(self):
+        return None  # no list menu: these cases test the box and its YES/NO
+
     def _worldMark(self) -> dict:
         return {"dialog": self.boxes[max(self.step, 0)], "battle": False, "text": "", "ram": (3, 0, 5, 5)}
 
