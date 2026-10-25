@@ -86,6 +86,18 @@ def test_a_box_the_harness_stopped_believing_is_not_told():
     assert closeAndRead(talk, NEW) == ""
 
 
+def test_a_box_from_before_a_battle_is_not_told_after_it():
+    """A trainer's challenge, then the battle: after a win the report quoted the challenge as just told."""
+    talk = Conversation()
+    talk.update(obs(OLD, box=False))
+    talk.update(obs(NEW, box=True))
+    fight = obs(NEW, box=False)
+    fight.inBattle = True
+    talk.update(fight)
+    assert closeAndRead(talk, NEW) == ""
+    assert closeAndRead(talk, NEW) == ""
+
+
 THIRD = "SAILOR: Mind the gulls on the pier."
 
 

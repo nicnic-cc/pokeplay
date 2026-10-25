@@ -797,6 +797,9 @@ class Actions:
         # action in the harness with no undo, so "it worked" is never asserted
         # on the strength of the taps alone.
         self.lastForget: dict | None = None
+        # Battle messages a command waited out or pressed A past before its own taps, for its result: a trainer's
+        # defeat line goes by there and was never seen.
+        self.battleSaid: list[str] = []
         self.met = npcs.Met()       # who the model has talked to
         self.boxes = dialog.Conversation()  # what boxes said
         self.names = offmap.GivenNames()    # no name given twice
@@ -919,6 +922,8 @@ class Actions:
                     text = battleText(self.client)
                 except (MGBAError, ValueError):
                     return  # no witness: tap as before, the next turn's checks say what landed
+                if menu == "" and text and not text.startswith(("What will", "TYPE/")):
+                    self._heardInBattle(text)
                 if menu == "" and text.startswith("What will"):
                     if backedOut:
                         self._gameSleep(BATTLE_RESHOW)
@@ -950,6 +955,12 @@ class Actions:
                 raise ActionError("the battle is over")
         raise ActionError("the battle is still showing a message, not \"What "
                           "will ... do?\" - `press a` moves it on, then try again")
+
+    def _heardInBattle(self, text: str):
+        """Keep a battle message for the command's result: not the healthbox (no pages), nor what the report quoted."""
+        shown = getattr(self.observation, "battleMessage", "")
+        if text not in self.battleSaid and text != shown and battlePages(self.client)[0]:
+            self.battleSaid.append(text)
 
     def _messageWaits(self) -> bool:
         """A battle message waits for A: its page is up and asks nothing (a YES/NO question ends in "?")."""
@@ -2105,8 +2116,18 @@ class Actions:
             raise ActionError(f"unknown command {verb!r}")
         self._requireContext(verb)
         self.lastTarget, self.lastStatus, self.lastItem = "", "", None
-        self.lastForget = None
-        return method(args)
+        self.lastForget, self.battleSaid = None, []
+        try:
+            out = method(args)
+        except ActionError as exc:
+            if self.battleSaid:
+                raise ActionError(f"{exc}{self._battleSaidLine()}") from exc
+            raise
+        return out + self._battleSaidLine() if self.battleSaid else out
+
+    def _battleSaidLine(self) -> str:
+        said = " / ".join(f'"{t}"' for t in self.battleSaid)
+        return f" (before that the battle said: {said})"
 
     def _requireContext(self, verb: str):
         """Refuse a command the report did not offer this turn.

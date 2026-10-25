@@ -237,7 +237,13 @@ class Conversation:
         fresh = self.lastRaw is not None and raw != self.lastRaw
         self.lastRaw = raw
         obs.toldBlock = ""
-        if obs.inBattle or obs.namingOpen:
+        if obs.inBattle:
+            # A box up as a battle starts is a trainer's challenge, and a battle outdates any told block: shown after
+            # it, either reads as what the battle came to. The battle's own words reach the model in battle reports.
+            self.pages, self.told, self.left, self.running = [], [], 0, False
+            self.doubted, self.lastHeard, self.part, self.beforeBox = False, None, 1, raw
+            return
+        if obs.namingOpen:
             return  # not a conversation, and neither ends one
         if obs.dialogDoubted:
             self.doubted = True  # most likely scenery, so its "words" are an earlier box's
