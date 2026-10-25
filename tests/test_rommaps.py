@@ -137,6 +137,50 @@ def test_blockersNameTheFossil(planner, maps):
         maps.show(planner, set())
 
 
+def test_blockersNameEveryWallThatShutsAWay(planner, maps):
+    """Each object wall of every map lifted alone (a boulder, a cut tree, a fossil): where that opens a tile on its
+    map, blockers from beside the wall to that tile names walls, and lifting just those opens the way. Only Mt
+    Moon's fossils were seen live, and a wall blockers missed leaves the model with "no route found". The check
+    lifts the named walls instead of looking for this one: two fossils side by side shut the same gap, and
+    naming either is true."""
+    def paint(tiles_):
+        for (name, x, y), tile in tiles_.items():
+            planner.tileData[name]["tiles"][y][x] = tile
+        planner._reachCache.clear()
+
+    grounds = {(name, x, y): ground for name, (x, y), ground, _ in maps.walls
+               if planner.tileData[name]["tiles"][y][x] != ground}  # standing, not hidden by show()
+    cases = []
+    for (name, x, y), ground in grounds.items():
+        grid, wall = planner.tileData[name]["tiles"], planner.tileData[name]["tiles"][y][x]
+        for dx, dy in tiles.STEP.values():
+            sx, sy = x + dx, y + dy
+            if not (0 <= sy < len(grid) and 0 <= sx < len(grid[0])) or grid[sy][sx] not in WALKABLE_TYPES:
+                continue
+            shut = planner._reachableFrom(name, (sx, sy))
+            paint({(name, x, y): ground})
+            try:
+                gained = planner._reachableFrom(name, (sx, sy)) - shut - {(x, y)}
+            finally:
+                paint({(name, x, y): wall})
+            if gained:
+                cases.append((name, (sx, sy), min(gained), (x, y)))
+                break
+    assert cases
+    wrong = []
+    for name, start, target, wall in cases:
+        found = maps.blockers(planner, name, start, name, target)
+        named = {(m, *tile): planner.tileData[m]["tiles"][tile[1]][tile[0]] for m, tile, _ in found}
+        paint({key: grounds[key] for key in named})
+        try:
+            opened = planner.planToTile(name, start, name, target)["found"]
+        finally:
+            paint(named)
+        if not opened:
+            wrong.append((name, wall, start, target, found))
+    assert not wrong, f"{len(wrong)} of {len(cases)} walls not named, first: {wrong[:5]}"
+
+
 def test_everyItemBallIsAPlace(planner, maps):
     """A ball whose script is not finditem (a starter, a gift, the Silph Scope) is still a place named for what
     it holds: the objective's hint says `goto bulbasaur`, and a wall there knew no such place."""

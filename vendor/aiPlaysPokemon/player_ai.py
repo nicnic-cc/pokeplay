@@ -132,7 +132,7 @@ from objectives import (
     renderObjective,
 )
 from offmap import INTRO_RAM, WHITEOUT_CB2, ramOf
-from pathfinder import BLOCKED, RETURN_TARGET
+from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES
 from screen_state import measure as measureScreen
 from screen_state import yesNoMenu
 
@@ -1378,7 +1378,20 @@ class Actions:
                               f"the places listed in the report.")
         self.lastTarget = hit[1]
         result = self.nav.goTo(hit[1], maxSteps=self.cfg.moveBudget)
+        if result.get("status") == "no_route" and result.get("steps") == 0:
+            blocked = next(filter(None, map(self._blockedBy, self._indexed(hit[1]))), "")
+            if blocked:
+                result = {**result, "reason": blocked}
         return self._describeRun(result)
+
+    def _indexed(self, name: str) -> list:
+        """Each place nav.goTo(name) plans to (Pathfinder.planToLandmark), as {map, tile, interact} for _blockedBy."""
+        pf = self.nav.pf
+        if name in pf.landmarks:
+            return [{"map": pf.landmarks[name]["map"], "tile": pf.landmarks[name]["tile"], "interact": False}]
+        return [{"map": m, "tile": (c, r), "interact": category not in WALK_THROUGH_OBJECT_CATEGORIES}
+                for category, entries in pf.objectIndex.items()
+                for m, c, r, entryName in entries if entryName.lower() == name.lower()]
 
     def _blockedBy(self, entry: dict) -> str:
         """"the way is blocked by a fossil at (13, 7)" when only object walls shut the way to entry
