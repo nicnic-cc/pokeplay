@@ -11,19 +11,17 @@ import inspect
 import follow
 import notes
 import npcs
-import offmap
 
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "_run", "beatenTrainers"),
-    "Actions": ("__init__", "_pressEffect", "_worldMark", "_awaitBox", "_menuTap", "name", "_readChoice", "goto",
-                "_requireNoDialog", "_pressFirst"),
-    "Observation": ("_namingBlock", "_liveRequestBlock"),
+    "Actions": ("_worldMark", "_awaitBox", "_menuTap", "_readChoice", "goto", "_requireNoDialog"),
+    "Observation": ("_liveRequestBlock",),
     "PlayerAI": ("observe", "step", "_perform", "_record", "_objectiveBlock"),
     "Brain": ("__init__", "decide", "_chat"),
 }
 # Seams the patches rely on: class.method -> what it must still call or read.
-SEAMS = {"Actions.press": "_pressFirst", "Actions.name": "_onNamed", "PlayerAI._log": "self._record("}
+SEAMS = {"PlayerAI._log": "self._record("}
 
 
 class _Spy:
@@ -39,11 +37,6 @@ class _Spy:
 
     def __getattr__(self, name):
         return getattr(self._client, name)
-
-
-def _onNamed(self, state: dict, result: dict) -> None:
-    """The seam name calls after the keyboard accepted a name: no later name may repeat it."""
-    self.names.add(result["name"])
 
 
 UNNOTE = ("unnote", "unnote <words from a note>",
@@ -151,10 +144,6 @@ def _check(player_ai):
         if method is None or seam not in inspect.getsource(method):
             raise RuntimeError(f"upstream dropped the call to {seam} in player_ai.{key}: put it back in "
                                f"vendor/aiPlaysPokemon")
-    # a substring check can't tell: upstream's _pressEffect already has a local named after
-    if "after" not in inspect.signature(player_ai.Actions._pressEffect).parameters:
-        raise RuntimeError("upstream dropped the after parameter of player_ai.Actions._pressEffect: put it "
-                           "back in vendor/aiPlaysPokemon")
 
 
 def install(player_ai):
@@ -185,64 +174,10 @@ def install(player_ai):
         player_ai.FUZZY_POOL.append(word)
     player_ai.WALK_VERBS.add("talk")  # a talk that went nowhere counts toward the stuck check, as goto does
 
-    Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
-    pressFirst = Actions._pressFirst
-
-    @functools.wraps(pressFirst)
-    def _pressFirst(self, button, times, before):
-        """The black screen after a blackout (offmap.throughScurry) comes before a text box's press."""
-        if (mark := offmap.throughScurry(self, button)) is not None:
-            return f"pressed {button}" + self._pressEffect(mark)
-        return pressFirst(self, button, times, before)
-
-    Actions._pressFirst = _pressFirst
+    Actions, PlayerAI = player_ai.Actions, player_ai.PlayerAI
     Actions.unnote = _makeUnnote(player_ai)
     Actions.talk = _makeTalk(player_ai)  # execute runs getattr(actions, verb): no other attribute may take a verb's name
     Actions.goto = _makeGoto(player_ai)
-
-    pressEffect = Actions._pressEffect
-
-    @functools.wraps(pressEffect)
-    def _pressEffect(self, before, after=None):
-        """Read the world once; an off-map press gets its own answer, else upstream's gets the same after."""
-        after = self._worldMark() if after is None else after
-        if before is None or after is None:
-            return ""
-        return offmap.pressEffect(before["ram"], after["ram"]) or pressEffect(self, before, after)
-
-    Actions._pressEffect = _pressEffect
-    Actions._onNamed = _onNamed
-
-    name = Actions.name
-
-    @functools.wraps(name)
-    def _name(self, args: list) -> str:
-        """A name already in use is refused before the keyboard types it."""
-        obs = self.observation
-        wanted = " ".join(args).strip()
-        if obs is not None and obs.namingOpen and wanted and (clash := self.names.clash(
-                obs.state, wanted, offmap.heldNames(self.client))):
-            raise player_ai.ActionError(clash)
-        return name(self, args)
-
-    Actions.name = _name
-
-    init = Actions.__init__
-
-    @functools.wraps(init)
-    def _init(self, *args, **kwargs):
-        init(self, *args, **kwargs)
-        self.names = offmap.GivenNames()          # no name given twice
-
-    Actions.__init__ = _init
-
-    naming = Observation._namingBlock
-
-    @functools.wraps(naming)
-    def _namingBlock(self):
-        return offmap.namingBlock(self.state, self.namingSoFar) or naming(self)
-
-    Observation._namingBlock = _namingBlock
 
     objectiveBlock = PlayerAI._objectiveBlock
 
@@ -285,8 +220,6 @@ def install(player_ai):
     @functools.wraps(observe)
     def _observe(self):
         obs = observe(self)
-        offmap.markOffMap(obs, obs.state)  # title and intro are not the map
-        self.actions.boxes.update(obs)  # after markOffMap, which can open a box: moves into observe with it
         if self.memory is not None:  # after observe: its objective block has advanced the walkthrough
             mapName = player_ai.friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
             self.memory.place = notes.where(mapName, self.book.current(self.memory))

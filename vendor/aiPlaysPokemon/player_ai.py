@@ -79,6 +79,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
 
 import dialog
 import npcs
+import offmap
 import ollama
 import rommaps
 import tiles
@@ -771,6 +772,7 @@ class Actions:
         self.lastForget: dict | None = None
         self.met = npcs.Met()       # who the model has talked to
         self.boxes = dialog.Conversation()  # what boxes said
+        self.names = offmap.GivenNames()    # no name given twice
 
     # ---- primitives -------------------------------------------------------
 
@@ -899,7 +901,11 @@ class Actions:
         before = self._worldMark()
         if before is not None:
             before["pressed"] = button.title()  # _cursorMoved tells a direction at an edge
-        if (first := self._pressFirst(button, times, before)) is not None:
+        # the black screen after a blackout (offmap.throughScurry) comes before a text box's press
+        if (mark := offmap.throughScurry(self, button)) is not None:
+            self.nav.facing = None
+            return f"pressed {button}" + self._pressEffect(mark)
+        if (first := self.boxes.press(self, button, times, before)) is not None:
             self.nav.facing = None
             return first
         self._menuTap(button, times)
@@ -911,10 +917,6 @@ class Actions:
         self.nav.facing = title if title in DIRECTIONS else None
         label = f"pressed {button}" + (f" x{times}" if times > 1 else "")
         return label + self._pressEffect(before)
-
-    def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
-        """A press while a text box is up, read page by page (dialog.Conversation.press); None: an ordinary press."""
-        return self.boxes.press(self, button, times, before)
 
     def _worldMark(self) -> dict | None:
         """The two things a button press can change: where you are, and whether
@@ -981,6 +983,8 @@ class Actions:
             after = self._worldMark()
         if before is None or after is None:
             return ""
+        if said := offmap.pressEffect(before["ram"], after["ram"]):
+            return said
         after = self._awaitBox(before, after)
         if after["battle"] and not before["battle"]:
             return " - a battle started"
@@ -1641,6 +1645,8 @@ class Actions:
         wanted = " ".join(args).strip()
         if not wanted:
             raise ActionError("name needs the name to type, e.g. `name sprout`")
+        if clash := self.names.clash(obs.state, wanted, offmap.heldNames(self.client)):
+            raise ActionError(clash)
         try:
             result = Keyboard(self.client).enter(wanted)
         except NamingError as exc:
@@ -1649,11 +1655,8 @@ class Actions:
         if not result["confirmed"]:
             return (f"typed {result['name']!r}{note}, but the keyboard is still "
                     f"open - check the screen and press A to accept it")
-        self._onNamed(obs.state, result)
+        self.names.add(result["name"])
         return f"named it {result['name']!r}{note} and confirmed"
-
-    def _onNamed(self, state: dict, result: dict) -> None:
-        pass
 
     # ---- learning a move --------------------------------------------------
 
@@ -2355,6 +2358,8 @@ class Observation:
              f"{MENU_ESCAPE_TURNS} turns, the harness closes it for you.")])
 
     def _namingBlock(self) -> str:
+        if intro := offmap.namingBlock(self.state, self.namingSoFar):
+            return intro
         lines = ["THE GAME IS ASKING YOU TO NAME SOMETHING.",
                  ("  An on-screen keyboard is up. Do NOT try to walk or to press "
                  "letters one at a time - that is how a Pokemon ends up called "
@@ -3383,6 +3388,8 @@ class PlayerAI:
                                         self._repeatAlert(),
                                         self._stuckNote) if n)
         _boxToNote(obs)
+        offmap.markOffMap(obs, state)  # title and intro are not the map
+        self.actions.boxes.update(obs)  # after markOffMap, which can open a box
         return obs
 
     # ---- what is on screen ------------------------------------------------
