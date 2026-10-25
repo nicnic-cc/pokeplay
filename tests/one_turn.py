@@ -5,6 +5,8 @@ In a test box (deploy/test-box.sh): docker exec -w /repo pp-test-1 python3 tests
 e.g. one_turn.py bedroom a, or one_turn.py bedroom goto Pallet Town
 --save NAME writes the game as it is after the press to tests/states/NAME.ss0, so that moment can be replayed.
 Several commands in a row, inspected between them: tests/hold.py.
+Unlike the live runner, which plays a command against the observation of the report the model read, the command here
+runs against an observation taken just before it: what moved on in between counts as already reported.
 """
 
 import argparse
