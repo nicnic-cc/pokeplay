@@ -24,6 +24,7 @@ def test_same_nickname_switches_to_the_named_species(name):
     ai.actions.observation = obs
     result = ai._perform("switch", name.split(), obs)
     assert "party slot 2" in result, result
+    assert "NOODLE (ZUBAT) (party slot 2) is out now" in result, result
     for _ in range(40):  # the send-out animation
         if _active(ai).upper() == "ZUBAT":
             break
@@ -39,7 +40,7 @@ def test_switching_back_finds_the_first_one_where_the_menu_moved_it():
             obs = ai.observe()
             ai.actions.observation = obs
             result = ai._perform("switch", [name], obs)
-            if "switching to" in result:
+            if "is out now" in result:
                 break
             time.sleep(0.5)
         for _ in range(40):
@@ -47,6 +48,7 @@ def test_switching_back_finds_the_first_one_where_the_menu_moved_it():
                 break
             time.sleep(0.5)
         assert _active(ai).upper() == species, result
+        assert f"({species}) (party slot" in result, result
 
 
 def test_the_one_already_out_is_refused():

@@ -151,6 +151,7 @@ BATTLE_RESHOW = 0.6
 BACK_OUT_PRESSES = 4  # B taps a battle command spends closing menus: summary, party menu, back to the action menu
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
+SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
 
 # How many characters of an open text box the report quotes.
 DIALOG_TEXT_CAP = 400
@@ -1185,8 +1186,32 @@ class Actions:
         self._menuTap("A")
         self._gameSleep(BAG_MENU_DELAY)
         self._menuTap("A")
-        return (f"switching to {name} (party slot {index + 1}) - check the next "
-                f"screenshot, the party menu may still be open")
+        # The report taken right after showed the old Pokemon mid-animation and
+        # read as a hung switch, so wait for the new one to be out.
+        wanted, now = party[index], {}
+        expired = self._gameDeadline(SWITCH_WAIT)
+        while not expired():
+            time.sleep(MENU_TAP_DELAY)
+            try:
+                state = self.client.game_state()
+            except (MGBAError, ValueError):
+                continue
+            now = (state.get("battle") or {}).get("player_active") or {}
+            if all(wanted.get(k) == now.get(k) for k in ("species", "nickname", "level")):
+                label = f"{wanted.get('nickname') or wanted.get('species', '?')} ({wanted.get('species', '?')})"
+                return f"switched: {label} (party slot {index + 1}) is out now"
+            if not state.get("in_battle"):
+                return f"the battle ended before {name} was sent out"
+        out = now.get("nickname") or now.get("species") or "nobody"
+        try:
+            menu = battleMenu(self.client.screen().get("callback2"))
+            text = battleText(self.client)
+        except (MGBAError, ValueError):
+            menu, text = None, ""
+        onScreen = (f"the {menu} is open" if menu
+                    else f'the battle says "{text}"' if text else "")
+        return (f"the switch did not land: {out} is still out"
+                + (f" and {onScreen}" if onScreen else ""))
 
     def _battleMenuRow(self, index: int) -> int:
         """The party menu row in battle of party slot `index` (see BATTLE_PARTY_ORDER)."""
