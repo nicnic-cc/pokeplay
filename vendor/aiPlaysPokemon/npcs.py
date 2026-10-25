@@ -180,7 +180,8 @@ class Met:
 def report(people, ram, names=None, talked=None, signs=()) -> str:
     """People within NEAR tiles of the player, nearest first, each by names[localId] and marked when not in
     talked (local ids), then things (item balls, signs) in a block of their own, since talk skips them; empty
-    when there are none. A beaten trainer was talked to."""
+    when there are none. A beaten trainer was talked to. The things block has one general line: nothing names
+    a map or a fossil, or says a thing can be taken or opens a way (decided 2026-10-24, user)."""
     names = names or {}
     lines, things = [], []
     for label, tile, *_ in signs:  # follow.signs: map events, not objects
