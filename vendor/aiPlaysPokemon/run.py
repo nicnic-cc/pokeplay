@@ -337,6 +337,8 @@ def loadNewest(runner: Runner, states: Path):
 # Every RAM address and screen id the harness reads was measured on LeafGreen (U) v1.1.
 # The GBA header holds the game code at 0xAC and the version byte at 0xBC.
 GAME_CODE, VERSION = b"BPGE", 1
+# deploy/start.sh restarts the runner after any other non-zero exit. A wrong ROM stays wrong, so it stops on this one.
+ROM_REFUSED = 3
 
 
 def romProblem(romPath: str | None) -> str | None:
@@ -360,7 +362,7 @@ def main(argv=None) -> int:
     args = parseArgs(argv)
     if problem := romProblem(os.environ.get("ROM")):
         print(f"refusing to play: {problem}")
-        return 1
+        return ROM_REFUSED
     cfg = player_ai.buildConfig(argparse.Namespace(**{**vars(args), "port": args.mgba_port}))
     try:
         player = player_ai.PlayerAI(cfg)

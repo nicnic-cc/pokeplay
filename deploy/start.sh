@@ -17,12 +17,16 @@ until xdotool search --name '^Scripting$' >/dev/null 2>&1; do sleep 0.5; done
 xdotool search --name '^Scripting$' windowmove %@ 3000 3000
 
 # The model plays on its own (run.py, control API on 127.0.0.1:8091) when MODEL and OLLAMA_HOST are set.
-# Exit 0 means POST /stop, so it stays stopped; a crash, a kill or a lost model restarts it after 5 s.
+# Exit 0 means POST /stop, so it stays stopped. Exit 3 (run.py ROM_REFUSED) means a wrong ROM, which a retry can't fix.
+# Any other exit (a crash, a kill or a lost model) restarts it after 5 s.
 # The wait doubles (up to 60 s) only while it keeps dying within a minute; a run that lasted resets it.
 # Only the first start loads the newest saved state (the box just booted); a restart would roll the live game back.
 if [ -n "${MODEL:-}" ] && [ -n "${OLLAMA_HOST:-}" ]; then
   (cd /app; wait=5; first=--load-newest; began=$(date +%s)
-   until python3 -u /app/run.py --model "$MODEL" --ollama-host "$OLLAMA_HOST" $first; do
+   while :; do
+     code=0; python3 -u /app/run.py --model "$MODEL" --ollama-host "$OLLAMA_HOST" $first || code=$?
+     [ "$code" -eq 0 ] && break
+     [ "$code" -eq 3 ] && { echo "runner refused the ROM, not restarting"; break; }
      [ $(($(date +%s) - began)) -gt 60 ] && wait=5
      first=""; echo "runner exited, restarting in ${wait}s"; sleep "$wait"; began=$(date +%s); wait=$((wait * 2 > 60 ? 60 : wait * 2))
    done) &
