@@ -1186,7 +1186,7 @@ class Actions:
         ram = self.nav._ramPos()
         self.met.check(self.client, self.memory, npcs.read(self.client, ram), ram, True)  # who opened it
         menu = dialog.menuLine(self)
-        if menu and self.boxes.fieldByte(self.client) == 0:
+        if menu and self.boxes.fieldByte(self.client) == 0 and not dialog.drawn(self.client):
             return menu  # a menu with no message box (START): gStringVar4 holds no words of it
         said = self.boxes.heard(self.client)  # the box's words, else the plain line
         if menu:  # a question waits: its page did not move on
@@ -2560,9 +2560,11 @@ class Observation:
         return "\n".join(lines)
 
     def _listMenuBlock(self) -> str:
+        says = [f'  The text box says: "{" ".join(self.dialogText.split())[:DIALOG_TEXT_CAP]}"'] if self.dialogText else []
         return "\n".join([
             "THE GAME IS HOLDING YOU: A MENU IS UP. YOU CANNOT WALK UNTIL IT CLOSES.",
             f"  {menus.describe(self.menu)}",
+            *says,
             ("  `pick <line>` picks a line by its words or number, e.g. `pick 2`. Up and down move the cursor, "
             "A picks the line it is on, B backs out.")])
 
@@ -3404,8 +3406,8 @@ class PlayerAI:
             obs.held = not obs.dialogOpen
             obs.dialogOpen, obs.dialogDoubted = True, False
             obs.noDialogNotice = False
-            if obs.held:
-                obs.dialogText, obs.dialogTextLive = "", False
+            if obs.held:  # gStringVar4 is no box's words here, but a menu's help may be drawn in the box
+                obs.dialogText, obs.dialogTextLive = dialog.drawn(self.client), False
         if not inBattle and not obs.namingOpen and not obs.menuScreen:
             obs.menu = self.actions._readMenu()
             if obs.menu and obs.choiceOpen and len(obs.menu["lines"]) == 2:
@@ -3688,7 +3690,7 @@ class PlayerAI:
             obs.noDialogNotice = self._lastActionWasAdvance()
             return
 
-        obs.dialogText = (screen or {}).get("dialog_text", "") or ""
+        obs.dialogText = dialog.words(self.client, (screen or {}).get("dialog_text", "") or "")
 
         # The trust window. A conversation that is going somewhere redraws its
         # box on every press, and ends by letting the player move again. If

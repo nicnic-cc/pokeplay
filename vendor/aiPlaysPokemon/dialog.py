@@ -4,6 +4,7 @@ Upstream reports a box as an obstacle ("press A until it is gone") and forgets t
 Actions keeps the words through this module: in each press result, and in a block after the conversation ends.
 """
 
+import struct
 import time
 
 import menus
@@ -35,6 +36,21 @@ BUSY = " - the box has not changed yet; the game is busy behind it, press A agai
 def flat(text: str, cap: int) -> str:
     out = " ".join((text or "").split())
     return out if len(out) <= cap else out[:cap - 3] + "..."
+
+
+def drawn(client) -> str:
+    """The words drawn in the message box (menus.boxText), "" when unread."""
+    try:
+        return menus.boxText(client)
+    except (RuntimeError, OSError, ValueError, struct.error):
+        return ""
+
+
+def words(client, stored: str) -> str:
+    """The box's words. gStringVar4 (stored) holds every page of a message, so it stands while the drawn page is
+    part of it; a menu's help is printed straight from the ROM, so then the drawn words are the box's."""
+    now = drawn(client)
+    return now if now and " ".join(now.split()) not in " ".join((stored or "").split()) else stored
 
 
 def menuLine(actions) -> str:
@@ -129,7 +145,7 @@ class Conversation:
     @staticmethod
     def read(client) -> str:
         try:
-            return client.screen().get("dialog_text") or ""
+            return words(client, client.screen().get("dialog_text") or "")
         except (RuntimeError, OSError, ValueError):  # MGBAError is a RuntimeError; a refused read must not fail the press
             return ""
 
@@ -227,8 +243,9 @@ class Conversation:
         # A real box has gStringVar4 text; dialogTextLive marks a battle message, read live (harness words go to NOTE).
         real = obs.dialogOpen and bool(obs.dialogText) and not obs.dialogTextLive
         if real:
-            if fresh or obs.dialogText == self.lastHeard:
-                obs.dialogTextLive = True  # changed or heard text is current, so upstream's "may be older" hedge stays off
+            if fresh or obs.dialogText == self.lastHeard or obs.dialogText != raw:
+                # changed, heard or read off the box itself (not gStringVar4): current, so upstream's hedge stays off
+                obs.dialogTextLive = True
             if obs.dialogText != self.beforeBox:
                 self.add(obs.dialogText)
             self.running = True

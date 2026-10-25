@@ -28,6 +28,7 @@ ROM_BASE = 0x08000000
 ARROW = 0xEF          # ▶, gText_SelectorArrow2: Menu_RedrawCursor draws it at (left, top + cursor * optionHeight)
 SPACE_GAP = 4         # blank columns between two glyphs' ink that mean a space; letters leave 1 to 3
 GLYPHS = 512
+BOX_FONT, BOX_LINES = 2, (1, 16)  # the message box's font and the top row of each line: y 1, then 1 + 14 + 1
 
 # fontId: (glyph table, width table, tiles across, tiles down, rows drawn), from pokefirered src/text.c.
 # The tables sit in the ROM in source order; each widths table follows its glyphs.
@@ -119,6 +120,41 @@ def text(codes: list) -> str:
     return "".join("?" if c is None else GEN3_DECODE.get(c, "?") for c in codes).strip()
 
 
+def _window(client, windowId: int) -> np.ndarray | None:
+    """The window's pixels as colour indices, or None while it is not allocated."""
+    bg, _, _, across, down, _, _, data = struct.unpack(
+        "<6BHI", client.peek(WINDOWS + WINDOW_SIZE * windowId, WINDOW_SIZE))
+    if bg == 0xFF or not data or not across or not down:
+        return None
+    return _pixels(client.read_range(data, 32 * across * down), across, down)
+
+
+def _ink(band: np.ndarray) -> np.ndarray:
+    return band != np.bincount(band.ravel()).argmax()
+
+
+def boxText(client) -> str:
+    """The words drawn in the message box now, "" when it is not up or a line does not read in full (mid-scroll).
+
+    Some text goes into the box straight from the ROM, never through gStringVar4: a menu's help for its cursor's
+    line (the PC's), "party full". The box is window 0, two lines of FONT_NORMAL (pokefirered
+    AddTextPrinterParameterized2), the first at BOX_LINES[0], each next one a letter's height plus one below.
+    """
+    pixels = _window(client, 0)
+    if pixels is None:
+        return ""
+    glyphs = _font(BOX_FONT, len(tiles._rom()))
+    lines = []
+    for y in BOX_LINES:
+        codes = readLine(_ink(pixels[y:y + BOX_LINES[1] - BOX_LINES[0]]), glyphs)
+        if codes and codes[-1] is None:
+            codes = codes[:-1]  # the ▼ a page that waits for A draws after its last letter
+        if None in codes:
+            return ""
+        lines.append(text(codes))
+    return " ".join(line for line in lines if line)
+
+
 def read(client) -> dict | None:
     """{"lines": [...], "cursor": k} for the menu on screen, or None with no menu up.
     A line the font cannot read in full is "" (the report then says only which line the cursor is on)."""
@@ -126,11 +162,9 @@ def read(client) -> dict | None:
         "<BBbbbBBBB", client.peek(MENU, 9))
     if fontId not in FONTS or not 0 <= windowId < WINDOW_COUNT or not low <= cursor <= high or optionHeight == 0:
         return None
-    bg, _, _, across, down, _, _, data = struct.unpack(
-        "<6BHI", client.peek(WINDOWS + WINDOW_SIZE * windowId, WINDOW_SIZE))
-    if bg == 0xFF or not data or not across or not down:
+    pixels = _window(client, windowId)
+    if pixels is None:
         return None  # the window is gone: the menu closed
-    pixels = _pixels(client.read_range(data, 32 * across * down), across, down)
     glyphs = _font(fontId, len(tiles._rom()))
     lines, arrows = [], []
     for i in range(high + 1):
@@ -138,8 +172,7 @@ def read(client) -> dict | None:
         if y >= pixels.shape[0]:
             return None  # sMenu does not fit this window: it is an old menu's, and the window another's
         band = pixels[y:y + optionHeight, left:]
-        ink = band != np.bincount(band.ravel()).argmax()
-        codes = readLine(ink, glyphs)
+        codes = readLine(_ink(band), glyphs)
         arrows.append(bool(codes) and codes[0] == ARROW)
         if arrows[-1]:
             codes = codes[1:]

@@ -336,6 +336,29 @@ def test_a_press_result_names_a_menu_the_game_draws_after_its_box(ai):
     assert "[WITHDRAW POKéMON] / DEPOSIT POKéMON" in result, result
 
 
+def test_a_menus_help_in_the_box_is_what_the_box_says(ai):
+    """The PC prints its cursor line's help into the box from the ROM: gStringVar4 kept "Storage System opened"."""
+    load("pc_storage_box")
+    ai.actions.observation = ai.observe()
+    result = ai.actions.execute("press", ["b", "2"])
+    assert "You can withdraw a POKéMON if you have any in a BOX." in result, result
+    assert "opened" not in result, result
+    time.sleep(1.0)  # a model's turn: the menu drops taps just after it redraws
+    ai.actions.observation = ai.observe()
+    down = ai.actions.execute("press", ["down"])
+    report = ai.observe().render(ai.cfg, [])
+    assert "You can deposit your party POKéMON in any BOX." in report, (down, report[:1500])
+
+
+@pytest.mark.parametrize("state", ["intro_oak", "nurse_welcome", "nurse_yesno"])
+def test_the_box_read_off_its_window_is_a_page_of_gstringvar4(ai, state):
+    """menus.boxText reads the box's pixels: on a box from gStringVar4 it must read that box's page back."""
+    load(state)
+    drawn = menus.boxText(ai.client)
+    stored = " ".join(ai.client.screen()["dialog_text"].split())
+    assert drawn and drawn in stored, (drawn, stored)
+
+
 def test_a_closed_menu_is_not_reported(ai):
     """sMenu keeps a closed menu's cursor: the menu counts only while its window and arrow are still drawn."""
     load("pewter")
