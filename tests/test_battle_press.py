@@ -1,6 +1,6 @@
-"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close.
+"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close. A trainer's "sent out" message is quoted without its pause code.
 
-Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE) and party_wiped:
+Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped and greg_intro_box:
 deploy/test-box.sh run tests/test_battle_press.py
 """
 
@@ -97,6 +97,20 @@ def test_the_a_that_ends_the_battle_says_so():
         if not ai.client.game_state().get("in_battle"):
             break
     assert "battle is over" in results[-1], results
+
+
+def test_sent_out_is_quoted_without_its_pause():
+    """"sent out WEEDLE!" ends in a PAUSE whose argument byte was quoted as a stray "?"."""
+    ai = newPlayer()
+    loadState(ai, "greg_intro_box")
+    results = []
+    for _ in range(5):  # the box's text, the battle intro, then sent out: how many As depends on the print
+        obs = ai.observe()
+        ai.actions.observation = obs
+        results.append(ai._perform("press", ["a"], obs))
+        if "sent out" in results[-1]:
+            break
+    assert '"BUG CATCHER GREG sent out WEEDLE!"' in results[-1], results
 
 
 @pytest.mark.parametrize("delay", [0.0, 2.0])  # still black before the warp; the text half printed

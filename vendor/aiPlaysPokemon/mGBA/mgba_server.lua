@@ -462,6 +462,11 @@ end
 --- Decode Gen 3 *message* text, which readGen3String cannot handle.
 ---
 --- Names are plain characters terminated by 0xFF. Dialog is not: it carries
+--- Argument bytes after each 0xFC code 0x00-0x18, from GetExtCtrlCodeLength in
+--- pokefirered's string_util.c (its table counts the code byte too). Codes past
+--- the table take none, as there. Mirrors GEN3_EXT_CTRL_ARGS in mgba_client.py.
+local EXT_CTRL_ARGS = { [0] = 0, 1, 1, 1, 3, 1, 1, 0, 1, 0, 0, 2, 1, 1, 1, 0, 2, 1, 1, 1, 1, 0, 0, 0, 0 }
+
 --- line breaks, page breaks and formatting codes inline, so the name reader
 --- turns most of a message into "?" characters. This reader translates the
 --- structural codes into whitespace and reports where the message pauses for
@@ -469,10 +474,7 @@ end
 ---
 --- Returns (text, info) where info = { page_breaks, scrolls, placeholders }.
 ---
---- Caveat: 0xFC takes a variable number of parameter bytes depending on which
---- control it introduces, and we only skip the code byte plus one parameter.
---- The controls FR/LG uses in ordinary field dialog fit that shape; an exotic
---- one would leak a stray character rather than desync the whole string.
+--- A 0xFC control and its arguments (EXT_CTRL_ARGS) print nothing.
 local function readGen3Text(addr, maxLen)
     local chars = {}
     local info  = { page_breaks = 0, scrolls = 0, placeholders = 0 }
@@ -496,7 +498,7 @@ local function readGen3Text(addr, maxLen)
             info.placeholders = info.placeholders + 1
             i = i + 1                      -- skip the buffer-id argument
         elseif b == GEN3_EXT_CTRL then
-            i = i + 1                      -- skip control id (see caveat)
+            i = i + 1 + (EXT_CTRL_ARGS[emu:read8(addr + i + 1)] or 0)
         else
             chars[#chars + 1] = GEN3_CHARS[b] or "?"
         end

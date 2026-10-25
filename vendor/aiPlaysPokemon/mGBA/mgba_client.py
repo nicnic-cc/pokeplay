@@ -78,6 +78,10 @@ GEN3_TERMINATOR = 0xFF    # end of string
 GEN3_NEWLINE = 0xFE       # line break
 GEN3_PLACEHOLDER = 0xFD   # gStringVarN slot; consumes 1 argument byte
 GEN3_EXT_CTRL = 0xFC      # colour/font/delay; consumes argument bytes
+# Argument bytes after each 0xFC code 0x00-0x18, from GetExtCtrlCodeLength in
+# pokefirered's string_util.c (its table counts the code byte too). Codes past
+# the table take none, as there. Mirrored as EXT_CTRL_ARGS in mgba_server.lua.
+GEN3_EXT_CTRL_ARGS = (0, 1, 1, 1, 3, 1, 1, 0, 1, 0, 0, 2, 1, 1, 1, 0, 2, 1, 1, 1, 1, 0, 0, 0, 0)
 GEN3_PAGE_BREAK = 0xFB    # wait for A, clear box
 GEN3_SCROLL = 0xFA        # wait for A, scroll up
 
@@ -112,8 +116,8 @@ def gen3_decode(data: bytes, stop_at_terminator: bool = True) -> str:
 def gen3_decode_text(data: bytes) -> str:
     """Gen 3 message text -> ASCII, translating control codes to whitespace.
 
-    Mirrors readGen3Text() in mgba_server.lua. Same caveat: 0xFC's parameter
-    length varies and we assume one byte.
+    Mirrors readGen3Text() in mgba_server.lua. A 0xFC control and its
+    arguments (GEN3_EXT_CTRL_ARGS) print nothing.
     """
     out, i = [], 0
     while i < len(data):
@@ -126,7 +130,8 @@ def gen3_decode_text(data: bytes) -> str:
             out.append("{VAR}")
             i += 1
         elif b == GEN3_EXT_CTRL:
-            i += 1
+            code = data[i + 1] if i + 1 < len(data) else 0
+            i += 1 + (GEN3_EXT_CTRL_ARGS[code] if code < len(GEN3_EXT_CTRL_ARGS) else 0)
         else:
             out.append(GEN3_DECODE.get(b, "?"))
         i += 1
