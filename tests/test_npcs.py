@@ -14,14 +14,11 @@ ROOT = Path(__file__).parent.parent
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
 for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking"):
     sys.path.insert(0, str(p))
-import hooks
 import navigator as navmod
 import npcs
-import player_ai
 from navigator import BLOCKED_LIMIT, Navigator
 from pathfinder import BLOCKED, Pathfinder
 
-hooks.install(player_ai)  # as harness/run.py does
 PF = Pathfinder()
 TOWN = "3-0-PalletTown"
 BANK, NUMBER = 3, 0

@@ -1,5 +1,5 @@
-"""hooks.install's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
-is) and its _describeRun wrap (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
+"""player_ai's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
+is) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
 and player_ai._boxToNote (the harness's own sentence in dialogText goes to NOTE, not the quoted box text).
 
 Pure logic on fake turns, no emulator: deploy/test-box.sh run tests/test_stuck.py
@@ -15,10 +15,7 @@ ROOT = Path(__file__).parent.parent
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
 for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking"):
     sys.path.insert(0, str(p))
-import hooks
 import player_ai
-
-hooks.install(player_ai)
 
 STATE = {"player": {"map_bank": 3, "map_number": 19, "x": 14, "y": 32}}
 BLOCKED = "walked 0 of 1 tile(s) {}, then hit something solid. Now on 3-19-Route1 at tile (14, 32)."

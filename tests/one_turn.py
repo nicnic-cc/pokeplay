@@ -16,7 +16,6 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path[:0] = ["/app", "/app/locationTracking", str(HERE.parent / "harness"), str(HERE)]
-import hooks
 import player_ai
 from conftest import api, emulatorLock, runnerStatus, stateCommand, waitFor
 
@@ -32,7 +31,6 @@ def main():
     args = p.parse_args()
     if not (STATES / f"{args.state}.ss0").exists():
         sys.exit(f"no tests/states/{args.state}.ss0 (ls tests/states)")
-    hooks.install(player_ai)
     with emulatorLock():
         live = runnerStatus()  # None: no runner, so there is no live game to keep
         saved = False

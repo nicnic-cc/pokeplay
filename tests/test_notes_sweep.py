@@ -16,13 +16,11 @@ ROOT = Path("/repo")
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
 for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking", "/app"):
     sys.path.insert(0, str(p))
-import hooks
 import notes
 import player_ai
 from objectives import Objective
 from run import Runner
 
-hooks.install(player_ai)
 pytestmark = pytest.mark.noemu
 
 GATE = Objective(id="gate", title="Open the north gate", done={"badges": 8})

@@ -13,12 +13,9 @@ import pytest
 
 sys.path.insert(0, "/app")
 sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
-import hooks
 import player_ai
 from run import Runner
 from test_screens import load
-
-hooks.install(player_ai)  # as harness/run.py does
 
 
 @pytest.fixture

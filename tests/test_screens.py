@@ -12,14 +12,11 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
-import hooks
 import naming_screen
 import offmap
 import player_ai
 import rommaps
 from screen_state import measure, yesNoMenu
-
-hooks.install(player_ai)  # as harness/run.py does
 
 STATES = Path(__file__).parent / "states"
 BOX_STATES = Path("/data/states")

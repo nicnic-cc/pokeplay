@@ -9,10 +9,8 @@ pokefirered src/data/pokemon/item_effects.h: deploy/test-box.sh run tests/test_b
 
 import time
 
-from one_turn import hooks, loadState, newPlayer, player_ai
+from one_turn import loadState, newPlayer
 from player_ai import STATUS2_CONFUSION, battleMenu, medicineTargets, readItemEffects
-
-hooks.install(player_ai)  # as harness/run.py does
 
 
 def _party(ai) -> list:

@@ -27,7 +27,6 @@ sys.path.insert(0, str(HERE))
 from conftest import api, emulatorLock, runnerStatus, stateCommand, waitFor
 from one_turn import (
     STATES,
-    hooks,
     loadState,
     newPlayer,
     play,
@@ -98,7 +97,6 @@ def hold(state: str, idle: float):
         sys.exit(f"no tests/states/{state}.ss0 (ls tests/states)")
     PID.write_text(str(os.getpid()))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("SIGTERM"))
-    hooks.install(player_ai)
     try:
         with emulatorLock():
             live = runnerStatus()  # None: no runner, so there is no live game to keep

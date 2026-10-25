@@ -9,11 +9,8 @@ import time
 import pytest
 
 sys.path[:0] = ["/app", "/repo/harness", "/repo/tests"]
-import hooks
 import player_ai
 from test_screens import load
-
-hooks.install(player_ai)  # as harness/run.py does
 
 
 @pytest.fixture

@@ -9,9 +9,7 @@ deploy/test-box.sh run tests/test_switch.py
 import time
 
 import pytest
-from one_turn import hooks, loadState, newPlayer, player_ai
-
-hooks.install(player_ai)  # as harness/run.py does
+from one_turn import loadState, newPlayer, player_ai
 
 
 def _active(ai) -> str:

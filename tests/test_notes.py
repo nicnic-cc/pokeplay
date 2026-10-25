@@ -1,4 +1,4 @@
-"""hooks.install's notes (harness/notes.py): each note shows its age, map and goal, 'that goal is done' once that
+"""player_ai's notes (harness/notes.py): each note shows its age, map and goal, 'that goal is done' once that
 objective is finished, and `unnote <words>` drops only the notes holding those words.
 
 Pure logic on a memory file in a temp folder, no emulator: deploy/test-box.sh run tests/test_notes.py
@@ -16,17 +16,15 @@ ROOT = Path(__file__).parent.parent
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
 for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking"):
     sys.path.insert(0, str(p))
-import hooks
 import notes
 import player_ai
 from objectives import Objective, ObjectiveBook
 
-hooks.install(player_ai)
 pytestmark = pytest.mark.noemu
 
 LANTERN = Objective(id="lantern", title="Find the brass lantern", done={"badges": 8})
 BRIDGE = Objective(id="bridge", title="Cross the rope bridge", done={"badges": 8})
-PATCHED: Any = player_ai  # what hooks.install added (Memory.place, Actions.unnote) is not in the vendor types
+PATCHED: Any = player_ai  # Any: the tests pass fakes (SimpleNamespace) as self
 
 
 def memory(tmp_path) -> Any:
@@ -34,7 +32,7 @@ def memory(tmp_path) -> Any:
 
 
 def objectiveBlock(mem, turn: int) -> str:
-    """The hooked PlayerAI._objectiveBlock, on the objective after LANTERN."""
+    """PlayerAI._objectiveBlock, on the objective after LANTERN."""
     mem.index = 1
     ai = SimpleNamespace(cfg=SimpleNamespace(useObjectives=True, noteLimit=6), book=ObjectiveBook(objectives=[LANTERN, BRIDGE]),
                          memory=mem, turn=turn)

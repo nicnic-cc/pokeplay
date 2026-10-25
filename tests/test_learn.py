@@ -14,11 +14,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
-import hooks
-import player_ai
+import player_ai  # noqa: F401  (puts locationTracking on sys.path for navigator)
 from navigator import Navigator
-
-hooks.install(player_ai)  # as harness/run.py does
 
 STATES = Path(__file__).parent / "states"
 BOX_STATES = Path("/data/states")

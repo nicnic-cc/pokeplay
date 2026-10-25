@@ -92,9 +92,7 @@ def test_knownSpots(rom, bank, number, x, y, name):
 def test_route3PositionAfterThePewterSeam(rom):
     """A real run, turn 688: left Pewter at (47, 20), landed on Route 3 at RAM (0, 10); the planner tile is the RAM one."""
     sys.path[:0] = [str(TRACKING.parent), str(TRACKING)]
-    import hooks
     import player_ai
-    hooks.install(player_ai)
     nav = player_ai.Navigator(connect=False)
     nav._lastMap, nav._lastTile = "3-2-PewterCity", (47, 20)
     nav._positionState = lambda: {"map_bank": 3, "map_number": 21, "x": 0, "y": 10}
@@ -105,9 +103,7 @@ def test_route3PositionAfterThePewterSeam(rom):
 def test_seamsFollowTheRom(rom):
     """Pewter's east edge meets Route 3 ten rows up (ROM connection offset 10); the hand-made seam said nine."""
     sys.path[:0] = [str(TRACKING.parent), str(TRACKING)]
-    import hooks
     import player_ai
-    hooks.install(player_ai)
     pf = inspect.getmodule(player_ai.Navigator).Pathfinder()
     edges = [c for c in pf.connections["3-2-PewterCity"] if c["toMap"] == "3-21-Route3"]
     back = [c for c in pf.connections["3-21-Route3"] if c["toMap"] == "3-2-PewterCity"]

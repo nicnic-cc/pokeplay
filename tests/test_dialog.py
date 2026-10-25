@@ -159,10 +159,8 @@ def test_a_press_that_brings_up_a_yes_no_menu_says_so():
 
 
 def test_a_direction_on_a_yes_no_menu_is_not_reported_as_moving_the_box_on():
-    """Upstream's press takes a direction on a seen menu; the hooked _boxEffect must not call it a new page."""
-    import hooks
+    """Upstream's press takes a direction on a seen menu; player_ai._boxEffect must not call it a new page."""
     import player_ai
-    hooks.install(player_ai)
     talk = Conversation()
     talk.update(obs(OLD, box=False))
     talk.update(obs(ASK, box=True))
