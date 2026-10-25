@@ -1,4 +1,4 @@
-"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle.
+"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle, and press A through a message left up.
 
 switch also sends out from the party menu a faint opens, which B does not close.
 
@@ -103,3 +103,18 @@ def test_switch_sends_out_from_the_menu_a_faint_opens():
     ai.actions.observation = obs
     result = ai._perform("switch", ["ivysaur"], obs)
     assert "NOODLE (IVYSAUR) (party slot 1) is out now" in result, result
+
+
+def test_a_command_presses_a_through_a_message_left_up():
+    # tests/states/mtmoon_1f_2026: "Wild GEODUDE appeared!" waits for A; the model sent its command 3-4 times before pressing A
+    ai = newPlayer()
+    loadState(ai, "mtmoon_1f_2026")
+    before = _pp(ai, "SLEEP POWDER")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("use", ["sleep", "powder"], obs)
+    for _ in range(40):  # the move plays out
+        if _pp(ai, "SLEEP POWDER") < before:
+            break
+        time.sleep(0.5)
+    assert _pp(ai, "SLEEP POWDER") < before, result

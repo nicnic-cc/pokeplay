@@ -156,7 +156,7 @@ BATTLE_FADE = 1.5  # past BAG_FADE: the last page's A fades the battle out, in_b
 # B out of the bag or party menu: the battle screen's callback2 is back ~0.8 s later, and a tap
 # lands only 0.3-0.4 s after that, while the "What will" prompt already shows (LeafGreen v1.1).
 BATTLE_RESHOW = 0.6
-BACK_OUT_PRESSES = 4  # B taps a battle command spends closing menus: summary, party menu, back to the action menu
+BACK_OUT_PRESSES = 4  # A and B taps a battle command spends: messages, then menus (summary, party menu, back to the action menu)
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
@@ -901,8 +901,9 @@ class Actions:
     def _requireActionMenu(self):
         """Get "What will X do?" up with nothing over it, or refuse a battle command.
 
-        Taps go wherever the screen is, so wait out a message that moves on by itself and back out of a menu
-        with B: told to `press b`, the model kept repeating its command instead. A message that stays up is refused."""
+        Taps go wherever the screen is, so wait out a message that moves on by itself, press A through one that
+        waits, and back out of a menu with B: told to `press a` or `press b`, the model kept repeating its command
+        instead. A question (YES/NO) is refused: A would answer it."""
         if self.client is None:
             return
         backedOut = False
@@ -921,7 +922,13 @@ class Actions:
                 if expired():
                     break
                 time.sleep(MENU_TAP_DELAY)
-            if not (menu or text.startswith("TYPE/")) or pressed == BACK_OUT_PRESSES:
+            if pressed == BACK_OUT_PRESSES:
+                break
+            if menu == "" and self._messageWaits():
+                self._menuTap("A")
+                backedOut = True
+                continue
+            if not (menu or text.startswith("TYPE/")):
                 break
             if sendOutMenu(self.client, menu):
                 raise ActionError(f"the party menu is open over the battle: {SEND_OUT_HINT}")
@@ -934,8 +941,16 @@ class Actions:
         if text.startswith("TYPE/"):
             raise ActionError(f"the move menu is still open after "
                               f"{BACK_OUT_PRESSES} presses of B")
+        with contextlib.suppress(MGBAError, ValueError):
+            if not self.client.game_state().get("in_battle"):
+                raise ActionError("the battle is over")
         raise ActionError("the battle is still showing a message, not \"What "
                           "will ... do?\" - `press a` moves it on, then try again")
+
+    def _messageWaits(self) -> bool:
+        """A battle message waits for A: its page is up and asks nothing (a YES/NO question ends in "?")."""
+        pages, shown = battlePages(self.client)
+        return shown is not None and not pages[shown].endswith("?")
 
     def _requireBattle(self):
         obs = self.observation
