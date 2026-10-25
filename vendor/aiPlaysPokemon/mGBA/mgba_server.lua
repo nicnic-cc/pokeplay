@@ -355,6 +355,9 @@ local TRAINER_FLAGS_START = 0x0500
 -- name cover a fight whose trainer id depends on which starter you took.
 local NAMED_FLAGS = {
     rival_route22 = { 0x649, 0x64A, 0x64B },  -- trainers 329/330/331
+    -- Fly-map flags, set on entering the map and never cleared.
+    visited_mt_moon = { 0x8A5 },        -- FLAG_WORLD_MAP_MT_MOON_1F
+    visited_cerulean_city = { 0x893 },  -- FLAG_WORLD_MAP_CERULEAN_CITY
 }
 
 -- ROM data table addresses (auto-detected per version)
@@ -459,14 +462,14 @@ local function readGen3String(addr, maxLen)
     return table.concat(chars)
 end
 
---- Decode Gen 3 *message* text, which readGen3String cannot handle.
----
---- Names are plain characters terminated by 0xFF. Dialog is not: it carries
 --- Argument bytes after each 0xFC code 0x00-0x18, from GetExtCtrlCodeLength in
 --- pokefirered's string_util.c (its table counts the code byte too). Codes past
 --- the table take none, as there. Mirrors GEN3_EXT_CTRL_ARGS in mgba_client.py.
 local EXT_CTRL_ARGS = { [0] = 0, 1, 1, 1, 3, 1, 1, 0, 1, 0, 0, 2, 1, 1, 1, 0, 2, 1, 1, 1, 1, 0, 0, 0, 0 }
 
+--- Decode Gen 3 *message* text, which readGen3String cannot handle.
+---
+--- Names are plain characters terminated by 0xFF. Dialog is not: it carries
 --- line breaks, page breaks and formatting codes inline, so the name reader
 --- turns most of a message into "?" characters. This reader translates the
 --- structural codes into whitespace and reports where the message pauses for

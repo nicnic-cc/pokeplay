@@ -105,14 +105,16 @@
       "detail": "Leave Pewter City to the east along Route 3, past the trainers, to the Pokemon Center at the foot of Mt Moon, then go into the cave.",
       "hint": "Route 3 is full of trainers. Heal before you set off, and check the readiness of your party as you go.",
       "completion": "you are inside Mt Moon",
-      "done": { "map": ["1-1-MtMoon_1F", "1-2-MtMoon_B1F", "1-3-MtMoon_B2F"] }
+      "done": { "map": ["1-1-MtMoon_1F", "1-2-MtMoon_B1F", "1-3-MtMoon_B2F"] },
+      "skip_if": { "flag": "visited_mt_moon" }
     },
     {
       "id": "cross-mt-moon",
       "title": "Cross Mt Moon to Cerulean City",
       "detail": "Find the way through Mt Moon and out the far side, then follow Route 4 east to Cerulean City.",
       "completion": "you are in Cerulean City",
-      "done": { "map": "3-3-CeruleanCity" }
+      "done": { "map": "3-3-CeruleanCity" },
+      "skip_if": { "flag": "visited_cerulean_city" }
     }
   ]
 }
