@@ -184,10 +184,11 @@ FACING = {0: None, 1: "Up", 2: "Down", 3: "Right", 4: "Left"}
 @_romCache
 def mapEvents(rom: bytes, bank: int, number: int) -> dict:
     """The map's events from its ROM header, in RAM tiles: warps (doors, stairs), objects (people, trainers,
-    item balls), signs and hidden items. Struct layouts: MapEvents and friends in pokefirered's global.fieldmap.h."""
-    objCount, warpCount, _, bgCount, objs, warps, _, bgs = struct.unpack_from(
+    item balls), signs, hidden items and step-on triggers (a script that runs on stepping onto the tile while var
+    holds value). Struct layouts: MapEvents and friends in pokefirered's global.fieldmap.h."""
+    objCount, warpCount, coordCount, bgCount, objs, warps, coords, bgs = struct.unpack_from(
         "<BBBBIIII", rom, _u32(rom, _header(rom, bank, number) + 4) - ROM_BASE)
-    out = {"warps": [], "objects": [], "signs": [], "hidden": []}
+    out = {"warps": [], "objects": [], "signs": [], "hidden": [], "triggers": []}
     for i in range(warpCount):
         x, y, _, warpId, toNumber, toBank = struct.unpack_from("<hhBBBB", rom, warps - ROM_BASE + 8 * i)
         out["warps"].append({"tile": (x, y), "toMap": (toBank, toNumber), "warpId": warpId})
@@ -201,6 +202,10 @@ def mapEvents(rom: bytes, bank: int, number: int) -> dict:
         out["objects"].append({"id": localId, "tile": (x, y), "graphics": graphics, "movement": movement,
                                "trainer": trainer, "sight": sight if trainerType else 0, "script": script,
                                "flag": flag})
+    for i in range(coordCount):
+        x, y, _, var, value, script = struct.unpack_from("<hhBxHHxxI", rom, coords - ROM_BASE + 16 * i)
+        if script:  # weather coord events have none
+            out["triggers"].append({"tile": (x, y), "var": var, "value": value, "script": script})
     for i in range(bgCount):
         x, y, _, kind, data = struct.unpack_from("<HHBBxxI", rom, bgs - ROM_BASE + 12 * i)
         if kind == HIDDEN_ITEM:

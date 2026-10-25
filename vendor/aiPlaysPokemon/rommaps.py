@@ -72,13 +72,8 @@ TABLE_SCRIPTS = {2, 4}  # MAP_SCRIPT_ON_FRAME_TABLE, ON_WARP_INTO_MAP_TABLE: run
 STANDING = {0, 1, 7, 8, 9, 10} | set(range(0x0D, 0x19))  # MOVEMENT_TYPE_NONE, LOOK_AROUND, FACE_*, ROTATE_*
 
 
-def placements(rom: bytes, bank: int, number: int) -> list:
-    """(local id, tile, when) for each setobjectxyperm in the map's load scripts: the game puts that object there
-    before it appears. when holds the branches that lead to it: (flag, set) for a checkflag, (var, condition,
-    value) for a compare on a saved var (holds() reads both). None when anything else decides: a special, a
-    temporary var, or a var the load scripts themselves write, whose value on entry the save does not hold yet.
-    Cerulean's policeman stands in the burgled house's door until FLAG_GOT_SS_TICKET is set, while his ROM entry
-    has him beside it. Viridian's old man lies across the road north while his scene var is 0."""
+def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
+    """placements() before its whens are checked against written: (placements, vars the load scripts write)."""
     base = tiles.ROM_BASE
     u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
     u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
@@ -130,6 +125,17 @@ def placements(rom: bytes, bank: int, number: int) -> list:
             else:
                 break
             test = None
+    return out, written
+
+
+def placements(rom: bytes, bank: int, number: int) -> list:
+    """(local id, tile, when) for each setobjectxyperm in the map's load scripts: the game puts that object there
+    before it appears. when holds the branches that lead to it: (flag, set) for a checkflag, (var, condition,
+    value) for a compare on a saved var (holds() reads both). None when anything else decides: a special, a
+    temporary var, or a var the load scripts themselves write, whose value on entry the save does not hold yet.
+    Cerulean's policeman stands in the burgled house's door until FLAG_GOT_SS_TICKET is set, while his ROM entry
+    has him beside it. Viridian's old man lies across the road north while his scene var is 0."""
+    out, written = _loadWalk(rom, bank, number)
     return [(localId, tile, None if when is None or any(len(c) == 3 and c[0] in written for c in when) else when)
             for localId, tile, when in out]
 
@@ -139,6 +145,106 @@ def holds(when, hidden: set, vars: dict) -> bool:
     not read (vars empty) never holds: the person is left to live, never guessed."""
     return all((c[0] in hidden) == c[1] if len(c) == 2 else c[0] in vars and CONDITIONS[c[1]](vars[c[0]], c[2])
                for c in when)
+
+
+SET_FLAG, CLEAR_FLAG, COMPARE_VARS, SPECIAL, APPLY_MOVEMENT, PLAYER = 0x29, 0x2A, 0x22, 0x25, 0x4F, 0xFF
+COPY_VAR, VAR_RESULT = 0x19, 0x800D
+STEPS_PLAYER = (set(range(0x08, 0x18)) | set(range(0x1D, 0x21)) | set(range(0x31, 0x45))
+                | set(range(0x4E, 0x52)))  # walk, jump, slide, ride and run actions; not face or walk in place
+MOVEMENT_END = 0xFE
+_MAX_TRIGGER_STEPS = 4000  # every path through the script; a badge check's switch alone has 8
+
+
+def turnBacks(rom: bytes, script: int, var: int, value: int, written: set | frozenset = frozenset()) -> list:
+    """(when, local id of the first person it moves or None) for each when (holds()) under which a step-on
+    trigger's script walks the player off its tile and ends with its var still at value, so it fires again: a guard
+    who wants a badge, Seafoam's current. Only paths that flags and saved vars decide count, none on a var in
+    written (the map's load scripts write it, so the save does not hold its value on entry yet)."""
+    if var not in SAVED_VARS:
+        return []
+    base = tiles.ROM_BASE
+    u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
+    u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
+    isPtr = lambda at: base <= at < base + len(rom)
+
+    def steps(movement: int) -> bool:
+        while isPtr(movement) and rom[movement - base] != MOVEMENT_END:
+            if rom[movement - base] in STEPS_PLAYER:
+                return True
+            movement += 1
+        return False
+
+    # a path: pc, its whens so far, vars and flags it set (None: set to something not known), calls to return to,
+    # whether it has walked the player, and the first person it moved
+    todo: list[tuple] = [(script, ((var, 1, value),), {var: value}, {}, (), False, None)]
+    out, count = [], 0
+    while todo and count < _MAX_TRIGGER_STEPS:
+        pc, when, vars, flags, stack, moved, mover = todo.pop()
+        test = None  # ("known", a condition's result), or ("flag", flag) or ("var", var, value) to branch on
+        while isPtr(pc) and count < _MAX_TRIGGER_STEPS:
+            count += 1
+            op = rom[pc - base]
+            if op == 0x03 and stack:  # return
+                pc, stack = stack[-1], stack[:-1]
+                continue
+            if op in _END:
+                if moved and vars.get(var) == value:
+                    out.append((when, mover))
+                break
+            if op in (_CALL, _GOTO):
+                stack += (pc + 5,) if op == _CALL else ()
+                pc = u32(pc + 1)
+                continue
+            if op in (_GOTO_IF, _CALL_IF):
+                cond, target, after = rom[pc - base + 1], u32(pc + 2), pc + 6
+                into = stack + (after,) if op == _CALL_IF else stack
+                if test is None or cond not in NEGATION:
+                    break  # something not read decides: left to live
+                if test[0] == "known":
+                    pc, stack = (target, into) if test[1](cond) else (after, stack)
+                    continue
+                if test[0] == "flag":
+                    if cond not in (0, 1):
+                        break
+                    taken, stays = (test[1], cond == 1), (test[1], cond != 1)
+                else:
+                    taken, stays = (test[1], cond, test[2]), (test[1], NEGATION[cond], test[2])
+                todo.append((target, when + (taken,), vars, flags, into, moved, mover))
+                pc, when = after, when + (stays,)
+                test = None
+                continue
+            if op == tiles.TRAINER_BATTLE:
+                break  # a battle on the way: whatever follows is not a turn back
+            if op not in SCRIPT_LEN:
+                break
+            a, b = u16(pc + 1), u16(pc + 3)
+            test = None
+            if VAR_RESULT in vars and op not in (SET_VAR, COPY_VAR, COMPARE_VAR, COMPARE_VARS):
+                vars = {**vars, VAR_RESULT: None}  # checkitem and its kind write it outside VAR_WRITES
+            if op == CHECK_FLAG:
+                test = ("known", lambda c, f=flags[a]: CONDITIONS[c](f, True)) if flags.get(a) is not None else (
+                    None if a in flags else ("flag", a))
+            elif op in (COMPARE_VAR, COMPARE_VARS):
+                left = vars.get(a)
+                right = b if op == COMPARE_VAR else vars.get(b)
+                if left is not None and right is not None:
+                    test = ("known", lambda c, x=left, y=right: CONDITIONS[c](x, y))
+                elif a not in vars and a in SAVED_VARS and right is not None:
+                    test = ("var", a, right)
+            elif op in (SET_FLAG, CLEAR_FLAG):
+                flags = {**flags, a: op == SET_FLAG}
+            elif op in VAR_WRITES:
+                vars = {**vars, a: b if op == SET_VAR else vars.get(b) if op == COPY_VAR else None}
+            elif op == SPECIAL:  # a special may write any of a script's own vars
+                vars = {k: (None if k >= 0x8000 else v) for k, v in vars.items()}
+            elif op == APPLY_MOVEMENT:
+                who = vars.get(a) if a >= 0x4000 else a
+                if who == PLAYER and steps(u32(pc + 3)):
+                    moved = True
+                elif who is not None and who != PLAYER and mover is None:
+                    mover = who
+            pc += SCRIPT_LEN[op]
+    return [(w, mover) for w, mover in dict.fromkeys(out) if not any(len(c) == 3 and c[0] in written for c in w)]
 
 
 def defaultNames(rom: bytes) -> dict:
@@ -161,10 +267,12 @@ class RomMaps:
         self.still = []  # (hide flag, map, grid tile, ground): an unnamed person who never moves
         self.homes = []  # (whens, hide flag, map, ROM tile, ground): a guard's own tile while no when holds
         self.moves = []  # (when, hide flag, map, ROM tile, ground, new tile, its ground, painted)
+        self.triggers = []  # (whens, map, grid tile, ground): a step-on trigger that turns the player back
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
         self.lastFlag = max(f for f, *_ in self.flagged + self.still
-                            + [c for when, *_ in self.guards + self.moves for c in when if len(c) == 2])
+                            + [c for when, *_ in self.guards + self.moves for c in when if len(c) == 2]
+                            + [c for whens, *_ in self.triggers for when in whens for c in when if len(c) == 2])
 
     def _size(self, bank, number):
         layout = tiles._layout(self.rom, bank, number)
@@ -320,6 +428,22 @@ class RomMaps:
             else:
                 self.still.append((obj["flag"], name, (x, y), grid[y][x]))
             self.walls.append((name, (x, y), grid[y][x], SPRITES["people"].get(str(obj["graphics"]), "someone")))
+        # A guard who wants a badge walks the player back off his step: planned across, the walk was undone and
+        # the same goto could be tried again. Route 23's badge checks, Pewter's gym guide, Seafoam's current.
+        events, (_, written) = tiles.mapEvents(self.rom, bank, number), _loadWalk(self.rom, bank, number)
+        objs, spots, movers = {o["id"]: o for o in events["objects"]}, defaultdict(list), {}
+        for trigger in events["triggers"]:
+            x, y = trigger["tile"]
+            if not (0 <= x < w and 0 <= y < h) or grid[y][x] == pf.BLOCKED:
+                continue
+            for when, mover in turnBacks(self.rom, trigger["script"], trigger["var"], trigger["value"], written):
+                spots[x, y].append(when)
+                movers.setdefault((x, y), mover)
+        for (x, y), whens in spots.items():
+            obj = objs.get(movers[x, y])
+            who = obj and SPRITES["people"].get(str(obj["graphics"]))
+            self.triggers.append((tuple(whens), name, (x, y), grid[y][x]))
+            self.walls.append((name, (x, y), grid[y][x], f"{who} who turns you back" if who else "a spot that turns you back"))
         return data
 
     def show(self, planner, hidden: set, vars: dict | None = None):
@@ -328,13 +452,16 @@ class RomMaps:
         back. A guard (placements()) is a wall while his flags and vars say he stands there, and at his ROM tile while
         they say he stands at none of his placements. A still person is a wall until his hide flag is set (flag 0:
         he has none). An object a load script moves while its flags say so
-        stands at its new tile then and at its ROM tile otherwise."""
+        stands at its new tile then and at its ROM tile otherwise. A step-on trigger that turns the player back
+        (turnBacks()) is a wall while any of its whens holds, whatever else stands there."""
         vars = vars or {}
         if getattr(planner, "_romShown", None) == (hidden, vars):
             return
         if not hasattr(planner, "_romIndex"):
             planner._romIndex = dict(planner.itemIndex), dict(planner.objectIndex)
         gone = set()
+        for _, name, (x, y), ground in self.triggers:  # first, so what else stands there paints over it
+            planner.tileData[name]["tiles"][y][x] = ground
         for flag, name, (x, y), ground, painted, place in self.flagged:
             planner.tileData[name]["tiles"][y][x] = ground if flag in hidden else painted
             if flag in hidden and place:
@@ -355,6 +482,9 @@ class RomMaps:
             news.append((name, new, painted if moved and not out else newGround))
         for name, (x, y), tile in news:  # after every ROM tile, so one object's new tile beats another's old one
             planner.tileData[name]["tiles"][y][x] = tile
+        for whens, name, (x, y), _ in self.triggers:
+            if any(holds(when, hidden, vars) for when in whens):
+                planner.tileData[name]["tiles"][y][x] = pf.BLOCKED
         items, objects = planner._romIndex
         planner.itemIndex = defaultdict(list, {k: [e for e in v if e not in gone] for k, v in items.items()})
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})

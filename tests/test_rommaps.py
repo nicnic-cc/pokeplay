@@ -368,3 +368,57 @@ def test_tanobyKeyBouldersMoveWithTheirFlag(planner, maps):
                 assert grid[oy][ox] in WALKABLE_TYPES, (flags, move)
     finally:
         maps.show(planner, set())
+
+
+# Step-on triggers that walk the player back while their when holds, per map (2026-10-26). Viridian's gym door
+# and Oak's lab are not here: their load scripts write the trigger's var, so the save does not hold it on entry.
+TURN_BACKS = {"1-87-SeafoamIslands_B4F": 3, "3-1-ViridianCity": 1, "3-2-PewterCity": 3, "3-5-VermilionCity": 2,
+              "3-42-Route23": 16, "17-1-Route5_SouthEntrance": 3, "18-0-Route6_NorthEntrance": 3,
+              "19-0-Route7_EastEntrance": 3, "20-0-Route8_WestEntrance": 3, "28-0-Route22_NorthEntrance": 1}
+
+
+def test_everyTurnBackTriggerIsAWallWhileItsWhenHolds(planner, maps):
+    """Each trigger that walks the player back is a wall while one of its whens holds, and ground with the vars
+    unread or its own var moved on. Planned across, the walk was undone and the same goto could be tried again."""
+    pick = lambda cond, value: value + {0: -1, 2: 1, 5: 1}.get(cond, 0)  # a value for which the condition holds
+    found = {}
+    for _, name, _, _ in maps.triggers:
+        found[name] = found.get(name, 0) + 1
+    assert found == TURN_BACKS
+    try:
+        for whens, name, (x, y), ground in maps.triggers:
+            for when in whens:
+                flags = {c[0] for c in when if len(c) == 2 and c[1]}
+                vars = {var: pick(cond, value) for var, cond, value in (c for c in when if len(c) == 3)}
+                maps.show(planner, flags, vars)
+                assert planner.tileData[name]["tiles"][y][x] == BLOCKED, (name, (x, y), when)
+                maps.show(planner, flags)
+                assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), "vars unread")
+                var, _, value = when[0]  # the trigger's own var comes first
+                maps.show(planner, flags, {**vars, var: value + 1})
+                assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), "var moved on")
+    finally:
+        maps.show(planner, set())
+
+
+def test_route23BadgeChecksTurnBackWithoutTheBadge(planner, maps):
+    """Route 23's guards walk the player back from each check while its badge is missing. With the badge var at
+    its start value no plan gets past the gate's check, and blockers names its guard; at each later check's value
+    no plan crosses that check; with every badge the way to the Indigo Plateau is open."""
+    gate, route23, badgeVar, badges = "28-0-Route22_NorthEntrance", "3-42-Route23", 0x405F, set(range(0x820, 0x828))
+    goal = (gate, (7, 8), route23, (10, 0))
+    try:
+        maps.show(planner, set(), {badgeVar: 0})
+        assert not planner.planToTile(*goal, capabilities={"surf"})["found"]
+        assert (gate, (7, 2), "a policeman who turns you back") in maps.blockers(planner, *goal, capabilities={"surf"})
+        for value in range(1, 8):
+            maps.show(planner, set(), {badgeVar: value})
+            shut = {(name, *tile) for whens, name, tile, _ in maps.triggers
+                    if any(rommaps.holds(w, set(), {badgeVar: value}) for w in whens)}
+            assert shut, value
+            path = planner.planToTile(*goal, capabilities={"surf"})["path"] or []
+            assert not shut & set(path), (value, shut & set(path))
+        maps.show(planner, badges, {badgeVar: 0})
+        assert planner.planToTile(*goal, capabilities={"surf"})["found"]
+    finally:
+        maps.show(planner, set())
