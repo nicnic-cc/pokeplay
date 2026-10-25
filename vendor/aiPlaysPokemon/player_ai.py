@@ -1108,8 +1108,9 @@ class Actions:
                 "the same nothing; walk somewhere else instead")
 
     def fadeEffect(self) -> str | None:
-        """A press that fades to one of FIELD_MENUS: what _menuEffect says once callback2 has moved. None
-        without a fade, or when it ends anywhere else, so the press is read as usual."""
+        """A press that fades to a full screen over the map: what _menuEffect says once callback2 has moved
+        to an id outside FIELD_SCREENS. None without a fade, or when it ends on the map or where it began,
+        so the press is read as usual."""
         try:
             if self.client is None or not self.client.peek(PALETTE_FADE + 7, 1)[0] & 0x80:
                 return None
@@ -1120,7 +1121,7 @@ class Actions:
             now = self._settledScreen()
         except (MGBAError, ValueError, IndexError):
             return None
-        return self._menuEffect() if now in FIELD_MENUS and now != start else None
+        return self._menuEffect(now) if now and now not in FIELD_SCREENS and now != start else None
 
     def _settledScreen(self) -> str:
         """callback2 once it names the map or one of FIELD_MENUS, or after MENU_CLOSE: a fade holds other ids."""
@@ -1133,10 +1134,11 @@ class Actions:
                 return cb
             time.sleep(MENU_TAP_DELAY)
 
-    def _menuEffect(self) -> str | None:
-        """What a press did on or to a full screen over the map; None when it began and ended on the map."""
+    def _menuEffect(self, now: str = "") -> str | None:
+        """What a press did on or to a full screen over the map; None when it began and ended on the map.
+        now: callback2 already settled, to skip a second wait."""
         was = self.observation.menuScreen if self.observation is not None else ""
-        now = self._settledScreen()
+        now = now or self._settledScreen()
         if now in FIELD_SCREENS:
             if not was:
                 return None

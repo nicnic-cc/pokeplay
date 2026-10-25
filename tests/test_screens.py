@@ -267,6 +267,16 @@ def test_an_a_that_opens_a_full_screen_names_it(ai, state, taps, screen):
     assert f"{screen} is open" in result, result
 
 
+def test_an_a_that_fades_to_a_screen_not_in_field_menus_says_a_full_screen_is_open(ai):
+    """The A on the item PC's WITHDRAW ITEM fades to its item list, an id FIELD_MENUS does not name: the
+    press said the box was gone and the player could walk. Any id outside FIELD_SCREENS is a full screen."""
+    load("pc_item_storage_menu")
+    ai.actions.observation = ai.observe()
+    result = ai.actions.execute("press", ["a"])
+    assert "a full screen over the map is open" in result, result
+    assert ai.client.screen()["callback2"] not in player_ai.FIELD_MENUS
+
+
 def test_storage_box_is_a_menu_until_the_harness_closes_it(ai):
     """The model sat ~700 turns in the PC's box, told it was on the map: now it is told, and the harness closes it."""
     load("pc_storage_box")
