@@ -15,7 +15,6 @@ from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-sys.path.insert(0, "/app")
 import player_ai
 from feasibility import FeasibilityWorker, Referee
 from operator_inbox import OperatorInbox
@@ -26,7 +25,7 @@ PROGRESS = ("objective_index", "objective_id", "objective_title",
 
 
 PORT = 8091
-SAVESTATE = ("127.0.0.1", 54322)  # harness/savestate.lua
+SAVESTATE = ("127.0.0.1", 54322)  # mGBA/savestate.lua
 
 
 def stateCommand(line: str, wait: float = 0) -> str:

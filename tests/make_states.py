@@ -7,7 +7,6 @@ import time
 
 sys.path.insert(0, "/app/mGBA")
 sys.path.insert(0, "/app")
-sys.path.insert(0, "/repo/harness")
 from mgba_client import MGBAClient
 from naming_screen import isOpen
 from offmap import INTRO_RAM, ramOf

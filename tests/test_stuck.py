@@ -13,7 +13,7 @@ import pytest
 
 ROOT = Path(__file__).parent.parent
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
-for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking"):
+for p in (VENDOR, VENDOR / "locationTracking"):
     sys.path.insert(0, str(p))
 import player_ai
 

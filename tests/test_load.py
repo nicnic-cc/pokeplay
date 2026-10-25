@@ -1,4 +1,4 @@
-"""What a load does to the model's memory: Runner.loaded rebuilds progress from the game and cuts the log and notes (harness/run.py).
+"""What a load does to the model's memory: Runner.loaded rebuilds progress from the game and cuts the log and notes (run.py).
 
 Runs against a test box's emulator: deploy/test-box.sh run tests/test_load.py
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
-sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
+sys.path.insert(0, str(Path(__file__).parent.parent / "vendor" / "aiPlaysPokemon"))
 import player_ai
 from run import Runner
 from test_screens import load

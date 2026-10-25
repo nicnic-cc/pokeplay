@@ -1255,7 +1255,7 @@ class Actions:
         return follow.onScreen(self.nav, lambda people, ram: npcs.names(self.nav, people, ram, fix))
 
     def talk(self, args: list) -> str:
-        """Walk to the nearest person on screen, or the one named, and press A (harness/follow.py)."""
+        """Walk to the nearest person on screen, or the one named, and press A (follow.py)."""
         self._requireNoDialog()
         _, near = self._onScreen()
         if not near:
@@ -3133,7 +3133,7 @@ class Brain:
 class Watcher:
     """What PlayerAI tells whoever drives it, at fixed points of a turn.
 
-    These defaults do nothing; harness/run.py's Runner passes its own
+    These defaults do nothing; run.py's Runner passes its own
     (PlayerAI.watcher) to show the turn on the page and age the request.
     """
 

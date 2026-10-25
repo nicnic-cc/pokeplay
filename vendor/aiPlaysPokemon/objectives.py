@@ -66,7 +66,6 @@ from __future__ import annotations
 import copy
 import difflib
 import json
-import re
 import sys
 from dataclasses import dataclass
 from dataclasses import field as dc_field
@@ -76,6 +75,7 @@ from typing import ClassVar
 
 import notes as notebook
 import rommaps
+from notes import squash as _squash
 
 HERE = Path(__file__).resolve().parent
 OBJECTIVES_FILE = HERE / "objectives.json"
@@ -102,10 +102,6 @@ STARTER_LINES = {
     "CHARIZARD": "charmander",
     "SQUIRTLE": "squirtle", "WARTORTLE": "squirtle", "BLASTOISE": "squirtle",
 }
-
-
-def _squash(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", str(text).lower())
 
 
 def starterOf(party: list) -> str:

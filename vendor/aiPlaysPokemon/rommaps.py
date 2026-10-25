@@ -9,7 +9,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-TRACKING = Path(__file__).resolve().parent.parent / "vendor/aiPlaysPokemon/locationTracking"
+TRACKING = Path(__file__).resolve().parent / "locationTracking"
 if str(TRACKING) not in sys.path:
     sys.path.append(str(TRACKING))
 

@@ -1,4 +1,4 @@
-"""Sweep repro for harness/dialog.py: a batch of A presses must stop at a YES/NO menu it did not answer.
+"""Sweep repro for dialog.py: a batch of A presses must stop at a YES/NO menu it did not answer.
 
 Runs in the box against the live emulator, through the repo's conftest hold/restore.
 """
@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-sys.path[:0] = ["/app", "/repo/harness", "/repo/tests"]
+sys.path[:0] = ["/app", "/repo/tests"]
 import player_ai
 from test_screens import load
 

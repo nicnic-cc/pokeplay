@@ -1,4 +1,4 @@
-"""Sweep repros for harness/rommaps.py: an object whose hide flag is set must not block a warp tile.
+"""Sweep repros for rommaps.py: an object whose hide flag is set must not block a warp tile.
 
 Reads only the ROM: run with the repo's conftest as a plugin (see the sweep brief).
 """
@@ -11,7 +11,7 @@ import pytest
 pytestmark = pytest.mark.noemu
 
 REPO = Path("/repo")
-sys.path[:0] = [str(REPO / "harness"), str(REPO / "vendor/aiPlaysPokemon/locationTracking")]
+sys.path[:0] = [str(REPO / "vendor/aiPlaysPokemon"), str(REPO / "vendor/aiPlaysPokemon/locationTracking")]
 import rommaps
 from pathfinder import PERSISTENT_OBJECT
 

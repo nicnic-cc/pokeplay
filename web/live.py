@@ -28,7 +28,7 @@ FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",
 HERE = Path(__file__).resolve().parent
 LOG = Path(os.environ.get("LOG", "/data/run.jsonl"))
 MEMORIES = Path(os.environ.get("MEMORIES", "/data/memories.json"))
-STATES = Path(os.environ.get("STATES", "/data/states"))  # same variable and default as harness/savestate.lua
+STATES = Path(os.environ.get("STATES", "/data/states"))  # same variable and default as vendor/aiPlaysPokemon/mGBA/savestate.lua
 RUNNER = "http://127.0.0.1:8091"
 SAVESTATE = ("127.0.0.1", 54322)
 MGBA = ("127.0.0.1", 54321)  # upstream's mgba_server.lua takes any number of clients
@@ -97,7 +97,7 @@ def runner(method: str, path: str, body: bytes | None = None) -> tuple[int, dict
 
 
 def stateCommand(line: str) -> str:
-    """One line to the savestate server (harness/savestate.lua); it answers OK or ERR|why."""
+    """One line to the savestate server (vendor/aiPlaysPokemon/mGBA/savestate.lua); it answers OK or ERR|why."""
     with socket.create_connection(SAVESTATE, timeout=10) as s:
         s.sendall(line.encode() + b"\n")
         reply = b""

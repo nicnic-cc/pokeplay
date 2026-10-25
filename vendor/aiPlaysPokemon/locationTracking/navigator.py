@@ -39,11 +39,9 @@ import time
 from locationTracker import LocationTracker
 from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', '..', 'harness'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import npcs
 import tiles
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from screen_state import dialogBoxOpen
 
 # Reuse the existing mGBA client for the wire protocol.

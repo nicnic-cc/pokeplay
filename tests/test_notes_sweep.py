@@ -1,4 +1,4 @@
-"""Sweep repros for harness/notes.py: `unnote` with no word characters, and a refreshed note's place after a load.
+"""Sweep repros for notes.py: `unnote` with no word characters, and a refreshed note's place after a load.
 
 Pure logic on a memory file in a temp folder, no emulator.
 """
@@ -14,7 +14,7 @@ import pytest
 
 ROOT = Path("/repo")
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
-for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking", "/app"):
+for p in (VENDOR, VENDOR / "locationTracking", "/app"):
     sys.path.insert(0, str(p))
 import notes
 import player_ai

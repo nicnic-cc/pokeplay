@@ -25,7 +25,7 @@ if [ -f .data/memories.json ]; then
   mkdir -p "$old" && mv .data/memories.json "$old/"
   echo "old memory: $old/memories.json"
 fi
-docker exec pp pkill -f harness/run.py || true
+docker exec pp pkill -f /app/run.py || true
 for _ in $(seq 60); do api /status 2>/dev/null && exit 0; sleep 1; done
 echo "runner did not come back in 60 s: docker logs --tail 30 pp" >&2
 exit 1

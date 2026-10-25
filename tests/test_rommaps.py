@@ -1,4 +1,4 @@
-"""harness/rommaps.py: the planner's map data built from the ROM, and upstream's Pathfinder planning on it.
+"""rommaps.py: the planner's map data built from the ROM, and upstream's Pathfinder planning on it.
 
 Reads only the ROM, so it leaves the live game alone: deploy/test-box.sh run tests/test_rommaps.py
 """
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.noemu
 
 REPO = Path(__file__).resolve().parent.parent
 TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
-sys.path.insert(0, str(REPO / "harness"))
+sys.path.insert(0, str(REPO / "vendor/aiPlaysPokemon"))
 import rommaps
 import tiles
 from pathfinder import BLOCKED, LEDGE_HOP_DIRECTION, WALKABLE_TYPES, Pathfinder

@@ -67,7 +67,7 @@ def test_blackout_presses_quote_the_page_on_screen():
         obs = ai.observe()
         ai.actions.observation = obs
         results.append(ai._perform("press", ["a"], obs))
-        time.sleep(1.5)  # harness/run.py --delay
+        time.sleep(1.5)  # run.py --delay
     assert "panicked" in results[1] and "whited out" not in results[1], results
     assert 'moved on: "..' in results[2] and "panicked" not in results[2] and "whited" not in results[2], results
     assert "whited out!" in results[3], results

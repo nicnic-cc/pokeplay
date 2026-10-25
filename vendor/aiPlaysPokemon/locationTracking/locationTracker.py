@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "harness"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rommaps
 
 
@@ -10,7 +10,7 @@ class LocationTracker:
     Tracks the player's location in Pokemon Leaf Green from game RAM.
 
     The map comes from GAME_STATE's map_bank/map_number, looked up in the ROM's
-    map list (harness/rommaps.py), and the tile is RAM x, y.
+    map list (rommaps.py), and the tile is RAM x, y.
     """
 
     TILE_SIZE = 16

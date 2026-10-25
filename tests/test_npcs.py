@@ -1,4 +1,4 @@
-"""harness/npcs.py and Navigator.occupied: people on screen are walked round, waited for, not taken for walls,
+"""npcs.py and Navigator.occupied: people on screen are walked round, waited for, not taken for walls,
 and named from the ROM's object index or their sprite.
 
 Real Pallet Town grid, fake world and client, no emulator: deploy/test-box.sh run tests/test_npcs.py
@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).parent.parent
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
-for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking"):
+for p in (VENDOR, VENDOR / "locationTracking"):
     sys.path.insert(0, str(p))
 import navigator as navmod
 import npcs

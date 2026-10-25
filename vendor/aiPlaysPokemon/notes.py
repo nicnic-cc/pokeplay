@@ -4,14 +4,17 @@ A note stays in every report until newer ones push it out, so one that stopped b
 model. No code here decides that a note is stale: the facts go beside it and the model drops it with `unnote`.
 """
 
+import re
 from datetime import datetime
-
-import objectives
 
 HEADER = "  Notes you wrote earlier:"  # upstream's bare list, which block() replaced
 PLACE_KEYS = {"map", "objective", "goal"}  # what where() can store
 OURS = "  Notes you wrote earlier (when a note is no longer true, drop it with `unnote <words from it>`):"
 
+
+def squash(text: str) -> str:
+    """Letters and digits only, lowercased: how notes and names are compared."""
+    return re.sub(r"[^a-z0-9]+", "", str(text).lower())
 
 def where(mapName: str, objective) -> dict:
     """What gets stored with a note written now: the map and the objective in force."""
@@ -26,7 +29,7 @@ def stamp(notes: list, text: str, place: dict) -> None:
     battle (no map) does not keep the old map beside the new time."""
     now = datetime.now().isoformat(timespec="seconds")  # a refresh keeps the first time: a Load would keep the new place
     for entry in notes:
-        if objectives._squash(entry.get("text", "")) == objectives._squash(text):
+        if squash(entry.get("text", "")) == squash(text):
             for key in PLACE_KEYS - place.keys():
                 entry.pop(key, None)
             entry.update(place, time=now)
@@ -58,7 +61,7 @@ def drop(memory, words: str) -> str:
     """The unnote command: Memory.forget on the words; dropping nothing is an error the model sees."""
     words = " ".join(words.split())
     # forget matches on letters and digits only, and clears every note for "" (in every text), "all" or "everything"
-    squashed = objectives._squash(words)
+    squashed = squash(words)
     if len(squashed) < 3 or squashed in ("all", "everything"):
         raise ValueError("name the note by a few of its words, e.g. `unnote the gym door`")
     if not (count := memory.forget(words)):

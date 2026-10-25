@@ -2,7 +2,7 @@
 
 Where the player is, and how to walk somewhere, in Pokemon Fire Red and Leaf Green.
 
-Upstream located the player by template-matching screenshots against hand-painted map images and planned on hand-painted tile grids. Pokeplay removed both: the planner's grids, objects, items and connections come from the ROM (`harness/rommaps.py`), and the player's map and tile come from RAM. See `.agents/game.md` at the repo root.
+Upstream located the player by template-matching screenshots against hand-painted map images and planned on hand-painted tile grids. Pokeplay removed both: the planner's grids, objects, items and connections come from the ROM (`../rommaps.py`), and the player's map and tile come from RAM. See `.agents/game.md` at the repo root.
 
 ## Pipeline
 
@@ -23,14 +23,14 @@ flowchart TD;
 | `locationTracker.py` | Map and tile from `GAME_STATE`'s `map_bank`/`map_number` and RAM x, y. |
 | `pathfinder.py` | Multi-map A* plus semantic routing: `planToLandmark`, `planToObjectCategory` (nearest Pokemon Center, ...), `planToItem`, `planToCatch` (nearest tile where a species can be met). Handles object *approach* (stand adjacent + face), HM/badge-gated obstacles, and `@return` exits via a warp stack. |
 | `navigator.py` | The LLM-facing closed loop: `goTo` / `goHeal` / `goCatch` / `collect`. Takes one step, re-observes, and replans on drift; reports battles/dialog as interruptions. `goCatch` also paces the encounter terrain once it arrives. |
-| `encounterExtractor.py` | Reads wild-encounter tables straight from the ROM, keyed by `(bank,number)`. The pathfinder reads them through `harness/rommaps.py`. |
-| `trainerExtractor.py` | Reads every trainer NPC and its trainer id from the ROM. `harness/rommaps.py` uses its ROM reader and script decoder. |
+| `encounterExtractor.py` | Reads wild-encounter tables straight from the ROM, keyed by `(bank,number)`. The pathfinder reads them through `../rommaps.py`. |
+| `trainerExtractor.py` | Reads every trainer NPC and its trainer id from the ROM. `../rommaps.py` uses its ROM reader and script decoder. |
 
 ## Wild encounters
 
 The game keys its encounter tables by `map_bank`/`map_number`, so a table belongs
 to a **map**, not to a patch of grass. The pathfinder reads every table from the
-ROM and files it under the map's name from `harness/rommaps.py`.
+ROM and files it under the map's name from `../rommaps.py`.
 
 Where on the map an encounter can fire is derived from the grid:
 

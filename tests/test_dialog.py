@@ -1,4 +1,4 @@
-"""harness/dialog.py: which box words reach the model, in press results and the block after a box closes.
+"""dialog.py: which box words reach the model, in press results and the block after a box closes.
 
 Pure logic on fake observations, no emulator: deploy/test-box.sh run tests/test_dialog.py
 """
@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).parent.parent
-for p in (ROOT / "harness", ROOT / "vendor" / "aiPlaysPokemon", ROOT / "vendor" / "aiPlaysPokemon" / "locationTracking"):
+for p in (ROOT / "vendor" / "aiPlaysPokemon", ROOT / "vendor" / "aiPlaysPokemon" / "locationTracking"):
     sys.path.insert(0, str(p))
 import npcs
 from dialog import Conversation

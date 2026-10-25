@@ -15,12 +15,12 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).parent
-sys.path[:0] = ["/app", "/app/locationTracking", str(HERE.parent / "harness"), str(HERE)]
+sys.path[:0] = ["/app", "/app/locationTracking", str(HERE)]
 import player_ai
 from conftest import api, emulatorLock, runnerStatus, stateCommand, waitFor
 
 STATES, BOX_STATES = HERE / "states", Path("/data/states")
-DELAY = 1.5  # harness/run.py --delay: the next report's screenshot comes this long after the press
+DELAY = 1.5  # run.py --delay: the next report's screenshot comes this long after the press
 
 
 def main():

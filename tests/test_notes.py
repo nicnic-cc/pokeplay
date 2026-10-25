@@ -1,4 +1,4 @@
-"""player_ai's notes (harness/notes.py): each note shows its age, map and goal, 'that goal is done' once that
+"""player_ai's notes (notes.py): each note shows its age, map and goal, 'that goal is done' once that
 objective is finished, and `unnote <words>` drops only the notes holding those words.
 
 Pure logic on a memory file in a temp folder, no emulator: deploy/test-box.sh run tests/test_notes.py
@@ -14,7 +14,7 @@ import pytest
 
 ROOT = Path(__file__).parent.parent
 VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
-for p in (ROOT / "harness", VENDOR, VENDOR / "locationTracking"):
+for p in (VENDOR, VENDOR / "locationTracking"):
     sys.path.insert(0, str(p))
 import notes
 import player_ai

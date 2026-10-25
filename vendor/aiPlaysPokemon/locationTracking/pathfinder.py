@@ -41,7 +41,7 @@ import sys
 from collections import defaultdict, deque
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "harness"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rommaps
 
 # Tile type constants
@@ -219,7 +219,7 @@ class Pathfinder:
     """Multi-map A* pathfinder for Pokemon LeafGreen."""
 
     def __init__(self):
-        """Initialize the pathfinder from the ROM's maps and encounter tables (harness/rommaps.py)."""
+        """Initialize the pathfinder from the ROM's maps and encounter tables (rommaps.py)."""
         self.tileData = {}      # mapName -> {tiles: [[int]], widthTiles, heightTiles}
         self.connections = {}   # mapName -> [connection dicts]
         self.landmarks = {}     # landmarkId -> {map, tile, label}

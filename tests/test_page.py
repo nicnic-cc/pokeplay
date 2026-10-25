@@ -83,7 +83,7 @@ def test_clear_drops_the_request():
 
 
 def test_request_drops_after_its_turns():
-    sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
+    sys.path.insert(0, str(Path(__file__).parent.parent / "vendor" / "aiPlaysPokemon"))
     from types import SimpleNamespace
 
     from run import Runner
