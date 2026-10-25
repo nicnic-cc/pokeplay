@@ -210,6 +210,11 @@ BAG_POCKETS = (("items", "ITEMS"),
                ("key_items", "KEY ITEMS"),
                ("poke_balls", "POKE BALLS"))
 
+# Items that only work on a fainted Pokemon: REVIVE, MAX REVIVE, REVIVAL HERB
+# (pokefirered include/constants/items.h). GAME_STATE's battle_usage says only
+# "on a Pokemon", the same for a POTION, so the ids are listed here.
+REVIVE_ITEMS = {24, 25, 33}
+
 DIRECTIONS = ("Up", "Down", "Left", "Right")
 DIR_ALIASES = {"u": "Up", "up": "Up", "n": "Up", "north": "Up",
                "d": "Down", "down": "Down", "s": "Down", "south": "Down",
@@ -1240,6 +1245,18 @@ class Actions:
         if not self._usableInBattle(entry):
             raise ActionError(f"the game will not let you use {name} in a "
                               f"battle - it only works outside one")
+        # A revive goes on a fainted party member. With none, the game says it
+        # has no effect and leaves the bag open, so refuse it here the way
+        # `switch` refuses a fainted Pokemon.
+        target = None
+        if entry["id"] in REVIVE_ITEMS:
+            party = obs.state.get("party") or []
+            fainted = [i for i, pk in enumerate(party) if pk.get("hp", 1) <= 0]
+            if not fainted:
+                raise ActionError(f"nobody in your party has fainted, so {name} "
+                                  f"would do nothing - it only works on a "
+                                  f"fainted Pokemon")
+            target = fainted[0]
 
         # The bag reopens on the pocket and line it was left at, and each pocket
         # keeps its own line. Neither wraps, so surplus LEFT and UP taps park
@@ -1256,11 +1273,21 @@ class Actions:
         self._menuTap("A")  # USE: a ball is thrown; a medicine asks for a Pokemon
         if entry["onPokemon"]:
             self._gameSleep(BAG_FADE)
-            self._menuTap("A")  # the party list opens on the Pokemon in battle
+            # the party list opens on the Pokemon in battle, in battle order
+            if target is not None:
+                self._menuTap("DOWN", self._battleMenuRow(target))
+            self._menuTap("A")
         # Recorded for the next observation to check against, the same way `use`
         # is checked against the PP that actually moved.
         self.lastItem = {"name": name, "pocket": entry["pocket"],
                          "quantity": entry["quantity"]}
+        if target is not None:
+            pk = (obs.state.get("party") or [])[target]
+            return (f"took {name} out of the {entry['label']} pocket and used "
+                    f"it on {pk.get('nickname') or pk.get('species', '?')} "
+                    f"({pk.get('species', '?')}, party slot {target + 1}), "
+                    f"who had fainted. Check the next screenshot: a text box "
+                    f"may need A.")
         return (f"took {name} out of the {entry['label']} pocket and used it "
                 f"(pocket {entry['pocketIndex'] + 1}, item "
                 f"{entry['itemIndex'] + 1} down the list). An item from the "
@@ -1282,6 +1309,7 @@ class Actions:
                               {"pocket": key, "label": label,
                                "pocketIndex": pocketIndex,
                                "itemIndex": itemIndex,
+                               "id": item.get("id"),
                                "quantity": int(item.get("quantity") or 0),
                                # None from an older server: assume ITEMS go
                                # on a Pokemon, as before battle_usage existed
