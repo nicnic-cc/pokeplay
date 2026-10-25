@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=pp1">
+    <link rel="stylesheet" href="style.css?v=pp2">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23142d14'/><rect x='3' y='3' width='10' height='10' fill='%238bac0f'/><rect x='6' y='6' width='4' height='4' fill='%23142d14'/></svg>">
 </head>
 <body>
@@ -67,13 +67,13 @@
         <!-- CENTER: game screen + grid map -->
         <section class="col col-stage">
             <div class="stage">
-                <div class="screen-shell">
-                    <div class="screen-deco tl"></div><div class="screen-deco tr"></div>
-                    <div class="screen-deco bl"></div><div class="screen-deco br"></div>
-                    <img id="gameScreen" class="screen" alt="game"
-                         src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==">
-                    <div class="screen-wait" id="screenOverlay"><span>awaiting signal…</span></div>
-                    <div class="dialog-strip hidden" id="dialogOverlay"><span id="dialogText"></span></div>
+                <div class="screen-fit">
+                    <div class="screen-shell">
+                        <canvas id="gameScreen" class="screen" width="720" height="480"></canvas>
+                        <img id="gridMap" class="screen hidden" alt="grid map">
+                        <div class="screen-wait" id="screenOverlay"><span>awaiting signal…</span></div>
+                        <div class="dialog-strip hidden" id="dialogOverlay"><span id="dialogText"></span></div>
+                    </div>
                 </div>
                 <div class="screen-toggle">
                     <button class="tog active" id="togGame" data-mode="game">SCREEN</button>
@@ -176,6 +176,6 @@
     </footer>
 
 </div>
-<script src="app.js?v=pp1"></script>
+<script src="app.js?v=pp2"></script>
 </body>
 </html>

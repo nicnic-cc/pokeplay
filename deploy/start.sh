@@ -15,6 +15,8 @@ mgba-qt -f -C videoSync=1 -C savegamePath=/data -C savestatePath=/data -C screen
 # The Scripting window opens on top of the game; a covered window captures as black.
 until xdotool search --name '^Scripting$' >/dev/null 2>&1; do sleep 0.5; done
 xdotool search --name '^Scripting$' windowmove %@ 3000 3000
+# With no window manager, -f only hides the menu bar: mGBA stays at 2x in the middle of the screen, a black border around it.
+xdotool search --name '^mGBA' windowmove %@ 0 0 windowsize %@ 720 480
 
 # The model plays on its own (run.py, control API on 127.0.0.1:8091) when MODEL and OLLAMA_HOST are set.
 # Exit 0 means POST /stop, so it stays stopped. Exit 3 (run.py ROM_REFUSED) means a wrong ROM, which a retry can't fix.

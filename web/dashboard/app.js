@@ -95,14 +95,9 @@
     }
 
     // ---- screenshot ----
-    function renderScreen(b64){
-        if(!b64) return;
-        if(!hasFrame){ hasFrame=true; $('screenOverlay').classList.add('hidden'); }
-        if(!gridMode) $('gameScreen').src='data:image/png;base64,'+b64;
-    }
     function refreshGrid(){
         if(gridMode){
-            $('gameScreen').src = baseURL+'/screenshot/grid?scale=4&_t='+Date.now();
+            $('gridMap').src = baseURL+'/screenshot/grid?scale=4&_t='+Date.now();
             if(!hasFrame){ hasFrame=true; }
             $('screenOverlay').classList.add('hidden');
         }
@@ -346,8 +341,6 @@
         } else if(type==='state_update'&&payload){
             var j2=JSON.stringify(payload); if(j2!==lastStateJSON){ lastStateJSON=j2; renderStats(payload); }
             refreshGrid();
-        } else if(type==='screenshot'&&msg.data&&msg.data.image){
-            renderScreen(msg.data.image);
         } else if(type==='connected'){
             entry('sys','','Server online · v'+(msg.version||'?'));
         } else renderEvent(msg);
@@ -360,24 +353,20 @@
             var j=JSON.stringify(s); if(j!==lastStateJSON){ lastStateJSON=j; renderStats(s); } refreshGrid(); })
         .catch(function(){ if(!wsLive) setStatus(false,'no signal'); });
     }
-    function pollScreenshot(){
-        if(gridMode||wsLive) return; // ws pushes frames; grid handled separately
-        $('gameScreen').src=baseURL+'/screenshot?_t='+Date.now();
-        if(!hasFrame){ hasFrame=true; $('screenOverlay').classList.add('hidden'); }
-    }
 
     // pokeplay: frames one after another; live.py holds each /frame.jpg until a new frame exists.
     // fetch() after "load", not img.src: image loads keep the page "loading" and Chrome's tab spinner on.
+    // A canvas, not an img: Safari can paint an img blank while its new src loads, and the screen flickered.
     function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
     async function streamScreen(){
-        var img=$('gameScreen');
+        var canvas=$('gameScreen'), ctx=canvas.getContext('2d');
         for(;;){
             if(gridMode){ await sleep(500); continue; }
             try{
                 var blob=await (await fetch(baseURL+'/frame.jpg',{cache:'no-store'})).blob();
                 if(gridMode) continue;
-                var old=img.src; img.src=URL.createObjectURL(blob); await img.decode();
-                if(old.indexOf('blob:')===0) URL.revokeObjectURL(old);
+                var bitmap=await createImageBitmap(blob);
+                ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
                 if(!hasFrame){ hasFrame=true; $('screenOverlay').classList.add('hidden'); }
             }catch(e){ await sleep(1000); }
         }
@@ -426,6 +415,8 @@
     function setTog(){
         $('togGame').classList.toggle('active', !gridMode);
         $('togGrid').classList.toggle('active', gridMode);
+        $('gameScreen').classList.toggle('hidden', gridMode);
+        $('gridMap').classList.toggle('hidden', !gridMode);
         if(gridMode) refreshGrid();
     }
 
@@ -435,7 +426,7 @@
         fetch(baseURL+'/control').then(function(r){return r.json();}).then(function(d){ renderControl((d&&d.state)||'stopped'); }).catch(function(){});
         fetch(baseURL+'/games/current').then(function(r){return r.json();}).then(function(d){ renderGame((d&&d.active)||null); }).catch(function(){});
         initToggles();
-        // pokeplay: no connect(): live.py has no /ws. The frame loop replaces pollScreenshot, and pollTurns the pushed events.
+        // pokeplay: no connect(): live.py has no /ws. The frame loop replaces its screenshot polling, and pollTurns the pushed events.
         poll(); pollTimer=setInterval(poll, POLL_MS);
         streamScreen();
         pollTurns(); setInterval(pollTurns, 2000);
