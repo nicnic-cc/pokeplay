@@ -94,6 +94,6 @@ def test_request_drops_after_its_turns():
     runner.inbox.accept(runner.inbox.takePending())
     shown = []
     for _ in range(4):
-        player.observe()
+        runner.observing()
         shown.append(runner.status()["request_turns_left"])
     assert shown == [1, 0, None, None], "shown for 2 turns, then dropped"

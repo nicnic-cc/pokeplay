@@ -2232,6 +2232,7 @@ class Observation:
     menuScreen: str = ""                # callback2 of a full screen over the map (PlayerAI._menuScreen)
     held: bool = False                  # the game holds the player, with no box the picture can see
     liveRequest: str = ""               # a short-term ask from the operator GUI
+    requestBlock: str = ""              # how the report shows it (Watcher.requestBlock)
     dialogOpen: bool = False            # a message box is covering the screen
     dialogText: str = ""                # what it says, if gStringVar4 is known
     dialogTextLive: bool = False        # ...and that text is current, not stale
@@ -2257,8 +2258,8 @@ class Observation:
         blocks = [f"=== TURN {self.turn} ==="]
         if cfg.goal:
             blocks.append(f"WHAT YOUR OPERATOR ASKED FOR: {cfg.goal}")
-        if self.liveRequest:
-            blocks.append(self._liveRequestBlock())
+        if self.requestBlock:
+            blocks.append(self.requestBlock)
         if self.objectiveText:
             blocks.append(self.objectiveText)
         # Before anything else about the world: if a box or a keyboard is up,
@@ -2335,14 +2336,6 @@ class Observation:
             blocks.append(self._recall(history, cfg.recallLength))
         blocks.append(self._commandHelp())
         return "\n\n".join(b for b in blocks if b)
-
-    def _liveRequestBlock(self) -> str:
-        return "\n".join([
-            "SOMETHING JUST CAME IN",
-            f'  "{self.liveRequest}"',
-            ("  This is more urgent than the objective below - work on it now. "
-            "If it isn't possible from where you are, say why with `note` and "
-            "go back to the objective.")])
 
     def _screenCovered(self) -> bool:
         """Something has taken the pad: a keyboard, or a text box.
@@ -3137,6 +3130,38 @@ class Brain:
 # The loop
 # --------------------------------------------------------------------------
 
+class Watcher:
+    """What PlayerAI tells whoever drives it, at fixed points of a turn.
+
+    These defaults do nothing; harness/run.py's Runner passes its own
+    (PlayerAI.watcher) to show the turn on the page and age the request.
+    """
+
+    def turnStarted(self):
+        """step() begins."""
+
+    def turnEnded(self):
+        """step() is over, also when it raised."""
+
+    def moving(self, verb: str, args: list):
+        """_perform is about to play the command."""
+
+    def observing(self):
+        """observe() begins, before it reads the inbox."""
+
+    def observed(self, obs):
+        """observe() is done; obs is what the report is rendered from."""
+
+    def requestBlock(self, text: str) -> str:
+        """The report's block for the operator's request."""
+        return "\n".join([
+            "SOMETHING JUST CAME IN",
+            f'  "{text}"',
+            ("  This is more urgent than the objective below - work on it now. "
+            "If it isn't possible from where you are, say why with `note` and "
+            "go back to the objective.")])
+
+
 
 class PlayerAI:
     def __init__(self, cfg: Config):
@@ -3211,6 +3236,7 @@ class PlayerAI:
         # shared with the Tkinter console. None everywhere else, so run()/observe()
         # behave exactly as before when nothing is watching.
         self.inbox = None
+        self.watcher = Watcher()
         # The last report rendered in step(), so the feasibility worker can
         # judge a request against real game state without touching the mGBA
         # socket from its own thread (that socket belongs to this one).
@@ -3247,6 +3273,7 @@ class PlayerAI:
 
     def observe(self) -> Observation:
         """Screenshot, game state, location, and the battle table if we're in one."""
+        self.watcher.observing()
         # once a turn, before places: hide flags change by script (a pickup, an event), not mid-walk
         try:
             self.maps.show(self.nav.pf, {int(f, 16) for f in self.nav.client.flags(0, self._lastHideFlag).get("set", [])})
@@ -3368,6 +3395,7 @@ class PlayerAI:
         if self.inbox is not None:
             request = self.inbox.request
             obs.liveRequest = request.text if request is not None else ""
+            obs.requestBlock = self.watcher.requestBlock(obs.liveRequest) if obs.liveRequest else ""
 
         # Objectives first: the current one decides which destinations are worth
         # showing, so it has to be settled before the survey is filtered.
@@ -3447,6 +3475,7 @@ class PlayerAI:
         if self.memory is not None:  # after the objective block has advanced the walkthrough
             mapName = friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
             self.memory.place = notes.where(mapName, self.book.current(self.memory))
+        self.watcher.observed(obs)
         return obs
 
     # ---- what is on screen ------------------------------------------------
@@ -4095,6 +4124,13 @@ class PlayerAI:
     # ---- one turn ---------------------------------------------------------
 
     def step(self) -> dict:
+        self.watcher.turnStarted()
+        try:
+            return self._turn()
+        finally:
+            self.watcher.turnEnded()
+
+    def _turn(self) -> dict:
         self.turn += 1
         self.actions.turn = self.turn
         obs = self.observe()
@@ -4155,6 +4191,7 @@ class PlayerAI:
         return entry
 
     def _perform(self, verb: str, args: list, obs: Observation) -> str:
+        self.watcher.moving(verb, args)
         try:
             if verb == "use" and obs.inBattle:
                 # Snapshot the PP before the taps so _checkPendingMove has a

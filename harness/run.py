@@ -85,7 +85,7 @@ def parseArgs(argv=None):
     return args
 
 
-class Runner:
+class Runner(player_ai.Watcher):
     def __init__(self, player, requestTurns: int = 10, autosaveEvery: int = 0, autosaveKeep: int = 10,
                  states: Path = Path("/data/states")):
         self.player, self.inbox = player, OperatorInbox()
@@ -96,39 +96,29 @@ class Runner:
         self.busy, self.doing, self.turnStart = False, None, time.monotonic()
         self.held = False  # a test or the page's save/load has the emulator: /resume is refused until it lets go
         self.holdResumes = False  # /release resumes: the runner was playing at /hold and nobody paused since
-        step = player.step
-
-        def tracked():  # so a test can wait for the turn in flight to finish after a pause
-            self.turnStart = time.monotonic()  # before busy, so a status that sees busy has a start
-            self.busy = True
-            try:
-                return step()
-            finally:
-                self.busy, self.doing = False, None
-        player.step = tracked
-        if getattr(player, "_perform", None):
-            perform = player._perform
-
-            def performing(verb, args, *a, **kw):  # the page shows the think and command while the move runs
-                # One fresh dict, never mutated: the HTTP thread reads it while this thread writes.
-                self.doing = {"reply": player.brain.lastReply, "action": f"{verb} {' '.join(args)}".strip()}
-                return perform(verb, args, *a, **kw)
-            player._perform = performing
         self.notice = None
-        observe = player.observe
-
-        def noticed(*a, **kw):  # the load notice rides in upstream's NOTE line, once
-            self.ageRequest()
-            obs = observe(*a, **kw)
-            if self.notice:
-                obs.note = f"{self.notice} {obs.note}".strip()
-                self.notice = None
-            self.autosave(obs)
-            return obs
-        player.observe = noticed
-        # Upstream's block reads like game text; say who asked and for how long.
-        player_ai.Observation._liveRequestBlock = lambda obs: self.requestBlock(obs.liveRequest)
+        player.watcher = self
         self.thread = threading.Thread(target=player.run, daemon=True)
+
+    def turnStarted(self):  # so a test can wait for the turn in flight to finish after a pause
+        self.turnStart = time.monotonic()  # before busy, so a status that sees busy has a start
+        self.busy = True
+
+    def turnEnded(self):
+        self.busy, self.doing = False, None
+
+    def moving(self, verb, args):  # the page shows the think and command while the move runs
+        # One fresh dict, never mutated: the HTTP thread reads it while this thread writes.
+        self.doing = {"reply": self.player.brain.lastReply, "action": f"{verb} {' '.join(args)}".strip()}
+
+    def observing(self):
+        self.ageRequest()
+
+    def observed(self, obs):  # the load notice rides in upstream's NOTE line, once
+        if self.notice:
+            obs.note = f"{self.notice} {obs.note}".strip()
+            self.notice = None
+        self.autosave(obs)
 
     def autosave(self, obs):
         """Save every autosaveEvery turns and on the first turn of a trainer battle; never fail the turn over it."""

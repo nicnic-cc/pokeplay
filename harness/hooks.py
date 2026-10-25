@@ -8,10 +8,7 @@ install it.
 import inspect
 
 # Every class.method the patches below read, wrap or replace.
-USED = {
-    "Observation": ("_liveRequestBlock",),
-    "PlayerAI": ("step", "_perform"),
-}
+USED = {}
 # Seams the patches rely on: class.method -> what it must still call or read.
 SEAMS = {}
 
