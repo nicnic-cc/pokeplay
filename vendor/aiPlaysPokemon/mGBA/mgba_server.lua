@@ -19,6 +19,7 @@
 --
 -- Memory inspection / address discovery commands:
 --   PEEK|<hex_addr>|<len>            - Hex dump of a memory range
+--   POKE|<hex_addr>|<hexbytes>       - Write bytes into EWRAM/IWRAM, for making test states
 --   FIND|<hex_start>|<len>|<hexpat>  - Search a range for a byte pattern
 --   FINDTEXT|<hex_start>|<len>|<str> - Search for ASCII encoded as Gen3 text
 --   ENCODE|<str>                     - ASCII -> Gen3 bytes (as hex)
@@ -1504,6 +1505,20 @@ local function handleFlags(args)
     }) .. "\n"
 end
 
+--- POKE|<hex_addr>|<hexbytes> -> OK. RAM only: tests use it to make a state the game can't reach (a trainer unbeaten).
+local function handlePoke(args)
+    local addr = parseAddr(args[2])
+    local bytes = parseHexBytes(args[3] or "")
+    if not addr or not bytes then return "ERR|Expected POKE|<hex_addr>|<hexbytes>\n" end
+    local last = addr + #bytes - 1
+    if not ((addr >= EWRAM_START and last < EWRAM_START + EWRAM_SIZE)
+            or (addr >= IWRAM_START and last < IWRAM_START + IWRAM_SIZE)) then
+        return "ERR|Range not in EWRAM/IWRAM\n"
+    end
+    for i = 1, #bytes do emu:write8(addr + i - 1, bytes:byte(i)) end
+    return "OK\n"
+end
+
 local function processCommand(client, line)
     local args = splitString(line, "|")
     local cmd = args[1]:upper()
@@ -1526,6 +1541,8 @@ local function processCommand(client, line)
         return handleFlags(args)
     elseif cmd == "PEEK" then
         return handlePeek(args)
+    elseif cmd == "POKE" then
+        return handlePoke(args)
     elseif cmd == "FIND" then
         return handleFind(args)
     elseif cmd == "FINDTEXT" then
