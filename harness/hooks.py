@@ -8,9 +8,7 @@ install it.
 import dataclasses
 import functools
 import inspect
-import re
 import sys
-import time
 
 import dialog
 import follow
@@ -22,12 +20,12 @@ import tiles
 # Every class.method the patches below read, wrap or replace.
 USED = {
     "Navigator": ("_boxUp", "_ramPos", "_run", "locate", "_expectedTile", "_occupiedAhead",
-                  "_enterWarp", "_settleAfterWarp", "beatenTrainers"),
-    "Actions": ("__init__", "_pressEffect", "_worldMark", "_awaitBox", "_menuTap", "name", "_describeRun", "_readChoice", "goto",
+                  "beatenTrainers"),
+    "Actions": ("__init__", "_pressEffect", "_worldMark", "_awaitBox", "_menuTap", "name", "_readChoice", "goto",
                 "_requireNoDialog", "_boxEffect"),
     "Observation": ("_party", "_screenCovered", "_namingBlock", "_liveRequestBlock", "_situation",
                     "_dialogBlock"),
-    "PlayerAI": ("observe", "_stuckOnDialog", "step", "_perform", "_record", "_objectiveBlock"),
+    "PlayerAI": ("observe", "step", "_perform", "_record", "_objectiveBlock"),
     "Brain": ("__init__", "decide", "_chat"),
 }
 # Seams the patches rely on: class.method -> what it must still call or read.
@@ -75,52 +73,12 @@ def _blockedText(self, direction: str) -> str:
     return _blockedBy(self.nav, direction)
 
 
-def _namedStuck(result: str, ram) -> str:
-    """A navigator run stuck 'blocked Nx heading <Dir>' gains what the tile ahead is, unless it's a plain wall."""
-    heading = re.search(r"blocked \d+x heading (\w+)", result)
-    said = heading and ram and tiles.blockedBy(ram, heading.group(1))
-    return f"{result} - it {said}" if said and said != "hit something solid" else result
-
-
 def _pressFirst(self, button: str, times: int, before: dict | None) -> str | None:
     """The seam press calls first: the black screen after a blackout (offmap.throughScurry), then a text box
     read page by page (harness/dialog.py)."""
     if (mark := offmap.throughScurry(self, button)) is not None:
         return f"pressed {button}" + self._pressEffect(mark)
     return self.boxes.press(self, button, times, before)
-
-
-def _frozenWay(entry: dict, aliases: dict) -> str:
-    """The direction a walk that went nowhere tried: move's own, a goto's "heading X", else its verb."""
-    action = str(entry.get("action", "")).split()
-    if len(action) > 1 and action[0].lower() == "move" and action[1].lower() in aliases:
-        return aliases[action[1].lower()]
-    heading = re.search(r"heading (\w+)", str(entry.get("result", "")))
-    return heading.group(1) if heading else (action[0].lower() if action else "")
-
-
-def _makeStuck(player_ai):
-    """Upstream's _stuckOnDialog, except one wall bumped again is not a hidden box, and an A that found
-    nothing, a battle or a run that walked steps (train ending where it began) clears it; a stuck run counts
-    its bumps as steps, so it does not."""
-    stuck, aliases = player_ai.PlayerAI._stuckOnDialog, player_ai.DIR_ALIASES
-
-    def _stuckOnDialog(self, state: dict) -> bool:
-        last = self.history[-1] if self.history else {}
-        result = str(last.get("result", ""))
-        moved = re.search(r"after [1-9]\d* step|walked [1-9]", result) and not re.search(r": stuck after", result)
-        if "nothing responded" in result or moved or state.get("in_battle"):
-            self._immobileStreak = 0  # a battle is the game answering, not a box the picture missed
-        before = self._immobileStreak
-        fired = stuck(self, state)
-        tried = self.__dict__.setdefault("_frozenTried", set())
-        if self._immobileStreak == 0:
-            tried.clear()
-        elif self._immobileStreak > before:  # only a walk that went nowhere names a way tried
-            tried.add(_frozenWay(last, aliases))
-        return fired and len(tried) > 1
-
-    return _stuckOnDialog
 
 
 class _Spy:
@@ -215,36 +173,6 @@ def _makeUnnote(player_ai):
 
     return unnote
 
-
-DOOR_POLLS = 40  # ~2 s at SETTLE_DELAY; Pallet's house door changed the map 1.05 s after the step onto it
-
-
-def _waitOutDoors(player_ai):
-    """A door takes the step onto its tile, then changes the map ~1 s later; _enterWarp stops at the step and calls
-    the door stuck. When it gave up with the player moved but still on this map, wait for the map to change."""
-    navigator = sys.modules[player_ai.Navigator.__module__]
-    Navigator = player_ai.Navigator
-    enterWarp = Navigator._enterWarp
-
-    @functools.wraps(enterWarp)
-    def _enterWarp(self, mapName, tile, targetMap):
-        before = self._ramPos()
-        if enterWarp(self, mapName, tile, targetMap):
-            return True
-        if before is None:
-            return False
-        for _ in range(DOOR_POLLS):
-            now = self._ramPos()  # None mid-fade: keep waiting
-            if now == before:
-                return False  # it never moved: a real miss
-            if now is not None and now[:2] != before[:2]:
-                self._settleAfterWarp()
-                self.facing = None  # the game picks our facing on arrival, as in _enterWarp
-                return True
-            time.sleep(navigator.SETTLE_DELAY)
-        return False
-
-    Navigator._enterWarp = _enterWarp
 
 # How upstream's observe starts the sentences it writes into dialogText when the game shows none of its own,
 # and what NOTE says instead (None: upstream's). Its "nothing else can happen" alone had the model `wait` a dozen turns.
@@ -343,7 +271,6 @@ def install(player_ai):
     player_ai.WALK_VERBS.add("talk")  # a talk that went nowhere counts toward the stuck check, as goto does
 
     player_ai.Navigator.occupied = _occupied
-    _waitOutDoors(player_ai)
     Actions, Observation, PlayerAI = player_ai.Actions, player_ai.Observation, player_ai.PlayerAI
     Actions._blockedText = _blockedText
     Actions._pressFirst = _pressFirst
@@ -390,18 +317,6 @@ def install(player_ai):
         return name(self, args)
 
     Actions.name = _name
-
-    describe = Actions._describeRun  # goto, heal, train and catch all answer through it
-
-    @functools.wraps(describe)
-    def _describeRun(self, result):
-        said = describe(self, result)  # always: it sets lastStatus
-        if result.get("status") == "arrived" and result.get("steps") == 0 and result.get("reason") == "reached target":
-            return (f"{result['goal']}: you were already there, so nothing happened. Running it again does the same "
-                    f"nothing: pick another place")
-        return _namedStuck(said, self.nav._ramPos())
-
-    Actions._describeRun = _describeRun
 
     init = Actions.__init__
 
@@ -457,8 +372,6 @@ def install(player_ai):
         return "\n\n".join(block for block in (self.screenMap, self.people, text) if block)
 
     Observation._party = _party
-
-    PlayerAI._stuckOnDialog = _makeStuck(player_ai)
 
     objectiveBlock = PlayerAI._objectiveBlock
 

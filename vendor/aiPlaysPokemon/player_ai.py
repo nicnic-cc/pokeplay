@@ -79,6 +79,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
 
 import ollama
 import rommaps
+import tiles
 from damage_calc import GameData
 from live_calc import (
     Session,
@@ -1209,10 +1210,23 @@ class Actions:
                                                   maxSteps=self.cfg.moveBudget))
 
     def _describeRun(self, result: dict) -> str:
-        """Turn a navigator result dict into one line the model can act on."""
+        """Turn a navigator result dict into one line the model can act on.
+
+        A run that arrived in 0 steps says the player was already there: "arrived
+        after 0 step(s)" three turns running read as progress. A stuck run's
+        "blocked Nx heading X" gains what the tile ahead is, unless it is a plain wall.
+        """
         self.lastStatus = str(result.get("status") or "")
-        return (f"{result['goal']}: {result['status']} after "
+        if (result.get("status") == "arrived" and result.get("steps") == 0
+                and result.get("reason") == "reached target"):
+            return (f"{result['goal']}: you were already there, so nothing happened. Running it again does the same "
+                    f"nothing: pick another place")
+        said = (f"{result['goal']}: {result['status']} after "
                 f"{result['steps']} step(s) - {result['reason']}")
+        heading = re.search(r"blocked \d+x heading (\w+)", said)
+        ram = heading and self.nav._ramPos()
+        what = ram and tiles.blockedBy(ram, heading.group(1))
+        return f"{said} - it {what}" if what and what != "hit something solid" else said
 
     # ---- battle -----------------------------------------------------------
 
@@ -1923,6 +1937,15 @@ def healReasons(party: list, watcher: PPWatcher | None = None) -> list:
 # already known to be open) does not count as evidence of anything - see
 # where this is used.
 WALK_VERBS = {"move", "goto", "heal", "train", "catch", "collect"}
+
+def _frozenWay(entry: dict) -> str:
+    """The direction a walk that went nowhere tried: move's own, a goto's "heading X", else its verb."""
+    action = str(entry.get("action", "")).split()
+    if len(action) > 1 and action[0].lower() == "move" and action[1].lower() in DIR_ALIASES:
+        return DIR_ALIASES[action[1].lower()]
+    heading = re.search(r"heading (\w+)", str(entry.get("result", "")))
+    return heading.group(1) if heading else (action[0].lower() if action else "")
+
 
 # How many turns in a row a walking command can fail to move the player at
 # all before that is treated as an unskippable dialog or cutscene the pixel
@@ -3206,7 +3229,7 @@ class PlayerAI:
 
     def _stuckOnDialog(self, state: dict) -> bool:
         """True once walking commands have moved the player exactly nowhere
-        for STUCK_ALERT_TURNS turns in a row.
+        for STUCK_ALERT_TURNS turns in a row, in two different directions.
 
         A real wall or a mismapped connection tile blocks one direction; it
         does not block every direction a `goto` plans through, turn after
@@ -3220,6 +3243,29 @@ class PlayerAI:
         """
         ram = _ramTuple(state)
         lastEntry = self.history[-1] if self.history else None
+        last = lastEntry or {}
+        lastResult = str(last.get("result", ""))
+        # An A that found nothing, a battle (the game answering, not a box the
+        # picture missed) or a run that walked steps (train ending where it
+        # began) clears the streak. A stuck run counts its bumps as steps, so
+        # it does not.
+        moved = (re.search(r"after [1-9]\d* step|walked [1-9]", lastResult)
+                 and not re.search(r": stuck after", lastResult))
+        if "nothing responded" in lastResult or moved or state.get("in_battle"):
+            self._immobileStreak = 0
+        before = self._immobileStreak
+        fired = self._frozenStreak(ram, lastEntry)
+        # One wall bumped again is not a hidden box: it fires only once walks
+        # went nowhere in two different directions.
+        tried = vars(self).setdefault("_frozenTried", set())
+        if self._immobileStreak == 0:
+            tried.clear()
+        elif self._immobileStreak > before:  # only a walk that went nowhere names a way tried
+            tried.add(_frozenWay(last))
+        return fired and len(tried) > 1
+
+    def _frozenStreak(self, ram, lastEntry) -> bool:
+        """Count the turns in a row a walking command left the RAM tile as it was."""
         walked = False
         if lastEntry is not None:
             verb = str(lastEntry.get("action", "")).split()[:1]

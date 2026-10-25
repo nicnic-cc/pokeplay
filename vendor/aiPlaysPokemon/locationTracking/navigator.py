@@ -138,6 +138,10 @@ TURN_FRAMES = 4
 # map id actually changes. One tap the next time we cross the same threshold.
 WARP_ENTRY_POLLS = 24
 WARP_SETTLE_POLLS = 20   # ~1s of "has the arrival animation finished yet"
+# A door takes the step onto its tile, then changes the map ~1 s later, past
+# WARP_ENTRY_POLLS. ~2 s at SETTLE_DELAY: Pallet's house door changed the map
+# 1.05 s after the step onto it.
+DOOR_POLLS = 40
 
 
 class Navigator:
@@ -434,6 +438,20 @@ class Navigator:
                     self._settleAfterWarp()
                     self.facing = None   # the game picks our facing on arrival
                     return True
+        return self._awaitDoor(before)
+
+    def _awaitDoor(self, before):
+        """True once a door the taps walked us onto changes the map. A player
+        who never moved missed: that is a real miss, not a door."""
+        for _ in range(DOOR_POLLS):
+            now = self._ramPos()  # None mid-fade: keep waiting
+            if now == before:
+                return False
+            if now is not None and now[:2] != before[:2]:
+                self._settleAfterWarp()
+                self.facing = None   # the game picks our facing on arrival
+                return True
+            time.sleep(SETTLE_DELAY)
         return False
 
     def _settleAfterWarp(self):
