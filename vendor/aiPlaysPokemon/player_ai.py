@@ -3044,6 +3044,7 @@ class Brain:
         self.cfg = cfg
         self.client = ollama.Client(host=cfg.ollamaHost) if cfg.ollamaHost else ollama
         self.lastReply = ""
+        self.asks = []  # what Ollama said about each ask of this turn's decide, for the run log
         # Cleared the first time the server rejects `think` - not every model
         # accepts the parameter, and the harness is meant to be model-agnostic.
         self._supportsThink = True
@@ -3072,6 +3073,7 @@ class Brain:
             user["images"] = [str(imagePath)]
 
         messages = [{"role": "system", "content": SYSTEM_PROMPT}, user]
+        self.asks = []
         for attempt in range(self.cfg.parseRetries + 1):
             reply = self._chat(messages)
             self.lastReply = reply
@@ -3111,7 +3113,7 @@ class Brain:
             kwargs["think"] = self.cfg.think
 
         try:
-            message = self.client.chat(**kwargs)["message"]
+            response = self.client.chat(**kwargs)
         except (ollama.ResponseError, TypeError) as exc:
             if not self._supportsThink or "think" not in str(exc).lower():
                 raise
@@ -3119,7 +3121,10 @@ class Brain:
                   "without it)")
             self._supportsThink = False
             kwargs.pop("think")
-            message = self.client.chat(**kwargs)["message"]
+            response = self.client.chat(**kwargs)
+        # a think-fallback calls client.chat twice: one ask, the last answer
+        self.asks.append({key: response.get(key) for key in ("done_reason", "prompt_eval_count", "eval_count")})
+        message = response["message"]
 
         content = (message.get("content") or "").strip()
         # A thinking model that runs out of budget mid-thought answers with an
@@ -4207,6 +4212,7 @@ class PlayerAI:
             fh.write(json.dumps(record) + "\n")
 
     def _record(self, obs, report, reply, entry) -> dict:
+        asks = [] if entry["action"].startswith("(harness)") else list(self.brain.asks)  # the safety net asks nothing
         return {
             "time": datetime.now().isoformat(timespec="seconds"),
             "turn": entry["turn"], "in_battle": obs.inBattle,
@@ -4214,6 +4220,7 @@ class PlayerAI:
             "tile": list(obs.fix["tile"]) if obs.fix else None,
             "report": report, "reply": reply,
             "action": entry["action"], "result": entry["result"],
+            "asks": asks, "reasks": max(len(asks) - 1, 0),
         }
 
     # ---- run modes --------------------------------------------------------
