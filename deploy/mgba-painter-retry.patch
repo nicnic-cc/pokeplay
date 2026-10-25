@@ -1,0 +1,15 @@
+diff --git a/src/platform/qt/DisplayGL.cpp b/src/platform/qt/DisplayGL.cpp
+index 5547bf469..c9afe89a5 100644
+--- a/src/platform/qt/DisplayGL.cpp
++++ b/src/platform/qt/DisplayGL.cpp
+@@ -860,7 +860,9 @@ void PainterGL::draw() {
+ 		if (!sync->audioWait && !sync->videoFrameWait) {
+ 			return;
+ 		}
+-		if (m_delayTimer.elapsed() >= 1000 / m_window->screen()->refreshRate()) {
++		// With videoSync the CPU thread waits for this frame to be taken: giving up here loses the
++		// only draw it queued, and it waits forever. Retry instead.
++		if (!sync->videoFrameWait && m_delayTimer.elapsed() >= 1000 / m_window->screen()->refreshRate()) {
+ 			return;
+ 		}
+ 		if (!m_drawTimer.isActive()) {
