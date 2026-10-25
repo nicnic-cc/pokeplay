@@ -16,7 +16,7 @@ TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
 sys.path.insert(0, str(REPO / "vendor/aiPlaysPokemon"))
 import rommaps
 import tiles
-from pathfinder import BLOCKED, LEDGE_HOP_DIRECTION, WALKABLE_TYPES, WATER, Pathfinder
+from pathfinder import BLOCKED, LEDGE_HOP_DIRECTION, STRENGTH_BOULDER, WALKABLE_TYPES, WATER, Pathfinder
 
 
 @pytest.fixture(scope="module")
@@ -289,3 +289,23 @@ def test_everyItemBallIsAPlace(planner, maps):
                 assert maps.tileData[name]["items"].get(f"{y},{x}"), (name, obj["tile"])
     lab = {mapName for mapName, *_ in planner.itemIndex["bulbasaur"]}
     assert lab == {"4-3-PalletTown_ProfessorOaksLab"}, lab
+
+
+def test_tanobyKeyBouldersMoveWithTheirFlag(planner, maps):
+    """Sevault Canyon's Tanoby Key load script puts its 7 boulders on new tiles once the puzzle is solved (flag
+    0x849): each is a wall where it stands now and its other tile is ground, whichever way the flag is."""
+    key, solved = "2-35-SevenIsland_SevaultCanyon_TanobyKey", 0x849
+    bank, number = next(k for k, name in maps.names.items() if name == key)
+    objs = {o["id"]: o["tile"] for o in tiles.mapEvents(maps.rom, bank, number)["objects"]}
+    moves = [(objs[i], tile) for i, tile, when in rommaps.placements(maps.rom, bank, number) if when == ((solved, True),)]
+    assert len(moves) == 7, moves
+    grid = planner.tileData[key]["tiles"]
+    try:
+        for flags, (now, other) in ((set(), (0, 1)), ({solved}, (1, 0))):
+            maps.show(planner, flags)
+            for move in moves:
+                (x, y), (ox, oy) = move[now], move[other]
+                assert grid[y][x] == STRENGTH_BOULDER, (flags, move)
+                assert grid[oy][ox] in WALKABLE_TYPES, (flags, move)
+    finally:
+        maps.show(planner, set())

@@ -136,9 +136,11 @@ class RomMaps:
         self.walls = []  # (map, grid tile, ground, label): each object painted as a wall, for blockers()
         self.guards = []  # (((flag, set), ...), map, grid tile, ground): a person placements() stands there
         self.still = []  # (hide flag, map, grid tile, ground): an unnamed person who never moves
+        self.moves = []  # (((flag, set), ...), hide flag, map, ROM tile, ground, new tile, its ground, painted)
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
-        self.lastFlag = max(f for f, *_ in self.flagged + self.still + [w for when, *_ in self.guards for w in when])
+        self.lastFlag = max(f for f, *_ in self.flagged + self.still
+                            + [w for when, *_ in self.guards + self.moves for w in when])
 
     def _size(self, bank, number):
         layout = tiles._layout(self.rom, bank, number)
@@ -212,7 +214,7 @@ class RomMaps:
             if ids:
                 data["objectTrainers"][key] = list(ids)
 
-        standing = {}
+        standing, painted, floor = {}, {}, [row[:] for row in grid]
         for (x, y), (_, behaviour) in layout.items():
             if behaviour == PC:
                 put((x, y), "PC", "pc")
@@ -230,6 +232,7 @@ class RomMaps:
             if item:
                 grid[y][x] = pf.ITEM
                 data["items"][f"{y},{x}"] = item
+                painted[obj["id"]] = obj, ground, None
                 if obj["flag"]:
                     self.flagged.append((obj["flag"], name, (x, y), ground, pf.ITEM, (x, y)))
                 continue
@@ -237,7 +240,9 @@ class RomMaps:
                 # objects in Gen 3, not tiles: the layout shows ground. Things never walk, so they are walls
                 # here: seen only live, Mt Moon's fossils turned heal back and forth as they came on screen.
                 grid[y][x] = OBSTACLES.get(obj["graphics"], pf.BLOCKED)
-                self.walls.append((name, (x, y), ground, SPRITES["things"].get(str(obj["graphics"])) or SPRITES["people"][str(obj["graphics"])]))
+                label = SPRITES["things"].get(str(obj["graphics"])) or SPRITES["people"][str(obj["graphics"])]
+                self.walls.append((name, (x, y), ground, label))
+                painted[obj["id"]] = obj, ground, label
                 if obj["flag"]:
                     self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], None))
                 continue
@@ -254,11 +259,21 @@ class RomMaps:
             if grid[y][x] != pf.WARP:  # one on a warp tile is a scripted visitor, routed round live
                 grid[y][x] = pf.PERSISTENT_OBJECT
             put(self._across(layout, (x, y)), label, category, ids)
+            painted[obj["id"]] = obj, ground, None
             if obj["flag"]:
                 self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], self._across(layout, (x, y))))
         # Painted only by show(): a guard on a doorstep painted now would drop the door from _connections for good.
         placed = dict.fromkeys(placements(self.rom, bank, number))
         for localId, (x, y), when in placed:
+            if localId in painted and when is not None and 0 <= x < w and 0 <= y < h:
+                # Grid only: the place an item or person is gone to still names the ROM tile. Tanoby Key's
+                # boulders are the one case in the ROM (2026-10-25), and they are no place.
+                obj, ground, label = painted[localId]
+                (ox, oy), flag = obj["tile"], obj["flag"]
+                self.moves.append((when, flag, name, (ox, oy), ground, (x, y), floor[y][x], grid[oy][ox]))
+                if label:
+                    self.walls.append((name, (x, y), floor[y][x], label))
+                continue
             obj = standing.get(localId)
             if obj is None or when is None or not (0 <= x < w and 0 <= y < h):
                 continue
@@ -279,7 +294,8 @@ class RomMaps:
         """Put planner's grids, items and people in step with the game's set flags, hidden: an object whose hide flag
         is set (an item ball picked up, a Snorlax gone) is ground, and one whose flag is clear again (after a Load) is
         back. A guard (placements()) is a wall while its flags say he stands there, and so is a still person
-        until his hide flag is set (flag 0: he has none)."""
+        until his hide flag is set (flag 0: he has none). An object a load script moves while its flags say so
+        stands at its new tile then and at its ROM tile otherwise."""
         if getattr(planner, "_romHidden", None) == hidden:
             return
         if not hasattr(planner, "_romIndex"):
@@ -294,6 +310,13 @@ class RomMaps:
             planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if standsNow else ground
         for flag, name, (x, y), ground in self.still:
             planner.tileData[name]["tiles"][y][x] = ground if flag and flag in hidden else pf.BLOCKED
+        news = []
+        for when, flag, name, (x, y), ground, new, newGround, painted in self.moves:
+            moved, out = all((f in hidden) == isSet for f, isSet in when), flag and flag in hidden
+            planner.tileData[name]["tiles"][y][x] = ground if moved or out else painted
+            news.append((name, new, painted if moved and not out else newGround))
+        for name, (x, y), tile in news:  # after every ROM tile, so one object's new tile beats another's old one
+            planner.tileData[name]["tiles"][y][x] = tile
         items, objects = planner._romIndex
         planner.itemIndex = defaultdict(list, {k: [e for e in v if e not in gone] for k, v in items.items()})
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})
