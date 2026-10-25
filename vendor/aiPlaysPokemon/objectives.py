@@ -36,6 +36,7 @@ game state, numbers mean "at least", and dicts combine with all/any/not:
     {"species": "IVYSAUR"}                 in the party
     {"map": "4-3-PalletTown_ProfessorOaksLab"}    by name, or [bank, num]
     {"flag": "rival_route22"}              a named story flag out of the save
+    {"flag": "visited_mt_moon"}            a fly-map flag: lasting proof of a visit
     {"ready_for": "brock"}                 the damage calculator says you'd win
     {"all": [...]}  {"any": [...]}  {"not": {...}}
 
