@@ -2409,7 +2409,7 @@ class Observation:
     learn: object = None                # move_learn.Pending, if a prompt is up
     learnBlock: str = ""                # the ranked advice for that prompt
     screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
-    people: str = ""                    # PEOPLE NEAR YOU (npcs.report), out of battle
+    people: str = ""                    # PEOPLE and THINGS NEAR YOU (npcs.report), out of battle
     toldBlock: str = ""                 # what the box just closed said (dialog.Conversation.update)
 
     # ---- rendering --------------------------------------------------------

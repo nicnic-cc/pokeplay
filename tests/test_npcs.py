@@ -234,6 +234,17 @@ def test_people_are_named_from_the_index_else_by_their_sprite():
     assert said[1] == "a nurse"
 
 
+def test_things_are_listed_apart_from_people():
+    ram = (4, 3, 6, 4)
+    people, said = names(LAB, ram, LAB_MAP)
+    peopleBlock, thingsBlock = npcs.report(people, ram, said).split("\n\n")
+    assert peopleBlock.startswith("PEOPLE NEAR YOU") and "item ball" not in peopleBlock, peopleBlock
+    assert thingsBlock.startswith("THINGS NEAR YOU") and thingsBlock.count("- an item ball,") == 3, thingsBlock
+    assert "Professor Oak" not in thingsBlock, thingsBlock
+    people = [p for p in people if npcs.isThing(p)]
+    assert npcs.report(people, ram, said).startswith("THINGS NEAR YOU")  # no empty people block
+
+
 def test_a_beaten_trainer_says_so():
     (mapName, col, row), ids = next(iter(PF.objectTrainers.items()))
     person = npcs.Person(1, 18, (col, row), (col, row), (col, row), "Down")

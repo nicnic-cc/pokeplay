@@ -179,9 +179,10 @@ class Met:
 
 def report(people, ram, names=None, talked=None) -> str:
     """People within NEAR tiles of the player, nearest first, each by names[localId] and marked when not in
-    talked (local ids); empty when there are none. A beaten trainer was talked to."""
+    talked (local ids), then things (item balls, signs) in a block of their own, since talk skips them; empty
+    when there are none. A beaten trainer was talked to."""
     names = names or {}
-    lines = []
+    lines, things = [], []
     for p in people:
         dc, dr = p.tile[0] - ram[2], p.tile[1] - ram[3]
         dist = abs(dc) + abs(dr)
@@ -192,9 +193,15 @@ def report(people, ram, names=None, talked=None) -> str:
         name = names.get(p.localId) or THINGS.get(p.gfx) or PEOPLE.get(p.gfx, UNKNOWN)
         if talked is not None and not isThing(p) and p.localId not in talked and not name.endswith("(beaten)"):
             name += NOT_YET
-        facing = "" if isThing(p) else f", facing {'you' if faces else p.facing.lower()}"
-        lines.append((dist, f"- {name}, {_offset(dc, dr)}{facing}"))
-    if not lines:
-        return ""
-    return ("PEOPLE NEAR YOU  (to talk to one: talk <name>)\n"
-            + "\n".join(text for _, text in sorted(lines)))
+        if isThing(p):
+            things.append((dist, f"- {name}, {_offset(dc, dr)}"))
+        else:
+            lines.append((dist, f"- {name}, {_offset(dc, dr)}, facing {'you' if faces else p.facing.lower()}"))
+    blocks = []
+    if lines:
+        blocks.append("PEOPLE NEAR YOU  (to talk to one: talk <name>)\n"
+                      + "\n".join(text for _, text in sorted(lines)))
+    if things:
+        blocks.append("THINGS NEAR YOU  (to look at one: stand next to it, face it and press A)\n"
+                      + "\n".join(text for _, text in sorted(things)))
+    return "\n\n".join(blocks)
