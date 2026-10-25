@@ -120,6 +120,9 @@ class FakeActions:
     def _awaitBox(self, before: dict, after: dict) -> dict:
         return after  # each fake step is already settled
 
+    def fadeEffect(self):
+        return None  # no fake step fades to a full screen
+
 
 def openBox() -> Conversation:
     talk = Conversation()

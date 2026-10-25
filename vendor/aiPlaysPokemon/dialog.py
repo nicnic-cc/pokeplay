@@ -166,6 +166,8 @@ class Conversation:
             crop, wasUp = boxCrop(client), self.fieldByte(client)
             actions._menuTap(button, 1)
             taps += 1
+            if (opened := actions.fadeEffect()) is not None:
+                return f"pressed {button}" + (f" x{taps}" if taps > 1 else "") + opened
             after = actions._worldMark()
             if after is not None:
                 after = actions._awaitBox(before, after)  # a box that closes and reopens is still talking

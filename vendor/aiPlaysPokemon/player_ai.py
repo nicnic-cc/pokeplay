@@ -208,6 +208,9 @@ FIELD_MENUS = {
     "08089059": ("the TRAINER CARD", "B closes it"),
     "08088345": ("the OPTION screen", "B closes it"),
 }
+# gPaletteFade (pokefirered.sym; its EWRAM matches v1.1's): the top bit of its 8th byte is set from the
+# frame a press starts a fade, while callback2 still names the screen the fade leaves.
+PALETTE_FADE = 0x02037AB8
 MENU_ESCAPE_TURNS = 5  # turns on one of FIELD_MENUS before the harness presses B out of it itself
 MENU_ESCAPE_PRESSES = 8
 MENU_CLOSE = 1.5  # B to the map's callback2: ~0.7 s measured, the box's ~0.6 s after its NO
@@ -1004,6 +1007,8 @@ class Actions:
             return ""
         if said := offmap.pressEffect(before["ram"], after["ram"]):
             return said
+        if not before["battle"] and (opened := self.fadeEffect()) is not None:
+            return opened
         after = self._awaitBox(before, after)
         if after["battle"] and not before["battle"]:
             return " - a battle started"
@@ -1047,6 +1052,21 @@ class Actions:
         return (" - nothing responded. There is no text box on screen and "
                 "nothing in front of you to talk to. Pressing A again will do "
                 "the same nothing; walk somewhere else instead")
+
+    def fadeEffect(self) -> str | None:
+        """A press that fades to one of FIELD_MENUS: what _menuEffect says once callback2 has moved. None
+        without a fade, or when it ends anywhere else, so the press is read as usual."""
+        try:
+            if self.client is None or not self.client.peek(PALETTE_FADE + 7, 1)[0] & 0x80:
+                return None
+            start = self.client.screen().get("callback2") or ""
+            expired = self._gameDeadline(MENU_CLOSE)
+            while self.client.screen().get("callback2") == start and not expired():
+                time.sleep(MENU_TAP_DELAY)
+            now = self._settledScreen()
+        except (MGBAError, ValueError, IndexError):
+            return None
+        return self._menuEffect() if now in FIELD_MENUS and now != start else None
 
     def _settledScreen(self) -> str:
         """callback2 once it names the map or one of FIELD_MENUS, or after MENU_CLOSE: a fade holds other ids."""

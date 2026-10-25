@@ -248,6 +248,25 @@ def test_start_screens_are_menus_and_b_closes_them(ai, screen, downs):
     assert ai.observe().context == "overworld"
 
 
+# state, taps to the line, the full screen its A opens: every one of FIELD_MENUS
+OPENS = [("pewter", ["START"] + ["DOWN"] * downs, name) for downs, name in
+         [(1, "the OPTION screen"), (3, "the POKéDEX"), (4, "the party menu"), (5, "the bag"),
+          (6, "the TRAINER CARD")]] + [
+    ("pewter", ["START"] + ["DOWN"] * 4 + ["A", "A"], "a Pokemon's summary"),
+    ("pc_storage_box", ["B", "B", "DOWN"], "the PC's POKéMON Storage box")]
+
+
+@pytest.mark.parametrize("state, taps, screen", OPENS, ids=[o[2] for o in OPENS])
+def test_an_a_that_opens_a_full_screen_names_it(ai, state, taps, screen):
+    """The A read its result before the fade and said "the box is still up": it names the screen it opened."""
+    assert {o[2] for o in OPENS} == {v[0] for v in player_ai.FIELD_MENUS.values()}
+    load(state)
+    tapAll(ai, taps, 1.5)
+    ai.actions.observation = ai.observe()
+    result = ai.actions.execute("press", ["a"])
+    assert f"{screen} is open" in result, result
+
+
 def test_storage_box_is_a_menu_until_the_harness_closes_it(ai):
     """The model sat ~700 turns in the PC's box, told it was on the map: now it is told, and the harness closes it."""
     load("pc_storage_box")
