@@ -793,6 +793,15 @@ for _c in COMMANDS:
 FUZZY_POOL = [_w for _w, _v in VERB_LOOKUP.items() if _v not in NO_FUZZY]
 
 
+def _isPlaceholder(verb: str, words: str) -> bool:
+    """`talk person` copies the usage line's `[person]`: it means no name, not a turn lost to "nobody is called person".
+
+    Read from the usage text so the two stay in step when the help changes.
+    """
+    usage = next(c.usage for c in COMMANDS if c.name == verb)
+    return bool(words) and _tokens(words) == _tokens(usage.split(" ", 1)[1])
+
+
 class Actions:
     """Executes one parsed command against the game.
 
@@ -1431,7 +1440,7 @@ class Actions:
         if not near:
             raise ActionError("nobody is on screen to talk to")
         words = " ".join(args)
-        if not words:
+        if not words or _isPlaceholder("talk", words):
             person, label, _ = near[0]
         else:
             hit = _bestMatch(words, [(label, (p, label)) for p, label, _ in near])
@@ -1449,7 +1458,7 @@ class Actions:
         if not near:
             raise ActionError("nothing on screen to examine")
         thing, words = near[0], " ".join(args)
-        if words:
+        if words and not _isPlaceholder("examine", words):
             hit = _bestMatch(words, [(t.label, t) for t in near])
             if hit is None:
                 raise ActionError(f"nothing on screen is called {words!r}; on screen: "
@@ -3946,23 +3955,25 @@ class PlayerAI:
                 landing = conn.get("toTile")
                 if not toMap or not landing or toMap in (RETURN_TARGET, curMap):
                     continue
-                name = friendlyMapName(toMap)
-                if toMap in candidates or _norm(name) in taken:
+                if _norm(friendlyMapName(toMap)) in taken:
                     continue
                 # Aim at where the door comes *out*, not at the door itself.
                 # A goal on this side of a threshold is reached by standing on
                 # the mat, which is not what "go to Pallet Town" means and
                 # leaves the walk loop with nothing left to do; a goal on the
                 # far side makes the crossing part of the route.
-                candidates[toMap] = (toMap, tuple(landing), name)
+                # Every landing counts: a long edge lands on many tiles, and
+                # when the first had no route Cerulean never offered Route 24.
+                candidates.setdefault(toMap, []).append(tuple(landing))
 
         results = []
         sink = io.StringIO()
-        for toMap, (target, tile, name) in candidates.items():
+        for target, landings in candidates.items():
             with contextlib.redirect_stdout(sink):
-                plan = pf.planToTile(curMap, curTile, target, tile,
-                                     capabilities=caps,
-                                     warpStack=self.nav.warpStack)
+                plan = pf.planToTiles(curMap, curTile, target, landings,
+                                      capabilities=caps,
+                                      warpStack=self.nav.warpStack)
+            name, tile = friendlyMapName(target), tuple(plan["target"]["tile"])
             results.append({
                 "kind": "exit", "category": EXIT_CATEGORY, "name": name,
                 "map": target, "tile": tile, "interact": False,

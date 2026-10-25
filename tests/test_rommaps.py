@@ -422,3 +422,36 @@ def test_route23BadgeChecksTurnBackWithoutTheBadge(planner, maps):
         assert planner.planToTile(*goal, capabilities={"surf"})["found"]
     finally:
         maps.show(planner, set())
+
+
+def test_everyNeighbourExitIsOfferedByAReachableLanding(planner):
+    """A neighbour map joined by a long edge has one landing per border tile. The places list aimed at the first
+    one only, and where that one had no route the exit was dropped: Cerulean City never offered Route 24. From
+    each map's first arrival spots, an exit _exits marks unreachable must have no reachable landing at all."""
+    import contextlib
+    import io
+    from collections import defaultdict
+    from types import SimpleNamespace
+
+    import player_ai
+
+    agent = SimpleNamespace(nav=SimpleNamespace(pf=planner, warpStack=[], inferCapabilities=lambda state: set()))
+    arrivals = defaultdict(set)
+    for conns in planner.connections.values():
+        for c in conns:
+            if c.get("toTile") and c.get("toMap") in planner.connections:
+                arrivals[c["toMap"]].add(tuple(c["toTile"]))
+    wrong = []
+    with contextlib.redirect_stdout(io.StringIO()):
+        for name in planner.connections:
+            for start in sorted(arrivals[name])[:3]:
+                fix = {"mapName": name, "tile": start}
+                for e in player_ai.PlayerAI._exits(agent, fix, {}, []):
+                    if e["found"]:
+                        continue
+                    owners = {name} | {c.get("toMap") for c in planner.connections[name]}
+                    lands = {tuple(c["toTile"]) for owner in owners for c in planner.connections.get(owner, [])
+                             if c.get("toMap") == e["map"] and c.get("toTile")}
+                    if any(planner.findPath(name, start, e["map"], t) for t in lands):
+                        wrong.append((name, start, e["map"]))
+    assert not wrong, f"{len(wrong)} exits dropped with a reachable landing, first: {wrong[:5]}"

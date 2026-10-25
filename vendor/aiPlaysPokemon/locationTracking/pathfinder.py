@@ -935,6 +935,15 @@ class Pathfinder:
         }
         return plan
 
+    def planToTiles(self, fromMap, fromTile, toMap, toTiles, capabilities=None, warpStack=None):
+        """planToTile to the nearest of several tiles on ``toMap``, in one search; the target is the tile reached."""
+        path = self.findPathToSet(fromMap, fromTile, toMap, toTiles,
+                                  capabilities=capabilities, warpStack=warpStack)
+        if path is None:
+            return self._failPlan(toMap, next(iter(toTiles), None), "no route found")
+        return {"found": True, "target": {"map": toMap, "tile": list(path[-1][1:])}, "path": path,
+                "directions": self._pathToDirections(path), "interact": None, "reason": "ok"}
+
     def planToLandmark(self, landmarkId, fromMap, fromTile, **kwargs):
         """Plan a route to a named place.
 
