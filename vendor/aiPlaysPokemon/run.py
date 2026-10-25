@@ -7,6 +7,7 @@ Exit code 0 only after POST /stop; deploy/start.sh restarts the runner on anythi
 import argparse
 import copy
 import json
+import os
 import socket
 import sys
 import threading
@@ -333,8 +334,33 @@ def loadNewest(runner: Runner, states: Path):
     print(f"loaded {name}")
 
 
+# Every RAM address and screen id the harness reads was measured on LeafGreen (U) v1.1.
+# The GBA header holds the game code at 0xAC and the version byte at 0xBC.
+GAME_CODE, VERSION = b"BPGE", 1
+
+
+def romProblem(romPath: str | None) -> str | None:
+    """Why the runner can't play this ROM, or None for LeafGreen (U) v1.1."""
+    if not romPath:
+        return "set $ROM to the LeafGreen (U) v1.1 .gba path"
+    try:
+        with open(romPath, "rb") as f:
+            header = f.read(0xC0)
+    except OSError as exc:
+        return f"could not read the ROM: {exc}"
+    code, version = header[0xAC:0xB0], header[0xBC:0xBD]
+    if (code, version) != (GAME_CODE, bytes([VERSION])):
+        return (f"the ROM is game code {code.decode('ascii', 'replace')!r} version {version.hex() or '?'}, "
+                f"not LeafGreen (U) v1.1 ({GAME_CODE.decode()} version {VERSION:02x}): "
+                "the RAM addresses and screen ids the harness reads were measured on that one")
+    return None
+
+
 def main(argv=None) -> int:
     args = parseArgs(argv)
+    if problem := romProblem(os.environ.get("ROM")):
+        print(f"refusing to play: {problem}")
+        return 1
     cfg = player_ai.buildConfig(argparse.Namespace(**{**vars(args), "port": args.mgba_port}))
     try:
         player = player_ai.PlayerAI(cfg)
