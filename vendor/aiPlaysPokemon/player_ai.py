@@ -1663,12 +1663,17 @@ class Actions:
                 return f"switched: {label} (party slot {index + 1}) is out now"
             if not state.get("in_battle"):
                 return f"the battle ended before {name} was sent out"
-        out = now.get("nickname") or now.get("species") or "nobody"
+        return self._switchMissed(now.get("nickname") or now.get("species") or "nobody")
+
+    def _switchMissed(self, out: str) -> str:
+        """The result of a switch that did not land, with the menu or message left on screen."""
         try:
             menu = battleMenu(self.client.screen().get("callback2"))
-            text = battleText(self.client)
         except (MGBAError, ValueError):
-            menu, text = None, ""
+            menu = None
+        # the buffer also holds the move menu's type pane and the healthbox, which battlePages gives no pages
+        pages, shown = battlePages(self.client)
+        text = pages[0 if shown is None else shown] if pages else ""
         onScreen = (f"the {menu} is open" if menu
                     else f'the battle says "{text}"' if text else "")
         return (f"the switch did not land: {out} is still out"

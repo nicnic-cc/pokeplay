@@ -1,4 +1,4 @@
-"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle, and press A through a message left up, but never through a question.
+"""switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle, and press A through a message left up, but never through a question. A switch that missed quotes only a battle message, never the move menu's type pane.
 
 switch also sends out from the party menu a faint opens, which B does not close.
 
@@ -58,6 +58,17 @@ def test_the_one_already_out_is_refused():
     ai.actions.observation = obs
     result = ai._perform("switch", ["ivysaur"], obs)
     assert "already out" in result, result
+
+
+def test_a_switch_that_missed_never_quotes_the_move_menu():
+    """The move menu's type pane draws through the battle text buffer: a missed switch quoted "TYPE/?????GRASS"."""
+    ai = newPlayer()
+    loadState(ai, "battle_two_noodles")
+    ai.actions._chooseAction(player_ai.ACTION_FIGHT)
+    time.sleep(player_ai.BAG_FADE)
+    assert player_ai.battleText(ai.client).startswith("TYPE/")
+    result = ai.actions._switchMissed("NOODLE")
+    assert "TYPE/" not in result, result
 
 
 def _balls(ai) -> int:
