@@ -316,6 +316,46 @@ def test_a_closed_menu_is_not_reported(ai):
     assert ai.observe().menu is None
 
 
+# state, taps to its menu, what pick is given, the full screen it opens or a line of the menu that comes up next
+PICKS = [("pewter", ["START"], ["bag"], "the bag", None),
+         ("pc_storage_box", ["B", "B"], ["deposit"], "the PC's POKéMON Storage box", None),
+         ("pc_storage_box", ["B", "B"], ["5"], None, "LOG OFF")]
+
+
+@pytest.mark.parametrize("state, taps, args, screen, line", PICKS, ids=["start bag", "pc deposit", "pc 5"])
+def test_pick_puts_the_cursor_on_a_line_by_words_or_number_and_picks_it(ai, state, taps, args, screen, line):
+    """The model looped in the PC's menu, A always picking the first line: pick steers to the line named."""
+    load(state)
+    tapAll(ai, taps, 1.5)
+    obs = ai.observe()
+    assert "pick" in obs.legalVerbs()
+    ai.actions.observation = obs
+    ai.actions.execute("pick", args)
+    time.sleep(1.5)
+    after = ai.observe()
+    if screen:
+        assert player_ai.FIELD_MENUS.get(after.menuScreen, ("",))[0] == screen, after.screen
+    else:
+        assert after.menu and line in after.menu["lines"], after.menu
+
+
+def test_pick_presses_nothing_without_a_menu_or_a_match(ai):
+    load("pewter")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    assert "pick" not in obs.legalVerbs()
+    with pytest.raises(player_ai.ActionError):
+        ai.actions.execute("pick", ["bag"])
+    assert ai.observe().menu is None
+    tapAll(ai, ["START"], 1.5)
+    before = ai.observe()
+    ai.actions.observation = before
+    for args in (["nothing-like-this"], ["pok"], ["9"]):  # no line, two lines (POKéDEX, POKéMON), no such number
+        with pytest.raises(player_ai.ActionError):
+            ai.actions.execute("pick", args)
+    assert ai.observe().menu == before.menu
+
+
 @pytest.mark.parametrize("fontId", sorted(menus.FONTS))
 @pytest.mark.parametrize("spacing", [0, 1])
 def test_every_named_letter_reads_back_in_every_font(fontId, spacing):

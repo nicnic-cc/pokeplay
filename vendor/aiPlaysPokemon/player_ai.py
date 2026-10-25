@@ -473,6 +473,11 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9 ]+", " ", str(text).lower()).split())
 
 
+def _menuWords(text: str) -> str:
+    """A menu line or a `pick` argument for matching: POKéMON is pokemon."""
+    return _norm(str(text).replace("é", "e").replace("É", "E"))
+
+
 def _tokens(text: str) -> tuple:
     """The words of `text`, with letter runs and digit runs split apart.
 
@@ -604,7 +609,7 @@ class Command:
     usage: str
     help: str
     aliases: tuple = ()
-    context: str = "any"          # 'any' | 'battle' | 'overworld'
+    context: str = "any"          # 'any' | 'battle' | 'overworld' | ... | 'listmenu': while a list menu is up
 
 
 COMMANDS = (
@@ -692,6 +697,10 @@ COMMANDS = (
             "and confirms it. Only pick this if you have read the question and "
             "mean it.",
             aliases=("decline", "refuse", "cancel", "nope"), context="choice"),
+    Command("pick", "pick <line>",
+            "Pick a line in the menu on screen by its words or its number from the top, e.g. `pick deposit` "
+            "or `pick 2`. Moves the cursor there and presses A.",
+            aliases=("choose",), context="listmenu"),
     Command("wait", "wait [seconds]",
             "Do nothing and let an animation or cutscene finish.",
             aliases=("idle", "nothing", "pass")),
@@ -1892,6 +1901,41 @@ class Actions:
         self.nav.facing = None
         return f"answered {wanted.upper()}"
 
+    # ---- list menus -------------------------------------------------------
+
+    def pick(self, args: list) -> str:
+        """Put the cursor on one line of the list menu up (menus.read) and press A, as _answer does for YES/NO."""
+        menu = self._readMenu()
+        if menu is None:
+            raise ActionError("there is no list menu on screen; `pick` only chooses a line in one")
+        lines, query = menu["lines"], _menuWords(" ".join(args))
+        if not query:
+            raise ActionError("pick needs a line's words or number, e.g. `pick 2`")
+        if query.isdigit():
+            want = int(query) - 1
+            if not 0 <= want < len(lines):
+                raise ActionError(f"the menu has {len(lines)} lines; pick a number from 1 to {len(lines)}")
+        else:
+            found = [i for i, t in enumerate(lines) if _menuWords(t) == query] or \
+                [i for i, t in enumerate(lines) if t and query in _menuWords(t)]
+            if len(found) != 1:
+                which = "more than one line" if found else "no line"
+                raise ActionError(f"{which} of the menu matches {' '.join(args)!r}: {menus.describe(menu)}. "
+                                  f"Pick by words from one line, or by its number")
+            want = found[0]
+        for _ in range(len(lines) + self.CURSOR_TRIES):
+            if menu["cursor"] == want:
+                break
+            self._menuTap("DOWN" if want > menu["cursor"] else "UP")
+            menu = self._readMenu()
+            if menu is None or len(menu["lines"]) != len(lines):
+                raise ActionError("the menu closed before I could pick - check the screenshot for what is up now")
+        if menu["cursor"] != want:
+            raise ActionError(f"could not get the cursor onto line {want + 1} - it is still on line "
+                              f"{menu['cursor'] + 1}")
+        name = f'"{lines[want]}" (line {want + 1})' if lines[want] else f"line {want + 1}"
+        return f"picked {name}" + self.press(["a"]).removeprefix("pressed A")
+
     def _readChoice(self) -> dict:
         try:
             return yesNoMenu(self.client.screenshot())
@@ -1946,8 +1990,8 @@ class Actions:
         if obs is None:
             return          # manual console before the first observation
         command = next((c for c in COMMANDS if c.name == verb), None)
-        if command is None or command.context == "any":
-            return
+        if command is None or command.context in ("any", "listmenu"):
+            return  # a listmenu command reads the menu itself and says why when none is up
         context = obs.context
         if command.context == context:
             return
@@ -2365,8 +2409,11 @@ class Observation:
 
     def legalVerbs(self) -> set:
         """The commands this turn's report offers - the menu, as a set."""
-        return {c.name for c in COMMANDS
-                if c.context in ("any", self.context)}
+        return {c.name for c in COMMANDS if self.offers(c)}
+
+    def offers(self, command: Command) -> bool:
+        """Whether this turn's report offers the command: its context, or a list menu for a listmenu one."""
+        return command.context in ("any", self.context) or (command.context == "listmenu" and bool(self.menu))
 
     @property
     def context(self) -> str:
@@ -2496,7 +2543,8 @@ class Observation:
         return "\n".join([
             "THE GAME IS HOLDING YOU: A MENU IS UP. YOU CANNOT WALK UNTIL IT CLOSES.",
             f"  {menus.describe(self.menu)}",
-            "  Up and down move the cursor, A picks the line it is on, B backs out."])
+            ("  `pick <line>` picks a line by its words or number, e.g. `pick 2`. Up and down move the cursor, "
+            "A picks the line it is on, B backs out.")])
 
     def _choiceBlock(self) -> str:
         """Say that the box is a question, and that B is one of the answers.
@@ -2910,10 +2958,9 @@ class Observation:
         # offering it - the same reason objectives hide misleading places. The
         # same `context` now also gates execution, so this list is a promise
         # rather than a suggestion.
-        context = self.context
         lines = ["COMMANDS YOU CAN USE RIGHT NOW"]
         for cmd in COMMANDS:
-            if cmd.context in ("any", context):
+            if self.offers(cmd):
                 lines.append(f"  {cmd.usage:<34} {cmd.help}")
         return "\n".join(lines)
 
