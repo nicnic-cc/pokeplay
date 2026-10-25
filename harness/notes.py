@@ -8,7 +8,7 @@ from datetime import datetime
 
 import objectives
 
-HEADER = "  Notes you wrote earlier:"  # renderObjective's: the notes are the last lines of its block
+HEADER = "  Notes you wrote earlier:"  # upstream's bare list, which block() replaced
 PLACE_KEYS = {"map", "objective", "goal"}  # what where() can store
 OURS = "  Notes you wrote earlier (when a note is no longer true, drop it with `unnote <words from it>`):"
 
@@ -22,7 +22,7 @@ def where(mapName: str, objective) -> dict:
 
 
 def stamp(notes: list, text: str, place: dict) -> None:
-    """Store place with the note Memory.note just wrote or refreshed for text: all of it, so a refresh in a
+    """Store place with the note Memory.note is writing or refreshing for text: all of it, so a refresh in a
     battle (no map) does not keep the old map beside the new time."""
     now = datetime.now().isoformat(timespec="seconds")  # a refresh keeps the first time: a Load would keep the new place
     for entry in notes:
@@ -46,18 +46,12 @@ def line(entry: dict, turn: int, done: set) -> str:
 
 
 def block(memory, turn: int, limit: int) -> str:
-    """The notes part of the objective block, or "" with no notes."""
+    """The notes part of objectives.renderObjective's block, or "" with no notes."""
     notes = memory.notes(limit)
     if not notes:
         return ""
     done = {c.get("id") for c in memory.data.get("completed", [])}
     return "\n".join([OURS, *(line(n, turn, done) for n in notes)])
-
-
-def withNotes(text: str, notes: str) -> str:
-    """renderObjective's block with its bare notes replaced by ours."""
-    head = text.partition("\n" + HEADER + "\n")[0]  # the objective line always comes first
-    return f"{head}\n{notes}" if notes else head
 
 
 def drop(memory, words: str) -> str:

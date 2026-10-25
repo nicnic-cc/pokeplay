@@ -78,6 +78,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
         sys.path.insert(0, str(_p))
 
 import dialog
+import notes
 import npcs
 import offmap
 import ollama
@@ -654,6 +655,9 @@ COMMANDS = (
             "hundred turns: where a door was, what an NPC told you, what did "
             "not work.",
             aliases=("remember", "write")),
+    Command("unnote", "unnote <words from a note>",
+            "Drop a note you wrote that is no longer true, named by words from it, e.g. `unnote the gym door`. "
+            "Every note containing those words goes."),
     Command("check", "check <trainer>",
             "Ask the damage calculator whether your party could beat a trainer "
             "you have already met, and what to train.",
@@ -1607,6 +1611,15 @@ class Actions:
                               "e.g. `note the gym door is on the west side`")
         self.memory.note(text, self.turn)
         return f"wrote it down: \"{text}\""
+
+    def unnote(self, args: list) -> str:
+        """Drop the model's notes that contain its words (notes.drop)."""
+        if self.memory is None:
+            raise ActionError("memory is disabled for this run")
+        try:
+            return notes.drop(self.memory, " ".join(args))
+        except ValueError as exc:
+            raise ActionError(str(exc)) from exc
 
     def check(self, args: list) -> str:
         if self.roster is None or self.data is None:
@@ -3390,6 +3403,9 @@ class PlayerAI:
         _boxToNote(obs)
         offmap.markOffMap(obs, state)  # title and intro are not the map
         self.actions.boxes.update(obs)  # after markOffMap, which can open a box
+        if self.memory is not None:  # after the objective block has advanced the walkthrough
+            mapName = friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
+            self.memory.place = notes.where(mapName, self.book.current(self.memory))
         return obs
 
     # ---- what is on screen ------------------------------------------------

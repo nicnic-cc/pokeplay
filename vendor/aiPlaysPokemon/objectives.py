@@ -74,6 +74,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import ClassVar
 
+import notes as notebook
+
 HERE = Path(__file__).resolve().parent
 OBJECTIVES_FILE = HERE / "objectives.json"
 MEMORIES_FILE = HERE / "memories.json"
@@ -506,6 +508,8 @@ class Memory:
 
     path: Path = MEMORIES_FILE
     data: dict = dc_field(default_factory=dict)
+    # Where a note written now is written (notes.where), set by PlayerAI.observe each turn.
+    place: dict = dc_field(default_factory=dict)
 
     DEFAULTS: ClassVar[dict] = {
         "trainer_id": None, "player": None, "starter": None,
@@ -617,11 +621,13 @@ class Memory:
         for existing in notes:
             if _squash(existing.get("text", "")) == _squash(text):
                 existing["turn"] = turn
-                self.save()
-                return text
-        notes.append({"turn": turn, "text": text,
-                      "time": datetime.now().isoformat(timespec="seconds")})
-        del notes[:-MAX_NOTES]
+                break
+        else:
+            notes.append({"turn": turn, "text": text,
+                          "time": datetime.now().isoformat(timespec="seconds")})
+            del notes[:-MAX_NOTES]
+        if self.place:
+            notebook.stamp(notes, text, self.place)
         self.save()
         return text
 
@@ -686,11 +692,9 @@ def renderObjective(book: ObjectiveBook, memory: Memory, turn: int,
         recent = ", ".join(e["title"] for e in done[-3:])
         lines.append(f"  Already finished: {recent}")
 
-    notes = memory.notes(noteLimit)
+    notes = notebook.block(memory, turn, noteLimit)
     if notes:
-        lines.append("  Notes you wrote earlier:")
-        for entry in notes:
-            lines.append(f"    - {entry['text']}")
+        lines.append(notes)
     return "\n".join(lines)
 
 

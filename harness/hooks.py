@@ -9,7 +9,6 @@ import functools
 import inspect
 
 import follow
-import notes
 import npcs
 
 # Every class.method the patches below read, wrap or replace.
@@ -17,7 +16,7 @@ USED = {
     "Navigator": ("_boxUp", "_ramPos", "_run", "beatenTrainers"),
     "Actions": ("_worldMark", "_awaitBox", "_menuTap", "_readChoice", "goto", "_requireNoDialog"),
     "Observation": ("_liveRequestBlock",),
-    "PlayerAI": ("observe", "step", "_perform", "_record", "_objectiveBlock"),
+    "PlayerAI": ("step", "_perform", "_record"),
     "Brain": ("__init__", "decide", "_chat"),
 }
 # Seams the patches rely on: class.method -> what it must still call or read.
@@ -37,11 +36,6 @@ class _Spy:
 
     def __getattr__(self, name):
         return getattr(self._client, name)
-
-
-UNNOTE = ("unnote", "unnote <words from a note>",
-          ("Drop a note you wrote that is no longer true, named by words from it, e.g. `unnote the gym door`. "
-           "Every note containing those words goes."))
 
 
 TALK = ("talk", "talk [person]",
@@ -99,19 +93,6 @@ def _makeGoto(player_ai):
     return _goto
 
 
-def _makeUnnote(player_ai):
-    """The unnote command: drop the model's notes that contain its words (harness/notes.py)."""
-    def unnote(self, args: list) -> str:
-        if self.memory is None:
-            raise player_ai.ActionError("memory is disabled for this run")
-        try:
-            return notes.drop(self.memory, " ".join(args))
-        except ValueError as exc:
-            raise player_ai.ActionError(str(exc)) from exc
-
-    return unnote
-
-
 def _check(player_ai):
     """Raise RuntimeError naming the first upstream piece that is not as these hooks expect."""
     def changed(where):
@@ -128,16 +109,10 @@ def _check(player_ai):
                  "WALK_VERBS", "_bestMatch"):
         if not hasattr(player_ai, name):
             raise changed(name)
-    for verb, *_ in (UNNOTE, TALK):
-        if hasattr(player_ai.Actions, verb) or verb in player_ai.VERB_LOOKUP:
-            raise changed(f"Actions.{verb}")
+    if hasattr(player_ai.Actions, TALK[0]) or TALK[0] in player_ai.VERB_LOOKUP:
+        raise changed(f"Actions.{TALK[0]}")
     if any(alias in player_ai.VERB_LOOKUP for alias in TALK[3]):
         raise changed("VERB_LOOKUP")
-    for name in ("note", "forget", "notes"):  # player_ai's Memory and renderObjective come from objectives.py
-        if not hasattr(player_ai.Memory, name):
-            raise changed(f"Memory.{name}")
-    if f"{notes.HEADER}\")" not in inspect.getsource(player_ai.renderObjective).replace("'", '"'):
-        raise RuntimeError("upstream changed the notes header in objectives.renderObjective: update harness/notes.py")
     for key, seam in SEAMS.items():
         cls, name = key.split(".")
         method = getattr(getattr(player_ai, cls, None), name, None)
@@ -152,41 +127,17 @@ def install(player_ai):
         return
     _check(player_ai)
 
-    Memory = player_ai.Memory
-    Memory.place = {}  # set each turn by observe below: where a note written now was written
-    note = Memory.note
-
-    @functools.wraps(note)
-    def _note(self, text, turn=0):
-        written = note(self, text, turn)
-        if written and self.place:
-            notes.stamp(self.data.get("notes", []), written, self.place)
-            self.save()
-        return written
-
-    Memory.note = _note
     commands = list(player_ai.COMMANDS)  # read at call time; the parser's tables were built at import
-    commands.insert(next(i for i, c in enumerate(commands) if c.name == "note") + 1, player_ai.Command(*UNNOTE))
     commands.insert(next(i for i, c in enumerate(commands) if c.name == "goto") + 1, player_ai.Command(*TALK))
     player_ai.COMMANDS = tuple(commands)
-    for word, verb in ({"unnote": "unnote", "talk": "talk"} | dict.fromkeys(TALK[3], "talk")).items():
+    for word, verb in ({"talk": "talk"} | dict.fromkeys(TALK[3], "talk")).items():
         player_ai.VERB_LOOKUP[word] = verb
         player_ai.FUZZY_POOL.append(word)
     player_ai.WALK_VERBS.add("talk")  # a talk that went nowhere counts toward the stuck check, as goto does
 
     Actions, PlayerAI = player_ai.Actions, player_ai.PlayerAI
-    Actions.unnote = _makeUnnote(player_ai)
     Actions.talk = _makeTalk(player_ai)  # execute runs getattr(actions, verb): no other attribute may take a verb's name
     Actions.goto = _makeGoto(player_ai)
-
-    objectiveBlock = PlayerAI._objectiveBlock
-
-    @functools.wraps(objectiveBlock)
-    def _objectiveBlock(self, state):
-        text = objectiveBlock(self, state)
-        return notes.withNotes(text, notes.block(self.memory, self.turn, self.cfg.noteLimit)) if text else text
-
-    PlayerAI._objectiveBlock = _objectiveBlock
 
     Brain = player_ai.Brain
     brainInit, decide, chat, record = Brain.__init__, Brain.decide, Brain._chat, PlayerAI._record
@@ -215,15 +166,4 @@ def install(player_ai):
 
     Brain.__init__, Brain.decide, Brain._chat, PlayerAI._record = _brainInit, _decide, _chat, _record
 
-    observe = PlayerAI.observe
-
-    @functools.wraps(observe)
-    def _observe(self):
-        obs = observe(self)
-        if self.memory is not None:  # after observe: its objective block has advanced the walkthrough
-            mapName = player_ai.friendlyMapName(obs.fix["mapName"]) if obs.fix else ""
-            self.memory.place = notes.where(mapName, self.book.current(self.memory))
-        return obs
-
-    PlayerAI.observe = _observe
     player_ai._hooksInstalled = True
