@@ -28,9 +28,9 @@ class FakeClient:
         return bytes([self.fieldBox])
 
 
-def obs(raw: str, box: bool, doubted: bool = False):
+def obs(raw: str, box: bool, doubted: bool = False, turn: int = 1):
     """One turn's observation: what gStringVar4 holds and whether the pixel test saw a box."""
-    return SimpleNamespace(screen={"dialog_text": raw}, inBattle=False, namingOpen=False,
+    return SimpleNamespace(turn=turn, screen={"dialog_text": raw}, inBattle=False, namingOpen=False,
                            dialogOpen=box, dialogDoubted=doubted, dialogText=raw if box else "",
                            dialogTextLive=False, dialogFresh=False, toldBlock="", noDialogNotice=False)
 
@@ -47,6 +47,20 @@ def test_a_new_conversation_is_told_after_it_closes():
     assert NEW in talk.heard(FakeClient(NEW))
     talk.update(obs(NEW, box=True))
     assert NEW in closeAndRead(talk, NEW)
+
+
+def test_the_told_block_says_how_long_ago_the_box_closed():
+    """mtmoon_1f_before_miguel: after walking out of the Pokemon Center the nurse's farewell was still "just closed"."""
+    talk = Conversation()
+    talk.update(obs(OLD, box=False, turn=1))
+    talk.heard(FakeClient(NEW, fieldBox=2))
+    talk.update(obs(NEW, box=True, turn=1))
+    closed = obs(NEW, box=False, turn=2)
+    talk.update(closed)
+    assert "just closed" in closed.toldBlock
+    later = obs(NEW, box=False, turn=4)
+    talk.update(later)
+    assert NEW in later.toldBlock and "just closed" not in later.toldBlock and "2 turns ago" in later.toldBlock
 
 
 def test_text_left_from_an_earlier_box_is_not_passed_off_as_this_one():

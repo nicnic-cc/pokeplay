@@ -16,7 +16,7 @@ READ_IT = ("  Boxes often say where to go or what to do next. Read what it says:
 
 PRESS_CAP = 200   # characters of the box in one press result
 TOLD_CAP = 400    # characters of the whole conversation in the block
-TOLD_TURNS = 5    # overworld reports that show the block
+TOLD_TURNS = 5    # turns after the close that show the block
 SETTLE_CAP = 2.0  # seconds a page may take to print; the nurse's YES/NO draws ~1 s after the A
 BUSY_CAP = 5.0    # seconds an unchanged box may hide the game at work; the nurse's heal takes ~3.4 s
 ARROW = 24        # right-hand columns of the box the bobbing ▼ moves in
@@ -31,6 +31,7 @@ YES_NO = " - a YES/NO menu is up{cursor}: answer it with `yes` or `no`"
 MOVED_ON = (" - the box moved on to part {part} of the same long message (its text is in the report). "
             "If the report shows a YES/NO question, answer it with `yes` or `no`; otherwise keep reading with A")
 BUSY = " - the box has not changed yet; the game is busy behind it, press A again"
+BATTLE_START = {"080565BD", "0800FDB1", "0801051D", "08011115"}  # callback2 as a battle opens (mGBA/screens.json)
 
 
 def flat(text: str, cap: int) -> str:
@@ -107,6 +108,14 @@ def awaitChange(client, crop, wasUp) -> None:
         time.sleep(0.1)
 
 
+def battleStarting(client) -> bool:
+    """The A on a challenge's last page leaves the box drawn and in_battle unset while the battle fades in."""
+    try:
+        return client.screen().get("callback2") in BATTLE_START
+    except (RuntimeError, OSError, ValueError):
+        return False
+
+
 def menuAfterPrint(actions) -> bool:
     """Wait for the page to finish printing; True if a YES/NO opened at its end, so the next A would answer it."""
     last, still, end = None, 0, time.monotonic() + SETTLE_CAP
@@ -132,7 +141,7 @@ class Conversation:
 
     def reset(self):
         """Forget everything; a load puts the game at a moment these pages do not belong to."""
-        self.pages, self.told, self.left = [], [], 0
+        self.pages, self.told, self.closedAt = [], [], 0
         self.running, self.lastRaw, self.doubted = False, None, False
         self.beforeBox = self.lastHeard = None
         self.part = 1
@@ -160,13 +169,16 @@ class Conversation:
     def fieldBox(cls, client) -> bool:
         return bool(cls.fieldByte(client))  # unknown is False: the beforeBox check alone decides, as before
 
-    def hear(self, text: str, live: bool = False) -> str:
+    def hear(self, text: str, live: bool = False, turned: bool = True) -> str:
         """Note a page; "new" for words not seen yet, "same" for the next page of one long message, "" for none.
 
-        live: the game says a field message box is up, so the buffer is its text even if it equals the old one."""
+        live: the game says a field message box is up, so the buffer is its text even if it equals the old one.
+        turned: False when the drawn page is the one before the press, so the same words are no next page."""
         if not text.strip() or (text == self.beforeBox and not live):
             return ""  # what the buffer held before this box opened: an earlier box's words
         if text == self.lastHeard:
+            if not turned:
+                return ""
             self.part += 1
             return "same"
         self.lastHeard, self.part = text, 1
@@ -194,9 +206,9 @@ class Conversation:
             return (f"pressed {button}" + (f" x{times}" if times > 1 else "") + (menuLine(actions) or
                     f" - a plain text box ignores {button}; if the screenshot shows a menu, it moved the cursor"))
         said, kind, taps, after = [], "", 0, before
-        client, gone = actions.client, False
+        client, gone, battle = actions.client, False, False
         for _ in range(times):
-            crop, wasUp = boxCrop(client), self.fieldByte(client)
+            crop, wasUp, page = boxCrop(client), self.fieldByte(client), drawn(client)
             actions._menuTap(button, 1)
             taps += 1
             if (opened := actions.fadeEffect()) is not None:
@@ -213,7 +225,11 @@ class Conversation:
                 # line drawn through it (the PC's "<player>'s PC"); a new box sets both in one frame
                 gone = True
                 break
-            kind = self.hear(text, self.fieldBox(client))  # after the wait: a reopened box's words
+            if battleStarting(client):
+                battle = True
+                break
+            # a page turn redraws the box's words; an unknown page ("") is taken as turned, as before
+            kind = self.hear(text, self.fieldBox(client), not page or drawn(client) != page)
             if kind == "new":
                 said.append(self.lastHeard)
             if after is None or not after["dialog"] or after["battle"] or menuAfterPrint(actions):
@@ -222,7 +238,7 @@ class Conversation:
         if said:
             out += SAID + " / ".join(
                 f'"{flat(t, PRESS_CAP // len(said))}"' for t in said)
-        if after is not None and after["battle"]:
+        if battle or (after is not None and after["battle"]):
             return out + " - a battle started"
         if gone or (after is not None and not after["dialog"]):
             return out + " - the text box is gone; you can walk again"
@@ -240,7 +256,7 @@ class Conversation:
         if obs.inBattle:
             # A box up as a battle starts is a trainer's challenge, and a battle outdates any told block: shown after
             # it, either reads as what the battle came to. The battle's own words reach the model in battle reports.
-            self.pages, self.told, self.left, self.running = [], [], 0, False
+            self.pages, self.told, self.running = [], [], False
             self.doubted, self.lastHeard, self.part, self.beforeBox = False, None, 1, raw
             return
         if obs.namingOpen:
@@ -261,20 +277,20 @@ class Conversation:
         if self.running:
             self.running = False
             if self.pages and not self.doubted:
-                self.told, self.left = self.pages, TOLD_TURNS
+                self.told, self.closedAt = self.pages, obs.turn
             # The model closed a box with A: "you pressed A and nothing answered" is wrong about that.
             obs.noDialogNotice = False
         self.pages, self.doubted, self.lastHeard, self.part = [], False, None, 1
         if not obs.dialogOpen:
             self.beforeBox = raw
-        if obs.dialogOpen or not self.told or self.left <= 0:
+        age = obs.turn - self.closedAt
+        if obs.dialogOpen or not self.told or age >= TOLD_TURNS:
             return
-        self.left -= 1
-        obs.toldBlock = toldBlock(self.told)
+        obs.toldBlock = toldBlock(self.told, age)
 
 
-def toldBlock(pages: list) -> str:
-    """The pages, oldest first, newest kept whole when the cap bites."""
+def toldBlock(pages: list, age: int = 0) -> str:
+    """The pages, oldest first, newest kept whole when the cap bites; age: turns since the report that saw the close."""
     kept, size = [], 0
     for page in reversed(pages):
         page = flat(page, TOLD_CAP)
@@ -284,6 +300,7 @@ def toldBlock(pages: list) -> str:
         kept.append(page)
         size += len(page) + 3
     text = " / ".join(reversed(kept))
-    return "\n".join(["WHAT YOU WERE JUST TOLD  (in the text box you just closed)",
+    when = "you just closed" if age <= 0 else f"you closed {age} turn{'s' if age > 1 else ''} ago"
+    return "\n".join([f"WHAT YOU WERE {'JUST ' if age <= 0 else ''}TOLD  (in the text box {when})",
                       f'  "{text}"',
                       "  Use it: it may change where you go or what you do next."])
