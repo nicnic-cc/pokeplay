@@ -83,6 +83,24 @@ def test_interact_turn_stays_on_the_approach_tile(nav):
     assert len(plans) == 1, f"replanned from {plans[1:]}"
 
 
+def test_a_sign_the_turn_opens_is_not_closed_by_the_a(nav, monkeypatch):
+    """The game reads a sign faced Up or Down while the pad is held, so a turn toward one can open it; the A after
+    that closed it again. Both are timing: whether a 4-frame turn is still held when it lands (16 frames always is),
+    and whether the A comes before the text has printed, when it only finishes it (a wait makes it after)."""
+    import navigator
+    monkeypatch.setattr(navigator, "TURN_FRAMES", 16)
+    tap = nav._tap
+    monkeypatch.setattr(nav, "_tap", lambda button, *a: (button != "A" or time.sleep(REST), tap(button, *a)))
+
+    def plan(curMap, curTile, caps):
+        p = nav.pf.planToTile(curMap, curTile, curMap, curTile, capabilities=caps)
+        return {**p, "interact": {"face": "Up", "press": "A"}, "target": {"map": curMap, "tile": list(curTile)}}
+
+    assert nav._run(plan, "examine the sign above", 20)["status"] == "arrived"
+    assert here(nav) == (START, "Up")
+    assert nav._boxUp()
+
+
 @pytest.mark.parametrize("direction", ["Left", "Right"])
 def test_face_from_the_guess_alone_walks_back(nav, direction):
     """A server with no facing field: the guess is all _face has, and a tap that walked is undone."""

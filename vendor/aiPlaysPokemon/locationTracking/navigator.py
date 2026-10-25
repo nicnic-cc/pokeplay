@@ -834,7 +834,11 @@ class Navigator:
                         # Turning knocked us off the approach tile and we
                         # couldn't get back (ledge?) - replan from where we are.
                         continue
-                    self._tap(plan['interact'].get('press', 'A'))
+                    # The game reads a sign faced Up or Down while the pad is
+                    # held, so the turn or the last step may have opened it:
+                    # an A then closes it unread.
+                    if not self._boxNow():
+                        self._tap(plan['interact'].get('press', 'A'))
                     pressed = True
                     if plan['target'].get('map') == curMap:
                         self._markCollectedIfItem(plan)
@@ -987,6 +991,10 @@ class Navigator:
         except (MGBAError, ValueError):
             return False
 
+    def _boxNow(self) -> bool:
+        """_boxUp in one look, for a press that must not wait a second when nothing is up."""
+        return self.controlsLocked() or bool(dialog.boxState(self.client))
+
     def _boxUp(self):
         """Is there a text box on screen, or anything else holding the controls? Polled, because boxes take
         time to draw.
@@ -996,7 +1004,7 @@ class Navigator:
         """
         expired = gametime.deadline(self.client, CONVERSE_OPEN)
         while True:
-            if self.controlsLocked() or dialog.boxState(self.client):
+            if self._boxNow():
                 return True
             if expired():
                 return False
