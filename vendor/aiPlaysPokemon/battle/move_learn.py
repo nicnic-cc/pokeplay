@@ -49,6 +49,7 @@ Usage:
 
 from __future__ import annotations
 
+import itertools
 import json
 import sys
 from dataclasses import dataclass, field
@@ -91,6 +92,10 @@ BATTLE_TEXT_LEN = 96
 # which page is up. Measured on LeafGreen v1.1; it points elsewhere under a menu.
 TEXT_PRINTER_CHAR = 0x02020034
 PAGE_BREAK, TEXT_END = 0xFB, 0xFF
+# The healthbox and the move menu draw through the same buffer, with colour and
+# font codes (FC 01-07) no battle message uses (pokefirered battle_message.c),
+# while the printer still points at the last message: such a buffer is no message.
+CONTROL, STYLE_CODES = 0xFC, range(0x01, 0x08)
 
 # gMain.callback2 while the "which move should be forgotten?" list is up. Shared
 # with the ordinary party-menu summary screen, which is why it is never used
@@ -325,6 +330,8 @@ def battlePages(client: MGBAClient) -> tuple[list[str], int | None]:
     end = len(raw) if end < 0 else end
     body = raw[:end].rstrip(bytes([PAGE_BREAK]))
     pages = [" ".join(gen3_decode_text(p).split()) for p in body.split(bytes([PAGE_BREAK]))]
+    if any(a == CONTROL and b in STYLE_CODES for a, b in itertools.pairwise(body)):
+        return pages, None
     # a page waiting for A has the printer just past its break, so count the breaks before that
     shown = min(raw[:at - 1].count(PAGE_BREAK), len(pages) - 1) if 0 < at <= end + 1 else None
     return pages, shown

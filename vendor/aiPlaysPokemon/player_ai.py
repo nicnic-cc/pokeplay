@@ -2366,6 +2366,7 @@ class Observation:
     screen: dict = field(default_factory=dict)
     inBattle: bool = False
     battleReport: str = ""
+    battleMessage: str = ""             # the battle's text box (battlePages), "" at "What will X do?"
     recommendation: str = ""
     healReasons: list = field(default_factory=list)  # why a nurse would help
     moveSlots: list = field(default_factory=list)   # [(moveName, slotIndex)]
@@ -2712,6 +2713,8 @@ class Observation:
             elif menu and self.learn is None:
                 lines.append(f"  The {menu} is open over the battle. Press B "
                              "to back out to the battle menu.")
+            elif self.battleMessage:
+                lines.append(f'  The battle\'s text box says: "{self.battleMessage}"')
         elif self.menuScreen:
             lines.append("  Map:   behind the screen above; you are back on it "
                          "once that closes.")
@@ -3586,6 +3589,9 @@ class PlayerAI:
             # a battle.
             if obs.learn is None:
                 self._fillBattle(obs, state)
+            pages, shown = battlePages(self.client)
+            message = pages[shown] if shown is not None else ""
+            obs.battleMessage = "" if message.startswith("What will") else message
             enemy = (state.get("battle") or {}).get("enemy_active") or {}
             obs.foeSpecies = str(enemy.get("species") or "")
             # Only ever used to *withhold* catching advice, so a one-Pokemon
