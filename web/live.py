@@ -4,6 +4,7 @@ The page fetches one JPEG at a time: Safari shows a broken image for an MJPEG st
 """
 
 import contextlib
+import html
 import json
 import os
 import re
@@ -18,7 +19,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "vendor" / "aiPlaysPokemon" / "mGBA"))
 from conftest import emulatorLock  # the lock tests take while their own game is loaded
+from mgba_client import MGBAClient
 
 PORT = 8090
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",
@@ -38,8 +41,18 @@ SETTLE_SECONDS = 120  # a model turn in flight can take this long before a load 
 TURNS = 20
 TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll would grow with the run
 
+VENDOR = HERE.parent / "vendor" / "aiPlaysPokemon"
+DASHBOARD = {"index.html": "text/html; charset=utf-8", "style.css": "text/css", "app.js": "text/javascript"}
+MAP_NAMES = json.loads((VENDOR / "mapnames.json").read_text())
+OBJECTIVES = VENDOR / "objectives.json"
+SAVEBLOCK2 = 0x0300500C  # gSaveBlock2Ptr, as in mgba_server.lua; play time is a u16 of hours then minutes and seconds at +0x0E
+STATE_SECONDS = 2  # GAME_STATE walks the party and the bag inside mGBA's frame: one read serves every open dashboard
+TEST_SAVE = re.compile(r"^(test_|pretest$)")  # the same filter as web/index.html: saves made by tests/
+
 frame = b""
 newFrame = threading.Condition()
+stateLock = threading.Lock()
+stateCache = (0.0, {})
 stilling = threading.Lock()  # one save or load at a time: a second would read the runner paused and never resume it
 TESTING = (409, {"error": "a test run (pytest, one_turn.py, hold.py) has the emulator: save, load and presses wait until it ends"})
 
@@ -129,6 +142,80 @@ def stateNames() -> list:
     return [name for name, _ in savedStates()]
 
 
+# The Nous dashboard (web/dashboard/, from NousResearch/pokemon-agent) reads these shapes; app.js names each field it uses.
+
+def mapName(bank: int, number: int) -> str:
+    try:
+        return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|_", " ", MAP_NAMES[bank][number])
+    except (IndexError, TypeError):
+        return f"map {bank}-{number}"
+
+
+def dashState() -> dict:
+    """The game for app.js renderStats; raises OSError or MGBAError while mGBA has no game loaded."""
+    global stateCache
+    with stateLock:
+        if time.monotonic() - stateCache[0] < STATE_SECONDS:
+            return stateCache[1]
+        with MGBAClient() as c:
+            s = c.game_state()
+            sb2 = int.from_bytes(c.peek(SAVEBLOCK2, 4), "little")
+            played = c.peek(sb2 + 0x0E, 4) if sb2 else b"\0\0\0\0"
+        p = s.get("player", {})
+        party = [dict(m, types=[t for t in dict.fromkeys((m.get("type1"), m.get("type2"))) if t]) for m in s.get("party", [])]
+        state = {
+            "player": {"position": {"x": p.get("x"), "y": p.get("y")}, "money": p.get("money"), "badge_count": p.get("badges", 0),
+                       "play_time": f"{int.from_bytes(played[:2], 'little')}:{played[2]:02}:{played[3]:02}"},
+            "map": {"map_name": mapName(p.get("map_bank"), p.get("map_number"))},
+            "party": party,
+        }
+        if s.get("in_battle"):
+            enemy = (s.get("battle") or {}).get("enemy_active") or {}
+            # The RAM read has no wild/trainer flag; only a trainer brings more than one.
+            state["battle"] = {"in_battle": True, "type": "trainer" if s.get("enemy_party_count", 0) > 1 else "battle", "enemy": enemy}
+        stateCache = (time.monotonic(), state)
+        return state
+
+
+def dashObjectives() -> list:
+    """The objective now and the two after it, for app.js renderObjectives; done ones show as milestones."""
+    book = json.loads(OBJECTIVES.read_text(encoding="utf-8"))["objectives"]
+    at = (memories() or {}).get("objective_index") or 0
+    return [{"text": o["title"], "tier": "primary" if i == at else "secondary", "done": False}
+            for i, o in enumerate(book) if at <= i < at + 3]
+
+
+def dashGame() -> dict:
+    m = memories() or {}
+    return {"id": str(m.get("trainer_id") or ""), "name": f"{(m.get('player') or 'no name yet').strip()} · {m.get('starter') or 'no starter yet'}",
+            "game": "LeafGreen", "stats": {"turns": m.get("turns_played", 0)}, "hermes_session_id": os.environ.get("MODEL")}
+
+
+def gridSvg() -> bytes:
+    """The newest turn's THE SCREEN AS TEXT block as an image, for the GRID MAP toggle; it lags the screen by up to a turn."""
+    for t in reversed(lastTurns()):
+        lines = (t.get("report") or "").split("\n")
+        if any(line.startswith("THE SCREEN AS TEXT") for line in lines):
+            start = next(i for i, line in enumerate(lines) if line.startswith("THE SCREEN AS TEXT")) + 1
+            rows = [line.split(" ") for line in lines[start:] if line and not line.startswith("@ you")]
+            rows = rows[:next((i for i, r in enumerate(rows) if not all(len(c) == 1 for c in r)), len(rows))]
+            caption = f"turn {t.get('turn')} · {t.get('map', '')}"
+            break
+    else:
+        rows, caption = [], "no screen map in the last turns (a text box or a battle was up)"
+    cell, colours = 32, {"@": "#e8a33d", "P": "#d9482f", "#": "#3a3a3a", ".": "#1b1b1b", "D": "#4f7bd6", "?": "#6f9b1e"}
+    width, height = max([len(r) for r in rows] + [15]) * cell, len(rows) * cell + 28
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" font-family="monospace">',
+             f'<rect width="{width}" height="{height}" fill="#111"/>']
+    for y, row in enumerate(rows):
+        for x, mark in enumerate(row):
+            parts.append(f'<rect x="{x * cell}" y="{y * cell}" width="{cell - 1}" height="{cell - 1}" fill="{colours.get(mark, "#2c2c2c")}"/>')
+            if mark not in ".#":
+                parts.append(f'<text x="{x * cell + cell / 2}" y="{y * cell + cell * 0.7}" font-size="18" fill="#eee" text-anchor="middle">{html.escape(mark)}</text>')
+    parts.append(f'<text x="6" y="{height - 9}" font-size="14" fill="#aaa">{html.escape(caption)}</text></svg>')
+    return "".join(parts).encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # keep-alive: one connection carries every frame
 
@@ -150,12 +237,89 @@ class Handler(BaseHTTPRequestHandler):
                 jpeg = frame
             self.send(200, "image/jpeg", jpeg)
         else:
+            self.dashboardGet(self.path.split("?", 1)[0])
+
+    def dashboardGet(self, path: str):
+        if path == "/dashboard":  # index.html's links are relative: without the slash they miss the folder
+            self.send_response(301)
+            self.send_header("Location", "/dashboard/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif path.startswith("/dashboard/") and (path[len("/dashboard/"):] or "index.html") in DASHBOARD:
+            name = path[len("/dashboard/"):] or "index.html"
+            self.send(200, DASHBOARD[name], (HERE / "dashboard" / name).read_bytes())
+        elif path == "/state":
+            try:
+                self.json(200, dashState())
+            except (OSError, RuntimeError, ValueError) as e:
+                self.json(502, {"error": f"no game state from mGBA: {e}"})
+        elif path == "/screenshot":
+            self.send(200, "image/jpeg", frame)
+        elif path == "/screenshot/grid":
+            self.send(200, "image/svg+xml", gridSvg())
+        elif path == "/control":
+            self.json(200, self.control())
+        elif path == "/objectives":
+            self.json(200, {"objectives": dashObjectives()})
+        elif path == "/games/current":
+            self.json(200, {"active": dashGame()})
+        elif path == "/games":
+            saved = [(n, t) for n, t in savedStates() if not TEST_SAVE.match(n)]
+            self.json(200, {"active": None, "games": [
+                {"id": n, "name": n, "meta": "saved " + time.strftime("%Y-%m-%d %H:%M", time.localtime(t))} for n, t in saved]})
+        else:
             self.send_error(404)
+
+    def control(self) -> dict:
+        """The runner as app.js's running or paused; it has no stopped, so an unreachable runner shows as one."""
+        try:
+            return {"state": "paused" if runner("GET", "/status")[1].get("paused") else "running"}
+        except (OSError, ValueError):
+            return {"state": "stopped"}
+
+    def dashboardPost(self, raw: bytes):
+        """START and PAUSE, SAVE (app.js's new game) and a save picked in LOAD (its load game)."""
+        try:
+            body = json.loads(raw or b"{}")
+        except json.JSONDecodeError:
+            body = {}
+        body = body if isinstance(body, dict) else {}
+        if self.path == "/control":
+            want = {"running": "/resume", "paused": "/pause"}.get(str(body.get("state")))
+            if want is None:
+                return self.json(400, {"error": "state must be running or paused: the runner has no stop", **self.control()})
+            try:
+                code, data = runner("POST", want)
+            except (OSError, ValueError) as e:
+                return self.json(502, {"error": f"runner unreachable: {e}", **self.control()})
+            return self.json(code, {**({"error": data["error"]} if "error" in data else {}), **self.control()})
+        if self.path == "/games/new":
+            name = (body.get("name") or "").strip() or self.defaultSaveName()
+        elif self.path.startswith("/games/") and self.path.endswith("/load"):
+            name = self.path[len("/games/"):-len("/load")]
+        else:
+            return self.json(404, {"error": "not found"})
+        if not NAME.fullmatch(name):
+            return self.json(400, {"error": "name must be letters, digits, _ or -"})
+        try:
+            if self.path == "/games/new":
+                return self.save(name)
+            self.load(name)
+        except (OSError, ValueError) as e:
+            self.json(502, {"error": f"{type(e).__name__}: {e}"})
+
+    def defaultSaveName(self) -> str:
+        """Place and time, like web/index.html's blank save name."""
+        turns = lastTurns()
+        place = re.sub(r"^\d+-\d+-|[^A-Za-z0-9_-]", "", turns[-1].get("map") or "") if turns else ""
+        return f"{place or 'save'}-{time.strftime('%H%M')}"
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.path in ("/pause", "/resume", "/clear"):
             return self.forward("POST", self.path)
+        if self.path == "/control" or self.path.startswith("/games/"):
+            return self.dashboardPost(raw)
         if self.path not in ("/request", "/save", "/load", "/press"):
             return self.json(404, {"error": "not found"})
         try:
