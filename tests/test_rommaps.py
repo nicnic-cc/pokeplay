@@ -16,7 +16,7 @@ TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
 sys.path.insert(0, str(REPO / "vendor/aiPlaysPokemon"))
 import rommaps
 import tiles
-from pathfinder import BLOCKED, LEDGE_HOP_DIRECTION, WALKABLE_TYPES, Pathfinder
+from pathfinder import BLOCKED, LEDGE_HOP_DIRECTION, WALKABLE_TYPES, WATER, Pathfinder
 
 
 @pytest.fixture(scope="module")
@@ -57,6 +57,32 @@ def test_everyCrossingPressesIntoItsWarp(maps):
 def test_plansAcrossMaps(planner, fromMap, fromTile, toMap, toTile):
     path = planner.findPath(fromMap, fromTile, toMap, toTile)
     assert path and path[-1] == (toMap, *toTile)
+
+
+def test_everySeamTileCrosses(planner):
+    """Each tile of every map's edge seams, open on both sides: a plan crosses it to the tile it meets. The search
+    tried each seam at its first tile only, and a person stands on Cerulean's first tile north, so no plan left
+    Cerulean for Route 24."""
+    stand, wrong = WALKABLE_TYPES | {WATER}, []
+    for name, conns in planner.connections.items():
+        for conn in (c for c in conns if c["type"] == "edge"):
+            along = (1, 0) if conn["direction"] in ("north", "south") else (0, 1)
+            for i in range(conn["width"]):
+                (x, y), (tx, ty) = ((a + i * along[0], b + i * along[1]) for a, b in (conn["fromTile"], conn["toTile"]))
+                if (planner.tileData[name]["tiles"][y][x] in stand
+                        and planner.tileData[conn["toMap"]]["tiles"][ty][tx] in stand
+                        and not planner.findPath(name, (x, y), conn["toMap"], (tx, ty), capabilities={"surf"})):
+                    wrong.append((name, (x, y), conn["toMap"]))
+    assert not wrong, f"{len(wrong)} seam tiles not crossed, first: {wrong[:5]}"
+
+
+def test_planReentersItsMap(planner):
+    """Route 4's top strip east of its ledge opens only onto a pond in Cerulean, reached by surfing in from Route
+    24: from Route 4's way into Cerulean, the plan to LASS CRISSY leaves Route 4 and comes back into it."""
+    plan = planner.planToTile("3-22-Route4", (107, 10), "3-22-Route4", (75, 3), capabilities={"surf"})
+    assert plan["found"], plan["reason"]
+    assert {"3-3-CeruleanCity", "3-43-Route24"} <= {m for m, *_ in plan["path"]}
+    assert not planner.planToTile("3-22-Route4", (107, 10), "3-22-Route4", (75, 3))["found"]  # no way in on foot
 
 
 @pytest.mark.parametrize("fromMap, fromTile, category, inside", [

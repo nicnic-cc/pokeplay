@@ -309,7 +309,25 @@ class Pathfinder:
             for conn in conns:
                 toMap = conn.get('toMap', '')
                 if toMap and toMap != RETURN_TARGET:
-                    self.mapGraph[mapName].append((toMap, conn))
+                    for crossing in self._crossings(conn):
+                        self.mapGraph[mapName].append((toMap, crossing))
+
+    @staticmethod
+    def _crossings(conn):
+        """An edge as one crossing per tile of its run, else the connection itself.
+
+        A seam's run is open in the ROM, but its first tile alone may be one the
+        planner can't stand on: a person (Cerulean's way north to Route 24), or
+        water where the rest is land. Only that first tile was tried, so the
+        whole seam read as shut.
+        """
+        width = conn.get('width', 1)
+        if conn.get('type') != 'edge' or width <= 1:
+            return [conn]
+        dx, dy = (1, 0) if conn['direction'] in ('north', 'south') else (0, 1)
+        (fx, fy), (tx, ty) = conn['fromTile'], conn['toTile']
+        return [{**conn, 'width': 1, 'fromTile': [fx + i * dx, fy + i * dy],
+                 'toTile': [tx + i * dx, ty + i * dy]} for i in range(width)]
 
     def _buildSemanticIndexes(self):
         """Index items, persistent objects, and wild encounters for queries.
@@ -548,10 +566,16 @@ class Pathfinder:
         start = (fromMap, tuple(fromTile))
         queue = deque([(start, [])])
         visited = {start}
+        # map -> the tile sets already reached on it. A landing inside one of
+        # them reaches nothing new, so it is not searched again: an edge is one
+        # crossing per tile, and most of a seam lands in the same place.
+        reached = defaultdict(list)
 
         while queue:
             (mapName, entry), path = queue.popleft()
             reach = self._reachableFrom(mapName, entry, capabilities)
+            if reach is not None:
+                reached[mapName].append(reach)
 
             if mapName == toMap and self._goalReachable(mapName, toTiles, reach):
                 return path
@@ -565,7 +589,7 @@ class Pathfinder:
                 if reach is not None and tuple(conn['fromTile']) not in reach:
                     continue
                 node = (neighbor, tuple(landing))
-                if node in visited:
+                if node in visited or any(node[1] in r for r in reached[neighbor]):
                     continue
                 visited.add(node)
                 queue.append((node, path + [(mapName, neighbor, conn)]))
