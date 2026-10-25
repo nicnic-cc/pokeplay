@@ -7,10 +7,10 @@
      - WS event {type:"state_update", state:{...}}
      - WS event {type:"reasoning"|"decision"|"key_moment"|"alert", ...}
        (pushed by the agent via POST /event)
-   pokeplay: taken from NousResearch/pokemon-agent (MIT, see LICENSE).
-   web/live.py answers its REST routes from pokeplay's data. It has no
-   /ws, so the field log polls /turns and the screen loops on
-   /frame.jpg. Every change from upstream is marked "pokeplay:".
+   Copied from NousResearch/pokemon-agent at f8a03e4 (MIT, see LICENSE),
+   now pokeplay's own. web/live.py answers its REST routes from pokeplay's
+   data. It has no /ws, so the field log polls /turns and the screen
+   loops on /frame.jpg.
    ================================================================= */
 (function () {
     'use strict';
