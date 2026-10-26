@@ -12,8 +12,8 @@ import pytest
 pytestmark = pytest.mark.noemu
 
 REPO = Path(__file__).resolve().parent.parent
-TRACKING = REPO / "vendor/aiPlaysPokemon/locationTracking"
-sys.path.insert(0, str(REPO / "vendor/aiPlaysPokemon"))
+TRACKING = REPO / "harness/locationTracking"
+sys.path.insert(0, str(REPO / "harness"))
 import rommaps
 import tiles
 from pathfinder import BLOCKED, LEDGE_HOP_DIRECTION, STRENGTH_BOULDER, WALKABLE_TYPES, WATER, Pathfinder

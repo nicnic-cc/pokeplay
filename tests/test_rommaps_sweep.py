@@ -11,7 +11,7 @@ import pytest
 pytestmark = pytest.mark.noemu
 
 REPO = Path("/repo")
-sys.path[:0] = [str(REPO / "vendor/aiPlaysPokemon"), str(REPO / "vendor/aiPlaysPokemon/locationTracking")]
+sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking")]
 import rommaps
 from pathfinder import PERSISTENT_OBJECT
 

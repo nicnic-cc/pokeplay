@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 
 ROOT = Path("/repo")
-VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
-for p in (VENDOR, VENDOR / "locationTracking", "/app"):
+HARNESS = ROOT / "harness"
+for p in (HARNESS, HARNESS / "locationTracking", "/app"):
     sys.path.insert(0, str(p))
 import notes
 import player_ai

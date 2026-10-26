@@ -24,7 +24,7 @@ RUN python3 -m venv --system-site-packages /venv && /venv/bin/pip install --no-c
 ENV PATH=/venv/bin:$PATH TMPDIR=/tmp DISPLAY=:99 QT_QPA_PLATFORM=xcb PYTHONPATH=/app
 
 # The repo is mounted at /repo; these keep the short paths upstream's docs and our commands use.
-RUN ln -s /repo/vendor/aiPlaysPokemon /app && ln -s /repo/web /web
+RUN ln -s /repo/harness /app && ln -s /repo/web /web
 
 WORKDIR /app
 # Run from the mounted repo, so an edit takes effect on restart without a rebuild.

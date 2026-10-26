@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
-sys.path.insert(0, str(Path(__file__).parent.parent / "vendor" / "aiPlaysPokemon"))
+sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
 import player_ai
 from run import Runner
 from test_screens import load

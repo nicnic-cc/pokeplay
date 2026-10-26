@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "vendor" / "aiPlaysPokemon" / "mGBA"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness" / "mGBA"))
 from conftest import emulatorLock  # the lock tests take while their own game is loaded
 from mgba_client import MGBAClient
 
@@ -31,7 +31,7 @@ FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",
 HERE = Path(__file__).resolve().parent
 LOG = Path(os.environ.get("LOG", "/data/run.jsonl"))
 MEMORIES = Path(os.environ.get("MEMORIES", "/data/memories.json"))
-STATES = Path(os.environ.get("STATES", "/data/states"))  # same variable and default as vendor/aiPlaysPokemon/mGBA/savestate.lua
+STATES = Path(os.environ.get("STATES", "/data/states"))  # same variable and default as harness/mGBA/savestate.lua
 RUNNER = "http://127.0.0.1:8091"
 SAVESTATE = ("127.0.0.1", 54322)
 MGBA = ("127.0.0.1", 54321)  # upstream's mgba_server.lua takes any number of clients
@@ -41,10 +41,10 @@ SETTLE_SECONDS = 120  # a model turn in flight can take this long before a load 
 TURNS = 20
 TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll would grow with the run
 
-VENDOR = HERE.parent / "vendor" / "aiPlaysPokemon"
+HARNESS = HERE.parent / "harness"
 DASHBOARD = {"index.html": "text/html; charset=utf-8", "style.css": "text/css", "app.js": "text/javascript"}
-MAP_NAMES = json.loads((VENDOR / "mapnames.json").read_text())
-OBJECTIVES = VENDOR / "objectives.json"
+MAP_NAMES = json.loads((HARNESS / "mapnames.json").read_text())
+OBJECTIVES = HARNESS / "objectives.json"
 SAVEBLOCK2 = 0x0300500C  # gSaveBlock2Ptr, as in mgba_server.lua; play time is a u16 of hours then minutes and seconds at +0x0E
 STATE_SECONDS = 2  # GAME_STATE walks the party and the bag inside mGBA's frame: one read serves every open dashboard
 TEST_SAVE = re.compile(r"^(test_|pretest$)")  # the same filter as web/index.html: saves made by tests/
@@ -110,7 +110,7 @@ def runner(method: str, path: str, body: bytes | None = None) -> tuple[int, dict
 
 
 def stateCommand(line: str) -> str:
-    """One line to the savestate server (vendor/aiPlaysPokemon/mGBA/savestate.lua); it answers OK or ERR|why."""
+    """One line to the savestate server (harness/mGBA/savestate.lua); it answers OK or ERR|why."""
     with socket.create_connection(SAVESTATE, timeout=10) as s:
         s.sendall(line.encode() + b"\n")
         reply = b""

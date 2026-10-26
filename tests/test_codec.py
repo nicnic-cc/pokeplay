@@ -1,4 +1,4 @@
-"""The Gen 3 text codec in vendor/aiPlaysPokemon/mGBA: letters encode to letter codes, a control code's arguments print
+"""The Gen 3 text codec in harness/mGBA: letters encode to letter codes, a control code's arguments print
 nothing, and FINDTEXT finds ROM text.
 
 Runs against a test box's emulator: deploy/test-box.sh run tests/test_codec.py

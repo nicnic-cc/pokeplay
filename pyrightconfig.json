@@ -2,8 +2,8 @@
   "venvPath": ".",
   "venv": ".venv",
   "extraPaths": [
-    "vendor/aiPlaysPokemon",
-    "vendor/aiPlaysPokemon/mGBA",
-    "vendor/aiPlaysPokemon/locationTracking"
+    "harness",
+    "harness/mGBA",
+    "harness/locationTracking"
   ]
 }

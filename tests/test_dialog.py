@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).parent.parent
-for p in (ROOT / "vendor" / "aiPlaysPokemon", ROOT / "vendor" / "aiPlaysPokemon" / "locationTracking"):
+for p in (ROOT / "harness", ROOT / "harness" / "locationTracking"):
     sys.path.insert(0, str(p))
 import npcs
 from dialog import Conversation

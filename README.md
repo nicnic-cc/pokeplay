@@ -41,7 +41,7 @@ The model has no chat history. Each turn is a fresh request, so everything it re
 
 - `memories.json` (in `.data/`) is saved every turn. It holds the trainer id, the starter, the current objective and the finished ones. It also holds the notes, an unfinished walk, and who the model talked to on each map.
 - The model writes notes with `note` and drops them with `unnote`. Each note is stored with its time, map and the objective it was written under. The report shows the last 6.
-- [`objectives.json`](vendor/aiPlaysPokemon/objectives.json) is a hand-written, ordered list of story goals. Each has a title, detail, hint, a done condition checked in RAM, and places to hide from the model.
+- [`objectives.json`](harness/objectives.json) is a hand-written, ordered list of story goals. Each has a title, detail, hint, a done condition checked in RAM, and places to hide from the model.
 - Savestates go to `.data/states/`: an autosave every 25 turns and on a trainer battle's first turn, plus Save on the page.
 - The recent moves (actions and their results) live only in the runner's memory.
 
@@ -105,4 +105,4 @@ Without `MODEL` and `OLLAMA_HOST` only the emulator runs.
 
 ## Credit
 
-The harness began as a fork of [zeetwii/aiPlaysPokemon](https://github.com/zeetwii/aiPlaysPokemon), from the AI Village. Its license stays in [vendor/aiPlaysPokemon/LICENSE](vendor/aiPlaysPokemon/LICENSE). The page under `web/dashboard/` comes from [NousResearch/pokemon-agent](https://github.com/NousResearch/pokemon-agent), MIT, with its license in [web/dashboard/LICENSE](web/dashboard/LICENSE).
+The harness began as a fork of [zeetwii/aiPlaysPokemon](https://github.com/zeetwii/aiPlaysPokemon), from the AI Village. Its license stays in [harness/LICENSE](harness/LICENSE). The page under `web/dashboard/` comes from [NousResearch/pokemon-agent](https://github.com/NousResearch/pokemon-agent), MIT, with its license in [web/dashboard/LICENSE](web/dashboard/LICENSE).

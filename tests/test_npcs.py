@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
-VENDOR = ROOT / "vendor" / "aiPlaysPokemon"
-for p in (VENDOR, VENDOR / "locationTracking"):
+HARNESS = ROOT / "harness"
+for p in (HARNESS, HARNESS / "locationTracking"):
     sys.path.insert(0, str(p))
 import navigator as navmod
 import npcs
