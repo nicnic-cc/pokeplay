@@ -2170,7 +2170,7 @@ class Actions:
         self._requireContext(verb)
         self.lastTarget, self.lastStatus, self.lastItem = "", "", None
         self.lastForget, self.battleSaid = None, []
-        before = self._battleText()
+        before, page = self._battleText(), self._battlePage()
         try:
             out = method(args)
         except ActionError as exc:
@@ -2178,7 +2178,7 @@ class Actions:
                 raise ActionError(f"{exc}{self._battleSaidLine()}") from exc
             raise
         out = out + self._battleSaidLine() if self.battleSaid else out
-        return self._watchBattle(out, before)
+        return self._watchBattle(out, before, page)
 
     def _battleSaidLine(self) -> str:
         said = " / ".join(f'"{t}"' for t in self.battleSaid)
@@ -2190,12 +2190,21 @@ class Actions:
         except (MGBAError, ValueError, AttributeError):
             return ""
 
-    def _watchBattle(self, out: str, before: str) -> str:
+    def _battlePage(self) -> str:
+        """The battle page on screen, "" for none."""
+        if not self._battleText():
+            return ""
+        pages, shown = battlePages(self.client)
+        return pages[shown] if pages and shown is not None else ""
+
+    def _watchBattle(self, out: str, before: str, page: str = "") -> str:
         """The messages that print after the command and move on by themselves, until the battle waits for input.
 
         Waits: "What will X do?", a menu over the battle, a page that waits for A (its buffer has a page break; one
         that moves on by itself has none), a question, the move menu, or the battle over. `before` is the battle
-        text when the command began: a move menu the command started on is open, not the one A just left."""
+        text when the command began: a move menu the command started on is open, not the one A just left. `page` is the
+        page on screen then: it stays in the buffer while a menu opens over it (YES opens the party menu over its
+        question), so it is not news until a different page has shown."""
         if self.client is None:
             return out
         heard: list[str] = []
@@ -2221,8 +2230,10 @@ class Actions:
                     break
             elif menu == "" and pages:
                 said = pages[0 if shown is None else shown]
-                if said not in heard and f'"{said}"' not in out:
-                    heard.append(said)
+                if said != page:
+                    page = ""
+                    if said not in heard and f'"{said}"' not in out:
+                        heard.append(said)
                 end = raw.find(BATTLE_TEXT_END)
                 if PAGE_BREAK in raw[:len(raw) if end < 0 else end] or pages[-1].endswith("?"):
                     break
@@ -2872,7 +2883,8 @@ class Observation:
                              "to back out to the battle menu.")
             elif self.battleMessage:
                 lines.append(f'  The battle\'s text box says: "{self.battleMessage}"')
-            if self.foeFainted:
+            # A menu's own line says how to leave it: an A here would open what the cursor is on
+            if self.foeFainted and not menu:
                 # A model reads 0 HP as the battle being over and reaches for
                 # map commands while the EXP and prize text still has to play.
                 # Not "the battle is ending": a trainer may send out another.

@@ -1,8 +1,10 @@
 """press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close. A trainer's "sent out" message is quoted without its pause code. A move's result names the foe's move, which moves on by itself while the model thinks.
 On the open map, a press nothing answers names the button pressed, in its result and the next report.
+A menu over a fainted foe is not told "press A", and `yes` to a trainer's "change POKéMON?" does not quote the question back.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box and
-route3 (nothing ahead), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED):
+route3 (nothing ahead), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
+grunt_change_question and grunt_party_menu (Route 5 Grunt's Machop fainted, the question, then the party menu YES opens):
 deploy/test-box.sh run tests/test_battle_press.py
 """
 
@@ -197,3 +199,22 @@ def test_nothing_responded_names_the_button_pressed(button):
     assert f"Pressing {button.upper()} again" in result and f"Pressing {other} again" not in result, result
     assert f"You pressed {button.upper()} and" in text and f"Pressing {other} again" not in text, text
     assert ("talk to" in result) == (button == "a"), result
+
+
+def test_a_menu_over_a_fainted_foe_is_not_told_to_press_a():
+    """The party menu YES opens over "Will X change POKéMON?" keeps the fainted foe at 0 HP: "Press A" there looped the model."""
+    ai = newPlayer()
+    loadState(ai, "grunt_party_menu")
+    text = report(ai)
+    assert "party menu is open" in text, text
+    assert "The foe has fainted" not in text, text
+
+
+def test_yes_does_not_quote_the_question_it_answered():
+    """The question stays in the battle text buffer under the party menu YES opens."""
+    ai = newPlayer()
+    loadState(ai, "grunt_change_question")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("yes", [], obs)
+    assert "answered YES" in result and "change" not in result, result
