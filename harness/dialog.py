@@ -284,7 +284,7 @@ class Conversation:
             if self.pages:
                 self.told, self.closedAt = self.pages, obs.turn
             # The model closed a box with A: "you pressed A and nothing answered" is wrong about that.
-            obs.noDialogNotice = False
+            obs.noDialogNotice = ""
         self.pages, self.lastHeard, self.part = [], None, 1
         if not obs.dialogOpen:
             self.beforeBox = raw

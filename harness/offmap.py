@@ -43,7 +43,7 @@ def markOffMap(obs, state: dict):
     obs.dialogOpen, obs.choiceOpen = True, False
     obs.dialogText, obs.dialogTextLive = "", False  # NOTE carries the harness's words; "It says:" quotes only the game
     obs.note = " ".join(n for n in (NOT_ON_MAP, obs.note) if n)
-    obs.noDialogNotice, obs.lostOnMap = False, False
+    obs.noDialogNotice, obs.lostOnMap = "", False
     obs.fix, obs.destinations, obs.hidden = None, [], 0
     obs.objectiveText = ""
 
