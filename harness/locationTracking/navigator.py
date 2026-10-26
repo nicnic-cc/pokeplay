@@ -80,6 +80,9 @@ PEOPLE_WAIT = 2
 # sLockFieldControls (pokefirered script.c; IWRAM on LeafGreen v1.1, after the two 0x74-byte script
 # contexts at 0x03000EB0): set while a script, a box or a field menu like the PC's holds the player.
 FIELD_LOCK = 0x03000F9C
+# in_battle turns on only after the encounter's swirl, which follows the step that started it; the field lock is
+# on from that step (pokefirered DoStandardWildBattle), so a walk that failed with it on waits this long for one
+BATTLE_SWIRL = 4.0
 
 BOX_STOP = ("an event or a person stopped you and a text box is up: read it with A, "
             "it may say what to do next")
@@ -762,9 +765,25 @@ class Navigator:
         with, or None to fall through to the plain "arrived" result.
         """
         try:
-            return self._walk(planFn, description, maxSteps, onArrive)
+            result = self._walk(planFn, description, maxSteps, onArrive)
         finally:
             self.pf.avoid = {}
+        if (result['status'] not in ('arrived', 'encountered') and result['reason'] != "in battle"
+                and self._battleStarting()):
+            return self._result("interrupted", description, result['steps'], "in battle")
+        return result
+
+    def _battleStarting(self):
+        """A step that starts an encounter fails the walk's next look before the battle is up: the swirl holds
+        the controls like a text box does, but draws none."""
+        if not self.controlsLocked():
+            return False
+        expired = gametime.deadline(self.client, BATTLE_SWIRL)
+        while not (self._positionState() or {}).get('in_battle'):
+            if expired() or not self.controlsLocked() or dialog.boxState(self.client):
+                return False
+            time.sleep(SETTLE_DELAY)
+        return True
 
     def _walk(self, planFn, description, maxSteps, onArrive):
         steps = 0
