@@ -1,10 +1,10 @@
 """press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close. A trainer's "sent out" message is quoted without its pause code. A move's result names the foe's move, which moves on by itself while the model thinks.
-On the open map, a press nothing answers names the button pressed, in its result and the next report.
+On the open map, a press nothing answers names the button pressed, in its result and the next report, and a direction that only turns the player says it turned.
 A menu over a fainted foe is not told "press A", B on the last page ends the battle as A does, and `yes` to a trainer's "change POKéMON?" does not quote the question back.
 A trainer battle counts the trainer's Pokemon still able to fight, and a trainer's foe fainting says another is coming.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box and
-route3 (nothing ahead), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
+route3 (nothing ahead), vermilion_city_gym (a trash can's box up, facing it below), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
 grunt_route5_start, grunt_change_question and grunt_party_menu (the Route 5 Grunt's battle, its Machop fainted, the question, then the party menu YES opens):
 deploy/test-box.sh run tests/test_battle_press.py
 """
@@ -213,6 +213,17 @@ def test_nothing_responded_names_the_button_pressed(button):
     assert f"Pressing {button.upper()} again" in result and f"Pressing {other} again" not in result, result
     assert f"You pressed {button.upper()} and" in text and f"Pressing {other} again" not in text, text
     assert ("talk to" in result) == (button == "a"), result
+
+
+def test_a_direction_that_only_turns_says_it_turned():
+    """Vermilion Gym between the cans: up turns to face the can above, and up again is the press nothing answers."""
+    ai = newPlayer()
+    loadState(ai, "vermilion_city_gym")
+    play(ai, ["b"])
+    turned, again = play(ai, ["up"]), play(ai, ["up"])
+    assert player_ai.TURNED + "up" in turned and "nothing responded" not in turned, turned
+    assert "nothing responded" in again, again
+    assert "a text box is up" in play(ai, ["a"])
 
 
 def test_a_menu_over_a_fainted_foe_is_not_told_to_press_a():

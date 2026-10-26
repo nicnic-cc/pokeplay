@@ -1183,6 +1183,8 @@ class Actions:
                 cursor = None
         return {"battle": inBattle,
                 "dialog": dialog,
+                # a direction press can turn the player without a step; GAME_STATE has no facing
+                "facing": None if inBattle else npcs.playerFacing(self.client),
                 "menu": menu,
                 "cursor": cursor,
                 "text": battleText(self.client) if inBattle else "",
@@ -1260,6 +1262,8 @@ class Actions:
         if after["ram"] != before["ram"]:
             return " - you moved"
         button = before.get("pressed", "A")
+        if before.get("facing") != (facing := after.get("facing")) and facing:
+            return f"{TURNED}{facing.lower()} without a step; A now checks what is in front of you"
         if button == "A":
             return (" - nothing responded. There is no text box on screen and "
                     "nothing in front of you to talk to. Pressing A again will do "
@@ -2602,6 +2606,8 @@ def healReasons(party: list, watcher: PPWatcher | None = None) -> list:
 # before any of these ever reaches the navigator (wrong context, dialog
 # already known to be open) does not count as evidence of anything - see
 # where this is used.
+# A press that turned the player in place: the controls answered, so _stuckOnDialog's streak clears.
+TURNED = " - you turned to face "
 WALK_VERBS = {"move", "goto", "talk", "examine", "heal", "train", "catch", "collect"}
 
 def _frozenWay(entry: dict) -> str:
@@ -4125,13 +4131,13 @@ class PlayerAI:
         lastEntry = self.history[-1] if self.history else None
         last = lastEntry or {}
         lastResult = str(last.get("result", ""))
-        # An A that found nothing, a battle (the game answering, not a box the
+        # An A that found nothing, a turn in place, a battle (the game answering, not a box the
         # picture missed) or a run that walked steps (train ending where it
         # began) clears the streak. A stuck run counts its bumps as steps, so
         # it does not.
         moved = (re.search(r"after [1-9]\d* step|walked [1-9]", lastResult)
                  and not re.search(r": stuck after", lastResult))
-        if "nothing responded" in lastResult or moved or state.get("in_battle"):
+        if "nothing responded" in lastResult or TURNED in lastResult or moved or state.get("in_battle"):
             self._immobileStreak = 0
         before = self._immobileStreak
         fired = self._frozenStreak(ram, lastEntry)

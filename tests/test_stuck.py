@@ -1,5 +1,5 @@
 """player_ai's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
-is) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
+is, and an A that found nothing or a turn in place clears it) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
 and player_ai._boxToNote (the harness's own sentence in dialogText goes to NOTE, not the quoted box text),
 and Observation._history (in battle it lists only the current battle's turns, never an earlier battle's).
 
@@ -50,6 +50,14 @@ def test_a_that_found_nothing_clears_it():
     frozen = [("move up", BLOCKED.format("Up")), ("move up", BLOCKED.format("Up")),
               ("move left", BLOCKED.format("Left"))]
     assert run(frozen + [("press a", NOTHING), ("move up", BLOCKED.format("Up"))])[-1] is False
+
+
+def test_a_turn_in_place_clears_it():
+    """The controls answered a press that turned the player, so no hidden box holds them."""
+    frozen = [("move up", BLOCKED.format("Up")), ("move up", BLOCKED.format("Up")),
+              ("move left", BLOCKED.format("Left"))]
+    turned = ("press up", f"pressed UP{player_ai.TURNED}up without a step")
+    assert run(frozen + [turned, ("move up", BLOCKED.format("Up"))])[-1] is False
 
 
 def test_battle_turns_and_a_round_trip_are_not_a_text_box():
