@@ -45,7 +45,7 @@
       "id": "get-town-map",
       "title": "Get the Town Map from your rival's house",
       "detail": "Daisy, your rival's sister, is in the house next door in Pallet Town. Talk to her and she gives you the Town Map. That finishes the tutorial.",
-      "hint": "`goto town map` walks to the rival's house. Talk with `press a`.",
+      "hint": "`goto Daisy` walks to her in the rival's house. Talk with `press a`.",
       "completion": "you are carrying the TOWN MAP",
       "done": { "has": "TOWN MAP" }
     },
