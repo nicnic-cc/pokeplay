@@ -2614,7 +2614,9 @@ class Observation:
             pass
         elif self.inBattle:
             blocks.append(self.battleReport)
-            if self.recommendation:
+            # A fainted foe leaves only text to press through, and a pick
+            # below that line invites a move that cannot land.
+            if self.recommendation and not self.foeFainted:
                 blocks.append(self.recommendation)
             # Deliberately after the calculator's pick, because when the foe is
             # the one we came to catch the two blocks disagree - the calculator
@@ -3187,6 +3189,14 @@ class Observation:
                 ("  Balls do not work on another trainer's Pokemon; the game will "
                 "refuse and waste your turn. Win this fight normally, then "
                 f"`catch {p.target}` again to find a wild one in the grass.")])
+
+        if self.foeFainted:
+            # The hunt ends only when the species reaches the party, not
+            # when this one is lost.
+            return "\n".join([
+                f"THE {want} YOU CAME FOR HAS FAINTED - IT CANNOT BE CAUGHT NOW.",
+                (f"  The hunt is not over. Once you are back on the map, "
+                f"`catch {p.target}` again to find another.")])
 
         lines = [
             f"THIS IS THE {want} YOU CAME FOR. CATCH IT - DO NOT KNOCK IT OUT.",

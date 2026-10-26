@@ -6,7 +6,7 @@ deploy/test-box.sh run tests/test_battle_press.py
 """
 
 import pytest
-from one_turn import gametime, loadState, newPlayer
+from one_turn import gametime, loadState, newPlayer, player_ai
 
 
 def _frame(ai) -> int:
@@ -164,3 +164,21 @@ def test_the_nurse_after_a_blackout_heals_then_lets_go():
     tail = results[-5:]
     assert "healed" in results[-3] and "part 2" not in results[-3], tail
     assert "text box is gone" in results[-1], tail
+
+
+def test_no_fight_or_catch_advice_after_the_foe_faints():
+    """A fainted foe leaves only text: no calculator's pick, and a hunted one is reported lost, not to be caught."""
+    ai = newPlayer()
+    loadState(ai, "wild_zubat_fainted")
+    report = ai.observe().render(ai.cfg, ai.history)
+    assert "The foe has fainted" in report and "CALCULATOR'S PICK" not in report, report
+    ai.pursuit = player_ai.Pursuit(verb="catch", target="zubat")
+    report = ai.observe().render(ai.cfg, ai.history)
+    assert "CATCH IT" not in report and "HAS FAINTED" in report, report
+
+
+def test_a_live_foe_still_gets_the_pick():
+    ai = newPlayer()
+    loadState(ai, "battle_action_menu")
+    report = ai.observe().render(ai.cfg, ai.history)
+    assert "CALCULATOR'S PICK" in report and "The foe has fainted" not in report, report
