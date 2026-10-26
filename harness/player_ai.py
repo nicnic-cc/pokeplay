@@ -469,7 +469,7 @@ MAX_PRESSES = 8
 # keeps the survey to a handful of extra route plans per turn.
 EXIT_HOPS = 1
 EXIT_CATEGORY = "exit"
-OWN_EXITS = 4  # a map with more exits (a town's doors) keeps only its edges on the list
+OWN_EXITS = 4  # past this many, a map keeps only its edges, its doors that lead on and its gym on the list
 
 
 # --------------------------------------------------------------------------
@@ -3158,7 +3158,7 @@ class Observation:
                     "`move` to explore)")
         else:
             lines = ["PLACES YOU CAN WALK TO  (command: goto <name>)"]
-            for e in reachable[:limit]:
+            for e in reachable[:max(limit, sum(1 for x in reachable if x.get("own")))]:
                 lines.append(f"  {e['steps']:>4} steps  {e['name']}  "
                              f"[{e['category']}] on {e['map']}")
             body = "\n".join(lines)
@@ -4178,18 +4178,24 @@ class PlayerAI:
         return results
 
     def _keepOwnExits(self, found: list, curMap: str) -> list:
-        """Reorder so this map's own exits sit in the first destinationLimit reachable places: nearer people and
-        shops cut Route 4 off Route 3's list, and the model never saw the way on. Nothing is dropped.
-
-        Own exits are all of this map's, or only its edges when they lead to more than OWN_EXITS maps.
-        """
-        conns = [c for c in self.nav.pf.connections.get(curMap, [])
+        """Put this map's own exits first and mark them "own", which _places lists past destinationLimit: nearer
+        houses pushed Route 4 off Route 3's list and the S.S. Anne off Vermilion's. Past OWN_EXITS, own exits are
+        the edges, the doors whose far map leads on, and the gym. Nothing is dropped."""
+        pf = self.nav.pf
+        conns = [c for c in pf.connections.get(curMap, [])
                  if c.get("toTile") and c.get("toMap") not in (None, curMap, RETURN_TARGET)]
+
+        def leadsOn(far):
+            return far.endswith("_Gym") or any(d.get("toMap") not in (None, curMap, RETURN_TARGET)
+                                               for d in pf.connections.get(far, []))
+
         if len({c["toMap"] for c in conns}) > OWN_EXITS:
-            conns = [c for c in conns if c.get("type") == "edge"]
+            conns = [c for c in conns if c.get("type") == "edge" or leadsOn(c["toMap"])]
         own = {c["toMap"] for c in conns}
         reach = [e for e in found if e["found"]]
         keep = [e for e in reach if e["category"] == EXIT_CATEGORY and e["map"] in own]
+        for e in keep:
+            e["own"] = True
         rest = [e for e in reach if not any(e is k for k in keep)]
         room = max(self.cfg.destinationLimit - len(keep), 0)
         head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))

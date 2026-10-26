@@ -156,7 +156,7 @@ def test_box_text_decodes_e_acute(ai):
 
 @pytest.mark.parametrize("state, exits", [
     ("route3", {"Route 4", "Pewter City"}),  # the 2026-10-23 run never saw the way on: trainers filled the list
-    ("pewter", {"Route 2", "Route 3"}),       # a town with more than 4 exits keeps only its edges
+    ("pewter", {"Route 2", "Route 3"}),       # a town with more than 4 exits keeps its edges
 ])
 def test_places_keep_this_maps_exits(ai, state, exits):
     load(state)
