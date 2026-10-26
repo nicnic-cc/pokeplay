@@ -18,6 +18,7 @@ from pathlib import Path
 
 import player_ai
 from feasibility import FeasibilityWorker, Referee
+from objectives import readSetFlags
 from operator_inbox import OperatorInbox
 
 # The memory keys a loaded save rebuilds from the game's RAM.
@@ -235,7 +236,8 @@ class Runner(player_ai.Watcher):
             return True
         try:
             state = p.client.game_state()
-            p.book.sync(state, p.memory, turn=p.turn, trainerReady=lambda tid: p._ready(state, tid))
+            p.book.sync(state, p.memory, turn=p.turn, trainerReady=lambda tid: p._ready(state, tid),
+                        setFlags=lambda: readSetFlags(p.client))
         except Exception as exc:  # noqa: BLE001 - runs at box boot and in the HTTP handler: never raise
             print(f"load: could not rebuild progress from the game ({exc}); the next turn will")
             return False

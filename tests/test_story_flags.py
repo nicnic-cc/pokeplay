@@ -19,7 +19,7 @@ sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/mGBA")]
 import flag_ids
 import gametime
 from mgba_client import MGBAClient
-from objectives import OBJECTIVES_FILE, Context, flagIds, isSatisfied
+from objectives import OBJECTIVES_FILE, Context, flagIds, isSatisfied, readSetFlags
 
 STATES, BOX_STATES = Path(__file__).parent / "states", Path("/data/states")
 SHORT_NAMES = ["rival_route22", "rival_cerulean", "nugget_bridge", "visited_mt_moon", "visited_cerulean_city",
@@ -124,7 +124,7 @@ def test_decompNamesAndShortNamesReadTheSameSavedGame(client):
     load(client, "cerulean_two_badges")
     state = client.game_state()
     assert state["player"]["badges"] == 2
-    ctx = Context(state)
+    ctx = Context(state, setFlags=lambda: readSetFlags(client))
     got, said = warnings_of(lambda: {n: ctx.flagSet(n) for n in [
         "FLAG_GOT_SS_TICKET", "FLAG_BADGE01_GET", "FLAG_BADGE02_GET", "FLAG_BADGE03_GET", "FLAG_GOT_HM01",
         "FLAG_SYS_GAME_CLEAR", "TRAINER_LEADER_MISTY", "TRAINER_LEADER_LT_SURGE", *SHORT_NAMES]})
@@ -136,11 +136,11 @@ def test_decompNamesAndShortNamesReadTheSameSavedGame(client):
 def test_aDecompNameAgreesWithTheShortNameForTheSameFlag(client):
     """The short name is the game's own answer and the decomp name comes from FLAGS: they must say the same."""
     load(client, "cerulean_two_badges")
-    ctx = Context(client.game_state())
+    ctx = Context(client.game_state(), setFlags=lambda: readSetFlags(client))
     assert ctx.flagSet("FLAG_GOT_SS_TICKET") == ctx.flags["got_ss_ticket"] is True
     assert ctx.flagSet("FLAG_BEAT_RIVAL_IN_OAKS_LAB") == ctx.flags["rival_oaks_lab"] is True
     load(client, "vermilion_city_gym")
-    ctx = Context(client.game_state())
+    ctx = Context(client.game_state(), setFlags=lambda: readSetFlags(client))
     assert ctx.flagSet("FLAG_GOT_HM01")  # the captain's gift, after the rival on the ship
     assert ctx.flagSet("TRAINER_RIVAL_SS_ANNE_SQUIRTLE") or ctx.flagSet("TRAINER_RIVAL_SS_ANNE_BULBASAUR") \
         or ctx.flagSet("TRAINER_RIVAL_SS_ANNE_CHARMANDER")

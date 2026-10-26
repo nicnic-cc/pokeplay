@@ -137,6 +137,7 @@ from navigator import Navigator
 from objectives import (
     Memory,
     ObjectiveBook,
+    readSetFlags,
     renderObjective,
 )
 from offmap import INTRO_RAM, WHITEOUT_CB2, ramOf
@@ -4349,7 +4350,8 @@ class PlayerAI:
         if not self.cfg.useObjectives or not len(self.book):
             return ""
         self.book.sync(state, self.memory, turn=self.turn,
-                       trainerReady=lambda tid: self._ready(state, tid))
+                       trainerReady=lambda tid: self._ready(state, tid),
+                       setFlags=lambda: readSetFlags(self.client))
         objective = self.book.current(self.memory)
 
         readiness = ""

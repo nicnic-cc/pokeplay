@@ -168,14 +168,13 @@ def flagIds(name: str) -> list[int] | None:
     return None
 
 
-def readSetFlags(host="127.0.0.1", port=54321) -> set[int]:
-    """Every flag id set in the live game, 0x000-0x8FF: story, trainer and system flags."""
-    mgba = str(HERE / "mGBA")
-    if mgba not in sys.path:
-        sys.path.insert(0, mgba)
-    from mgba_client import MGBAClient
-    with MGBAClient(host=host, port=port) as client:
-        return {int(f, 16) for f in client.flags()["set"]}
+def readSetFlags(client) -> set[int]:
+    """Every flag id set in the game behind client, 0x000-0x8FF: story, trainer and system flags."""
+    return {int(f, 16) for f in client.flags()["set"]}
+
+
+def _noSetFlags():
+    raise RuntimeError("the caller gave no set flags")
 
 
 # --------------------------------------------------------------------------
@@ -187,14 +186,14 @@ class Context:
     """Everything a condition is allowed to look at."""
 
     def __init__(self, state: dict, trainerReady=None, setFlags=None):
-        """setFlags: the set flag ids, or a function that reads them. Without it the state's own
-        "set_flags" list, and without that a read of the live game, made the first time a name needs it."""
+        """setFlags: the set flag ids, or a function that reads them, called the first time a name needs it.
+        Without it the state's own "set_flags" list, and without that a flag name the state lacks reads false and says so."""
         self.state = state or {}
         self.player = self.state.get("player", {}) or {}
         self.party = self.state.get("party", []) or []
         self.flags = self.state.get("flags", {}) or {}
         self._trainerReady = trainerReady
-        self._setFlags = setFlags if setFlags is not None else self.state.get("set_flags", readSetFlags)
+        self._setFlags = setFlags if setFlags is not None else self.state.get("set_flags", _noSetFlags)
 
     def _setIds(self) -> set | None:
         """The set flag ids, read once per context. None when the game can't be read."""
@@ -351,6 +350,13 @@ def isSatisfied(condition, ctx: Context) -> bool:
     return all(checks)
 
 
+def _flagWords(name: str) -> str:
+    """got ss ticket for FLAG_GOT_SS_TICKET or got_ss_ticket, beat leader misty for TRAINER_LEADER_MISTY."""
+    if name.startswith("TRAINER_"):
+        name = "beat_" + name.removeprefix("TRAINER_")
+    return name.removeprefix("FLAG_").replace("_", " ").lower()
+
+
 def describeCondition(condition) -> str:
     """Plain English for a condition, for the prompt and the console."""
     if not condition or not isinstance(condition, dict):
@@ -382,8 +388,7 @@ def describeCondition(condition) -> str:
             names = [v if isinstance(v, str) else str(v) for v in _asList(value)]
             parts.append("you are on " + " or ".join(names))
         elif key == "flag":
-            parts.append("the game has recorded " + " and ".join(
-                str(v).replace("_", " ") for v in _asList(value)))
+            parts.append("the game has recorded " + " and ".join(_flagWords(str(v)) for v in _asList(value)))
         elif key == "ready_for":
             parts.append(f"the damage calculator says you can beat {value}")
         else:
@@ -526,7 +531,7 @@ class ObjectiveBook:
         return self.at(memory.index)
 
     def sync(self, state: dict, memory: Memory, turn: int = 0,
-             trainerReady=None, announce: bool = True) -> list:
+             trainerReady=None, announce: bool = True, setFlags=None) -> list:
         """Advance past every objective whose condition is now met.
 
         Returns the objectives finished by this call. Only the *current* one is
@@ -536,7 +541,7 @@ class ObjectiveBook:
         start so that pointing the harness at a save mid-playthrough lands on
         the right objective instead of the first one.
         """
-        ctx = self.ctx = Context(state, trainerReady=trainerReady)
+        ctx = self.ctx = Context(state, trainerReady=trainerReady, setFlags=setFlags)
         memory.matchPlayer(state, announce=announce)
         memory.learnStarter(state, announce=announce)
         catchingUp = memory.isFresh
@@ -774,10 +779,11 @@ def renderObjective(book: ObjectiveBook, memory: Memory, turn: int,
 
 
 def _liveState(host="127.0.0.1", port=54321):
+    """The game state, with every set flag id under "set_flags" for a flag name the state does not carry."""
     sys.path.insert(0, str(HERE / "mGBA"))
     from mgba_client import MGBAClient
     with MGBAClient(host=host, port=port) as client:
-        return client.game_state()
+        return {**client.game_state(), "set_flags": sorted(readSetFlags(client))}
 
 
 def _trainerReadyFn():
