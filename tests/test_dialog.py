@@ -33,7 +33,7 @@ def obs(raw: str, box: bool, turn: int = 1):
     """One turn's observation: what gStringVar4 holds and whether the pixel test saw a box."""
     return SimpleNamespace(turn=turn, screen={"dialog_text": raw}, inBattle=False, namingOpen=False,
                            dialogOpen=box, dialogText=raw if box else "",
-                           dialogTextLive=False, dialogFresh=False, toldBlock="", noDialogNotice=False)
+                           dialogTextLive=False, dialogFresh=False, toldBlock="", noDialogNotice="")
 
 
 def closeAndRead(talk: Conversation, raw: str) -> str:
