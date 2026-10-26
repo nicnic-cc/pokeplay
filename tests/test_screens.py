@@ -6,7 +6,6 @@ Runs against a test box's emulator: deploy/test-box.sh run tests
 import shutil
 import socket
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -125,7 +124,7 @@ def test_bedroom_is_on_the_map(ai):
 
 def test_text_speed_is_kept_on_fast(ai):
     load("bedroom")  # saved at the default, Mid
-    time.sleep(0.2)
+    gametime.sleep(ai.client, 0.2)
     sb2 = int.from_bytes(ai.client.peek(0x0300500C, 4), "little")
     assert ai.client.peek(sb2 + 0x14, 1)[0] & 7 == 2
 
@@ -136,10 +135,10 @@ def test_save_then_load_returns_to_same_position(ai):
     assert stateCommand("SAVE test_roundtrip") == "OK"
     for _ in range(3):
         ai.client.tap("DOWN")
-        time.sleep(0.4)
+        gametime.sleep(ai.client, 0.4)
     assert ai.client.game_state()["player"] != before, "the walk should have moved the player"
     assert stateCommand("LOAD test_roundtrip") == "OK"
-    time.sleep(0.3)
+    gametime.sleep(ai.client, 0.3)
     assert ai.client.game_state()["player"] == before
 
 
@@ -212,7 +211,7 @@ def test_bag_potion_is_used_when_the_bag_reopens_on_another_pocket(ai):
     before = ai.client.game_state()
     hp = before["party"][0]["hp"]
     ai.actions.execute("bag", ["potion"])
-    time.sleep(3)
+    gametime.sleep(ai.client, 3)
     after = ai.client.game_state()
     potions = [i["quantity"] for i in after["bag"]["items"] if i["name"] == "POTION"]
     assert not potions and after["party"][0]["hp"] > hp, (potions, after["party"][0]["hp"])
@@ -228,8 +227,8 @@ def test_start_screens_are_menus_and_b_closes_them(ai, screen, downs):
     load("pewter")
     for button in ["START"] + ["DOWN"] * downs + ["A"]:
         ai.client.tap(button, player_ai.MENU_TAP_FRAMES)
-        time.sleep(0.5)
-    time.sleep(1.0)
+        gametime.sleep(ai.client, 0.5)
+    gametime.sleep(ai.client, 1.0)
     obs = ai.observe()
     assert obs.context == "menu" and obs.menuScreen in player_ai.FIELD_MENUS, obs.screen
     assert not WALKING & obs.legalVerbs()
@@ -291,7 +290,7 @@ def test_pc_menu_holds_the_player_though_the_picture_shows_no_box(ai):
     load("pc_storage_box")
     for _ in range(2):
         ai.client.tap("B", player_ai.MENU_TAP_FRAMES)
-        time.sleep(1.5)
+        gametime.sleep(ai.client, 1.5)
     obs = ai.observe()
     assert obs.context == "dialog" and obs.menu, obs.screen
     assert not WALKING & obs.legalVerbs()
@@ -303,7 +302,7 @@ def test_pc_menu_holds_the_player_though_the_picture_shows_no_box(ai):
 def tapAll(ai, buttons: list, wait: float):
     for button in buttons:
         ai.client.tap(button, player_ai.MENU_TAP_FRAMES)
-        time.sleep(wait)
+        gametime.sleep(ai.client, wait)
 
 
 # state, taps to its menu, the menu's lines, the line the cursor opens on
@@ -364,7 +363,7 @@ def test_a_menus_help_in_the_box_is_what_the_box_says(ai):
     result = ai.actions.execute("press", ["b", "2"])
     assert "You can withdraw a POKéMON if you have any in a BOX." in result, result
     assert "opened" not in result, result
-    time.sleep(1.0)  # a model's turn: the menu drops taps just after it redraws
+    gametime.sleep(ai.client, 1.0)  # a model's turn: the menu drops taps just after it redraws
     ai.actions.observation = ai.observe()
     down = ai.actions.execute("press", ["down"])
     report = ai.observe().render(ai.cfg, [])
@@ -441,7 +440,7 @@ def test_pick_puts_the_cursor_on_a_line_by_words_or_number_and_picks_it(ai, stat
     assert "pick" in obs.legalVerbs()
     ai.actions.observation = obs
     ai.actions.execute("pick", args)
-    time.sleep(1.5)
+    gametime.sleep(ai.client, 1.5)
     after = ai.observe()
     if screen:
         assert player_ai.FIELD_MENUS.get(after.menuScreen, ("",))[0] == screen, after.screen
