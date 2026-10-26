@@ -87,6 +87,7 @@ import npcs
 import offmap
 import ollama
 import rommaps
+import teach as teaching
 import tiles
 from damage_calc import GameData
 from gametime import FPS
@@ -686,6 +687,11 @@ COMMANDS = (
     Command("collect", "collect <item>",
             "Walk to the nearest uncollected item ball of that name and pick it up.",
             aliases=("pickup", "grab"), context="overworld"),
+    Command("teach", "teach <move> <party number or name> [forget <move>]",
+            "Teach the move in a TM or HM from your bag to one party member, e.g. `teach cut 3`. A party member "
+            "who knows four moves needs `forget <move>`, e.g. `teach cut 1 forget growl`. An HM move cannot be "
+            "forgotten later, and a TM is used up.",
+            context="overworld"),
     Command("use", "use <move name>",
             "Attack with one of your moves. Name the move, e.g. `use ember`.",
             aliases=("attack", "fight", "move_use"), context="battle"),
@@ -816,6 +822,7 @@ class Actions:
         self.cfg = cfg
         self.client = nav.client
         self.memory = memory        # objectives.Memory, for `note`
+        self.moveBook: MoveBook | None = None  # for `teach`; set by PlayerAI once loaded
         self.roster = roster        # matchup.Roster, for `check`
         self.data = data            # damage_calc.GameData, for `check`
         # Set by PlayerAI each turn so battle commands can name real moves.
@@ -1523,6 +1530,77 @@ class Actions:
             if _norm(mon.get("species", "")) == want:
                 return mon.get("nickname") or mon.get("species") or species
         return ""
+
+    def teach(self, args: list) -> str:
+        """Teach a TM or HM's move to a named party member (teach.run): no default member, so it never falls to the
+        first one listed, and a full one names the move it forgets."""
+        self._requireNoDialog()
+        client = self.client
+        if self.moveBook is None or client is None:
+            raise ActionError("the move table or the emulator is missing, so nothing can be taught")
+        state = client.game_state()
+        party = state.get("party") or []
+        words = [w.lower() for w in args]
+        at = words.index("forget") if "forget" in words else len(words)
+        what, forgetWords = words[:at], " ".join(words[at + 1:])
+        machines = {}
+        for entry in (state.get("bag") or {}).get("tms_hms") or []:
+            move = self.moveBook.move(teaching.machineMove(int(entry["id"])))
+            if move is None:
+                continue
+            for name in (entry["name"], move["name"], f"{entry['name']} {move['name']}"):
+                machines[_norm(name)] = (int(entry["id"]), entry["name"], move)
+        split = next((i for i in range(len(what), 0, -1) if _norm(" ".join(what[:i])) in machines), 0)
+        if not split:
+            have = ", ".join(sorted({f"{n} ({m['name']})" for _, n, m in machines.values()})) or "none"
+            raise ActionError(f"name a move from a TM or HM in your bag first, e.g. `teach cut 3`. Yours: {have}")
+        item, itemName, move = machines[_norm(" ".join(what[:split]))]
+        slot = self._partySlot(party, " ".join(what[split:]))
+        mon, entry = party[slot], next(c for c in teaching.candidates(self.moveBook, party, item) if c["slot"] == slot)
+        if entry["why"]:
+            raise ActionError(f"{entry['label']} {entry['why']}")
+        known = [m.get("name", "") for m in mon.get("moves") or []]
+        forget = None
+        if not entry["free"]:
+            if not forgetWords:
+                raise ActionError(f"{entry['label']} knows four moves ({', '.join(known)}): say which one goes, e.g. "
+                                  f"`teach {move['name'].lower()} {slot + 1} forget {entry['forget'].lower()}`")
+            hit = _bestMatch(forgetWords, [(k, i) for i, k in enumerate(known)], cutoff=0.85)
+            if hit is None:
+                raise ActionError(f"{entry['label']} does not know {forgetWords!r}; it knows {', '.join(known)}")
+            forget = hit[1]
+            if mon["moves"][forget].get("id") in teaching.hmMoves():
+                raise ActionError(f"{hit[0]} is an HM move, and the game will not let it be forgotten")
+        try:
+            teaching.run(self, self.moveBook, item, slot, forget)
+        except teaching.TeachError as exc:
+            raise ActionError(str(exc)) from exc
+        after = (client.game_state().get("party") or [])[slot]
+        if not any(m.get("id") == move["id"] for m in after.get("moves") or []):
+            return (f"went through {itemName} for {entry['label']}, but the party does not show {move['name']}: "
+                    f"check the screenshot")
+        gone = f", forgetting {known[forget]}" if forget is not None else ""
+        return f"taught {move['name']} from {itemName} to {entry['label']}{gone}"
+
+    def _partySlot(self, party: list, words: str) -> int:
+        """The party member words name: a number, a species, a nickname or "NICK (SPECIES)"; two by one name
+        is refused, since a teach can't be undone."""
+        if not words:
+            raise ActionError("say who learns it, by party number or name, e.g. `teach cut 3`")
+        if words.isdigit() and 1 <= int(words) <= len(party):
+            return int(words) - 1
+        want = _norm(words)
+        names = [(i, _norm(f"{m.get('nickname')} ({m.get('species')})"), _norm(m.get("nickname") or ""),
+                  _norm(m.get("species") or "")) for i, m in enumerate(party)]
+        exact = {i for i, *ns in names if want in ns}
+        if len(exact) > 1:
+            raise ActionError(f"more than one party member is called {words!r}: use the party number")
+        if exact:
+            return exact.pop()
+        hit = _bestMatch(words, [(n, i) for i, *ns in names for n in ns if n], cutoff=0.85)
+        if hit is None:
+            raise ActionError(f"no party member is called {words!r}")
+        return hit[1]
 
     def collect(self, args: list) -> str:
         self._requireNoDialog()
@@ -2574,6 +2652,7 @@ class Observation:
     balls: int = 0                      # Poke Balls in the bag, all kinds
     learn: object = None                # move_learn.Pending, if a prompt is up
     learnBlock: str = ""                # the ranked advice for that prompt
+    teachBlock: str = ""                # teach.block: an HM nobody knows, and whom to teach it
     screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
     people: str = ""                    # PEOPLE and THINGS NEAR YOU (npcs.report), out of battle
     toldBlock: str = ""                 # what the last closed box said (dialog.Conversation.update)
@@ -2648,6 +2727,7 @@ class Observation:
             if not self._screenCovered():
                 blocks += [self.screenMap, self.people]
             blocks.append(self._party())
+            blocks.append(self.teachBlock)
             # `heal` is a walking command, so it belongs with the places for
             # exactly the same reason: offering it while a box is up would
             # contradict the block that just said you cannot walk.
@@ -3590,6 +3670,7 @@ class PlayerAI:
         except (LearnError, OSError, ValueError) as exc:
             self.moveBook = None
             print(f"move-learn advice disabled: {exc}")
+        self.actions.moveBook = self.moveBook
         self._loadAddresses()
 
         # Set by main() when running in `gui` mode: an operator_inbox.OperatorInbox
@@ -3763,6 +3844,8 @@ class PlayerAI:
         # one: a level-up prompt runs with in_battle still set, and the table is
         # advice for a fight that is not what the screen is asking about.
         self._checkLearn(obs, state, screen)
+        if self.moveBook is not None and not obs.inBattle:
+            obs.teachBlock = teaching.block(self.moveBook, state)
 
         if inBattle:
             # RAM keeps the map and tile through a battle, so the log, the page

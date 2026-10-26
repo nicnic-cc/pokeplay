@@ -4,6 +4,7 @@
   "extraPaths": [
     "harness",
     "harness/mGBA",
-    "harness/locationTracking"
+    "harness/locationTracking",
+    "harness/battle"
   ]
 }

@@ -420,6 +420,26 @@ def test_a_walk_cuts_a_tree_on_its_path(ai):
     assert ai.client.flags(0x15, 0x15)["set"]  # the tree's hide flag: removeobject ran
 
 
+def test_teach_reaches_the_tm_case_and_the_party_member_named(ai):
+    """teach goes START, BAG, KEY ITEMS, TM CASE, the item, the party member, and back to the map: into a free slot,
+    and over a named move. A pocket tap once dropped left the bag on ITEMS, and an ESCAPE ROPE was used."""
+    load("moon_b2f_hm01")  # two NOODLEs (IVYSAUR, ZUBAT); HM01 and TM06 in the bag, the Cascade Badge
+    obs = ai.observe()
+    assert "PICK: `teach cut 1 forget vine whip`" in obs.teachBlock, obs.teachBlock
+    ai.actions.observation = obs
+    with pytest.raises(player_ai.ActionError, match="more than one party member"):
+        ai.actions.execute("teach", ["cut", "noodle"])
+    items = [i["name"] for i in ai.client.game_state()["bag"]["items"]]
+    assert "taught TOXIC" in ai.actions.execute("teach", ["toxic", "2"])
+    assert "taught CUT" in ai.actions.execute("teach", ["cut", "1", "forget", "vine", "whip"])
+    state = ai.client.game_state()
+    moves = [[m["name"] for m in mon["moves"]] for mon in state["party"]]
+    assert moves == [["RAZOR LEAF", "SLEEP POWDER", "LEECH SEED", "CUT"], ["LEECH LIFE", "ASTONISH", "TOXIC"]]
+    assert [i["name"] for i in state["bag"]["items"]] == items
+    obs = ai.observe()
+    assert obs.context == "overworld" and obs.menu is None and not obs.teachBlock
+
+
 def test_a_battles_yes_no_is_read_from_ram(ai):
     """"Use next POKéMON?" waits on YES/NO: its cursor is gBattleCommunication's, not sMenu's."""
     load("battle_use_next_yesno")

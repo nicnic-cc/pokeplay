@@ -177,7 +177,7 @@
     {
       "id": "beat-lt-surge",
       "title": "Beat Lt. Surge and win the Thunder Badge",
-      "detail": "The Vermilion City gym is behind a small tree that only Cut can clear. Teach Cut to a Pokemon from HM01 in your bag, then use it on the tree from the Pokemon menu while you face it. Lt. Surge uses Electric Pokemon: Ground moves hit them hard, a Ground Pokemon takes no damage from Electric moves, and a Grass Pokemon takes little. Inside the gym, the lock on his door opens when you find two switches hidden in the trash cans, one after the other.",
+      "detail": "The Vermilion City gym is behind a small tree that only Cut can clear. Teach Cut to a Pokemon with `teach`: the TEACH block says who should carry it. Once one knows it, `goto` cuts the tree on the way. Lt. Surge uses Electric Pokemon: Ground moves hit them hard, a Ground Pokemon takes no damage from Electric moves, and a Grass Pokemon takes little. Inside the gym, the lock on his door opens when you find two switches hidden in the trash cans, one after the other.",
       "hint": "Heal at the Pokemon Center first with `heal`. If his team is too strong, `train` in the grass on Route 6 or Route 11 first.",
       "completion": "you have 3 gym badges",
       "done": { "badges": 3 }
