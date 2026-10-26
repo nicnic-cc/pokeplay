@@ -61,7 +61,8 @@ def _tileType(collision: int, attr: int) -> int:
     return pf.TALL_GRASS if (attr >> 24) & 7 == 1 else pf.WALKABLE  # land encounters, caves included
 
 
-CHECK_FLAG, COMPARE_VAR, SET_OBJECT_XY_PERM = 0x2B, 0x21, 0x63
+CHECK_FLAG, COMPARE_VAR, SET_OBJECT_XY_PERM, SET_METATILE = 0x2B, 0x21, 0x63, 0xA2
+CHECK_TRAINER_FLAG, TRAINER_FLAGS = 0x60, 0x500  # a beaten trainer's flag is TRAINER_FLAGS + its id
 VAR_WRITES = {0x16, 0x17, 0x18, 0x19, 0x1A, 0x26}  # setvar addvar subvar copyvar setorcopyvar specialvar: var first
 # The save's vars[] (SaveBlock1 + VARS_AT, var 0x4000 first). VAR_TEMP_0..F are cleared by a warp, and vars
 # from 0x8000 on are a script's own (VAR_RESULT, the player's x), so a placement on those is not followed.
@@ -73,7 +74,8 @@ STANDING = {0, 1, 7, 8, 9, 10} | set(range(0x0D, 0x19))  # MOVEMENT_TYPE_NONE, L
 
 
 def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
-    """placements() before its whens are checked against written: (placements, vars the load scripts write)."""
+    """placements() and scriptTiles() before their whens are checked against written: (placements, tiles, vars the
+    load scripts write). Both in the order the walk meets them."""
     base = tiles.ROM_BASE
     u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
     u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
@@ -83,7 +85,7 @@ def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
         if rom[table - base] not in TABLE_SCRIPTS:
             starts.append(u32(table + 1))
         table += 5
-    out, seen, steps, written = [], set(), 0, set()
+    out, seen, steps, written, tiles_ = [], set(), 0, set(), []
     queue: list[tuple[int, tuple | None]] = [(start, ()) for start in starts if isPtr(start)]
     while queue and steps < _MAX_SCRIPT_STEPS:
         pc, when = queue.pop(0)
@@ -94,6 +96,10 @@ def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
             op = rom[pc - base]
             if op == SET_OBJECT_XY_PERM:
                 out.append((u16(pc + 1), (u16(pc + 3), u16(pc + 5)), when))
+            if op == SET_METATILE:
+                x, y, metatile, solid = (u16(pc + n) for n in (1, 3, 5, 7))
+                # an argument from a var (VarGet) is read when the script runs: left to the live map
+                tiles_.append(((x, y), metatile, solid, when if max(x, y, metatile, solid) < 0x4000 else None))
             if op in _END:
                 break
             if op in (_CALL, _GOTO):
@@ -116,7 +122,7 @@ def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
                     when = stays
                 pc += 6
             elif op in SCRIPT_LEN:
-                test = (u16(pc + 1) if op == CHECK_FLAG
+                test = (u16(pc + 1) if op == CHECK_FLAG else TRAINER_FLAGS + u16(pc + 1) if op == CHECK_TRAINER_FLAG
                         else (u16(pc + 1), u16(pc + 3)) if op == COMPARE_VAR and u16(pc + 1) in SAVED_VARS else None)
                 if op in VAR_WRITES:
                     written.add(u16(pc + 1))
@@ -125,7 +131,7 @@ def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
             else:
                 break
             test = None
-    return out, written
+    return out, tiles_, written
 
 
 def placements(rom: bytes, bank: int, number: int) -> list:
@@ -135,9 +141,20 @@ def placements(rom: bytes, bank: int, number: int) -> list:
     temporary var, or a var the load scripts themselves write, whose value on entry the save does not hold yet.
     Cerulean's policeman stands in the burgled house's door until FLAG_GOT_SS_TICKET is set, while his ROM entry
     has him beside it. Viridian's old man lies across the road north while his scene var is 0."""
-    out, written = _loadWalk(rom, bank, number)
+    out, _, written = _loadWalk(rom, bank, number)
     return [(localId, tile, None if when is None or any(len(c) == 3 and c[0] in written for c in when) else when)
             for localId, tile, when in out]
+
+
+def scriptTiles(rom: bytes, bank: int, number: int) -> list:
+    """(tile, block, when) for each setmetatile in the map's load scripts, in the order they run: a later one on
+    the same tile wins. block is the ROM's block with the new metatile and collision, its elevation kept
+    (MapGridSetMetatileIdAt). when as placements(): None when anything not read decides."""
+    _, found, written = _loadWalk(rom, bank, number)
+    blocks = tiles.romBlocks(rom, bank, number)
+    return [(tile, blocks[tile] & 0xF000 | metatile & 0x3FF | (0xC00 if solid else 0),
+             None if when is None or any(len(c) == 3 and c[0] in written for c in when) else when)
+            for tile, metatile, solid, when in found if tile in blocks]
 
 
 def holds(when, hidden: set, vars: dict) -> bool:
@@ -268,10 +285,13 @@ class RomMaps:
         self.homes = []  # (whens, hide flag, map, ROM tile, ground): a guard's own tile while no when holds
         self.moves = []  # (when, hide flag, map, ROM tile, ground, new tile, its ground, painted)
         self.triggers = []  # (whens, map, grid tile, ground): a step-on trigger that turns the player back
+        self.scripted = []  # (when, (bank, number), tile, block): a load script's setmetatile, see show()
+        self.fixed = set()  # (map, x, y) the grid paints other than its ROM tile (an object, a warp)
+        self.maps = {name: (b, n) for (b, n), name in self.names.items()}
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
         self.lastFlag = max(f for f, *_ in self.flagged + self.still
-                            + [c for when, *_ in self.guards + self.moves for c in when if len(c) == 2]
+                            + [c for when, *_ in self.guards + self.moves + self.scripted for c in when if len(c) == 2]
                             + [c for whens, *_ in self.triggers for when in whens for c in when if len(c) == 2])
 
     def _size(self, bank, number):
@@ -321,11 +341,24 @@ class RomMaps:
                     break
         return ""
 
+    def _typeOf(self, bank, number, block) -> int:
+        """The planner's tile type for a layout block on this map."""
+        return _tileType((block >> 10) & 3, tiles.attrOf(self.rom, bank, number, block & 0x3FF))
+
+    def _blockedSteps(self, bank, number) -> list:
+        """The steps the game refuses between open tiles, from the rule the "hit ..." words use, so the two agree."""
+        layout = tiles.layoutNow(self.rom, bank, number)
+        return [[x, y, way] for x, y, way in tiles.refusedSteps(self.rom, bank, number)
+                if not layout[x, y][0] and not layout[x + tiles.STEP[way][0], y + tiles.STEP[way][1]][0]]
+
     def _map(self, bank, number, name) -> dict:
         w, h = self._size(bank, number)
         grid = [[pf.UNKNOWN] * w for _ in range(h)]
         for x, y, collision, attr in tiles.romAttrs(self.rom, bank, number):
             grid[y][x] = _tileType(collision, attr)
+        romGrid = [row[:] for row in grid]
+        self.scripted += [(when, (bank, number), tile, block)
+                          for tile, block, when in scriptTiles(self.rom, bank, number) if when is not None]
         layout = tiles._layout(self.rom, bank, number)
         for warp in tiles.mapEvents(self.rom, bank, number)["warps"]:
             x, y = warp["tile"]
@@ -334,10 +367,8 @@ class RomMaps:
                 grid[y][x] = pf.WARP
             elif behaviour in STEP_ON:
                 grid[y][x] = pf.BLOCKED  # entered only on purpose: a route never walks across a hole or ladder
-        # The steps the game refuses between open tiles, from the rule the "hit ..." words use, so the two agree.
-        blocked = [[x, y, way] for x, y, way in tiles.refusedSteps(self.rom, bank, number)
-                   if not layout[x, y][0] and not layout[x + tiles.STEP[way][0], y + tiles.STEP[way][1]][0]]
-        data = {"mapName": name, "widthTiles": w, "heightTiles": h, "tiles": grid, "blockedSteps": blocked,
+        data = {"mapName": name, "widthTiles": w, "heightTiles": h, "tiles": grid,
+                "blockedSteps": self._blockedSteps(bank, number),
                 "items": {}, "objects": {}, "objectCategories": {}, "objectTrainers": {}}
 
         def put(tile, label, category, ids=()):
@@ -430,7 +461,7 @@ class RomMaps:
             self.walls.append((name, (x, y), grid[y][x], SPRITES["people"].get(str(obj["graphics"]), "someone")))
         # A guard who wants a badge walks the player back off his step: planned across, the walk was undone and
         # the same goto could be tried again. Route 23's badge checks, Pewter's gym guide, Seafoam's current.
-        events, (_, written) = tiles.mapEvents(self.rom, bank, number), _loadWalk(self.rom, bank, number)
+        events, (*_, written) = tiles.mapEvents(self.rom, bank, number), _loadWalk(self.rom, bank, number)
         objs, spots, movers = {o["id"]: o for o in events["objects"]}, defaultdict(list), {}
         for trigger in events["triggers"]:
             x, y = trigger["tile"]
@@ -444,25 +475,54 @@ class RomMaps:
             who = obj and SPRITES["people"].get(str(obj["graphics"]))
             self.triggers.append((tuple(whens), name, (x, y), grid[y][x]))
             self.walls.append((name, (x, y), grid[y][x], f"{who} who turns you back" if who else "a spot that turns you back"))
+        self.fixed |= {(name, x, y) for y in range(h) for x in range(w) if grid[y][x] != romGrid[y][x]}
         return data
 
-    def show(self, planner, hidden: set, vars: dict | None = None):
+    def show(self, planner, hidden: set, vars: dict | None = None, live: tuple | None = None):
         """Put planner's grids, items and people in step with the game's set flags, hidden, and its vars: an object whose hide flag
         is set (an item ball picked up, a Snorlax gone) is ground, and one whose flag is clear again (after a Load) is
         back. A guard (placements()) is a wall while his flags and vars say he stands there, and at his ROM tile while
         they say he stands at none of his placements. A still person is a wall until his hide flag is set (flag 0:
         he has none). An object a load script moves while its flags say so
         stands at its new tile then and at its ROM tile otherwise. A step-on trigger that turns the player back
-        (turnBacks()) is a wall while any of its whens holds, whatever else stands there."""
+        (turnBacks()) is a wall while any of its whens holds, whatever else stands there.
+
+        Tiles a load script changes (scriptTiles()) are as it leaves them while their whens hold. live, ((bank,
+        number), {tile: block}) from tiles.readLive, is the map the player is on: it replaces that map's scripted
+        tiles, since it also holds what a script changed mid-map or the game's C code. The rest paints over them."""
         vars = vars or {}
-        if getattr(planner, "_romShown", None) == (hidden, vars):
+        shown = hidden, vars, live and (live[0], frozenset(live[1].items()))
+        if getattr(planner, "_romShown", None) == shown:
             return
         if not hasattr(planner, "_romIndex"):
             planner._romIndex = dict(planner.itemIndex), dict(planner.objectIndex)
+        changes: dict[tuple[int, int], dict] = defaultdict(dict)
+        for when, at, tile, block in self.scripted:  # in the order the scripts run: a later one wins
+            if holds(when, hidden, vars):
+                changes[at][tile] = block
+        if live:
+            changes[live[0]] = live[1]
+        tiles.setChanged(changes)
+        floor = {(self.names[bank, number], tile): self._typeOf(bank, number, block)
+                 for (bank, number), tiles_ in changes.items() for tile, block in tiles_.items()}
+        was = getattr(planner, "_romChanged", set())
+        for name, (x, y) in floor.keys() | was:
+            if (name, x, y) not in self.fixed:
+                rom = self._typeOf(*self.maps[name], tiles.romBlocks(self.rom, *self.maps[name])[x, y])
+                planner.tileData[name]["tiles"][y][x] = floor.get((name, (x, y)), rom)
+        for name in {name for name, _ in floor.keys() | was}:
+            planner.tileData[name]["blockedSteps"] = self._blockedSteps(*self.maps[name])
+        planner._romChanged = set(floor)
+
+        def on(name, tile, ground):
+            """ground, or the changed tile's type when the game has changed the tile under it."""
+            return floor.get((name, tile), ground)
+
         gone = set()
         for _, name, (x, y), ground in self.triggers:  # first, so what else stands there paints over it
-            planner.tileData[name]["tiles"][y][x] = ground
+            planner.tileData[name]["tiles"][y][x] = on(name, (x, y), ground)
         for flag, name, (x, y), ground, painted, place in self.flagged:
+            ground = on(name, (x, y), ground)
             planner.tileData[name]["tiles"][y][x] = ground if flag in hidden else painted
             if flag in hidden and place:
                 gone.add((name, *place))
@@ -470,16 +530,16 @@ class RomMaps:
             # a when on a var not read is not known false: he is left to live
             known = all(c[0] in vars for w in whens for c in w if len(c) == 3)
             home = known and not (flag and flag in hidden) and not any(holds(w, hidden, vars) for w in whens)
-            planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if home else ground
+            planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if home else on(name, (x, y), ground)
         for when, name, (x, y), ground in self.guards:
-            planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if holds(when, hidden, vars) else ground
+            planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if holds(when, hidden, vars) else on(name, (x, y), ground)
         for flag, name, (x, y), ground in self.still:
-            planner.tileData[name]["tiles"][y][x] = ground if flag and flag in hidden else pf.BLOCKED
+            planner.tileData[name]["tiles"][y][x] = on(name, (x, y), ground) if flag and flag in hidden else pf.BLOCKED
         news = []
         for when, flag, name, (x, y), ground, new, newGround, painted in self.moves:
             moved, out = holds(when, hidden, vars), flag and flag in hidden
-            planner.tileData[name]["tiles"][y][x] = ground if moved or out else painted
-            news.append((name, new, painted if moved and not out else newGround))
+            planner.tileData[name]["tiles"][y][x] = on(name, (x, y), ground) if moved or out else painted
+            news.append((name, new, painted if moved and not out else on(name, new, newGround)))
         for name, (x, y), tile in news:  # after every ROM tile, so one object's new tile beats another's old one
             planner.tileData[name]["tiles"][y][x] = tile
         for whens, name, (x, y), _ in self.triggers:
@@ -488,7 +548,7 @@ class RomMaps:
         items, objects = planner._romIndex
         planner.itemIndex = defaultdict(list, {k: [e for e in v if e not in gone] for k, v in items.items()})
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})
-        planner._romShown = hidden, vars
+        planner._romShown = shown
         planner._reachCache.clear()  # reach was flooded on the old grids
 
     def blockers(self, planner, fromMap, fromTile, toMap, toTile, **kwargs) -> list:
@@ -535,6 +595,9 @@ class RomMaps:
         """Warps and edges as upstream's connections. fromTile is where the walk ends; "press" is the
         direction that then crosses (the navigator otherwise guesses it, see Navigator._enterWarp)."""
         layout, grid = tiles._layout(self.rom, bank, number), self.tileData[self.names[bank, number]]["tiles"]
+        # a doorstep a load script opens leads somewhere once it does; show() keeps it shut until then
+        opened = {tile for _, at, tile, block in self.scripted
+                  if at == (bank, number) and self._typeOf(bank, number, block) in pf.WALKABLE_TYPES}
         out = []
         for direction, to, ours, theirs, width in tiles.romSeams(self.rom, bank, number):
             if to in self.names:
@@ -557,7 +620,8 @@ class RomMaps:
             else:
                 continue
             for (fx, fy), press in starts:
-                if 0 <= fy < len(grid) and 0 <= fx < len(grid[0]) and grid[fy][fx] in pf.WALKABLE_TYPES:
+                if 0 <= fy < len(grid) and 0 <= fx < len(grid[0]) and (
+                        grid[fy][fx] in pf.WALKABLE_TYPES or (fx, fy) in opened):
                     out.append({"type": "stairs" if behaviour in STAIRS else "door", "fromTile": [fx, fy],
                                 "toMap": self.names[toBank, toNumber], "toTile": list(landing), "press": press})
         return out

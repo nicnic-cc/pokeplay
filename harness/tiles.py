@@ -1,6 +1,7 @@
 """The game's own tiles, read from the map layouts in the ROM (LeafGreen U v1.1): what stops a step, and the screen as text.
 
-Positions are the player's RAM ones, never planner tiles or the +7 live map.
+Positions are the player's RAM ones, never planner tiles or the +7 live map. Tiles the game
+changes in play (setChanged, readLive) are laid over the ROM's.
 """
 
 import functools
@@ -92,21 +93,17 @@ def romAttrs(rom: bytes, bank: int, number: int):
         yield x, y, (block >> 10) & 3, attr
 
 
-def _romBlocks(rom: bytes, bank: int, number: int):
-    """Yield (x, y, block, attributes): the block holds metatile (bits 0-9), collision (10-11), elevation (12-15)."""
-    u32 = functools.partial(_u32, rom)
-    header = _header(rom, bank, number)
-    width, height, _, blocks, primary, secondary = struct.unpack_from("<iiIIII", rom, u32(header) - ROM_BASE)
-    attrs = (u32(primary + 20), u32(secondary + 20))
-    for y in range(height):
-        for x in range(width):
-            block = struct.unpack_from("<H", rom, blocks - ROM_BASE + 2 * (y * width + x))[0]
-            metatile = block & 0x3FF
-            if metatile < PRIMARY_METATILES:
-                attr = u32(attrs[0] + 4 * metatile)
-            else:
-                attr = u32(attrs[1] + 4 * (metatile - PRIMARY_METATILES))
-            yield x, y, block, attr
+def _romBlocks(rom: bytes, bank: int, number: int) -> list:
+    """(x, y, block, attributes) for each tile: the block holds metatile (bits 0-9), collision (10-11), elevation (12-15)."""
+    return _blockList(rom, bank, number)
+
+
+def attrOf(rom: bytes, bank: int, number: int, metatile: int) -> int:
+    """A metatile's attributes, from the map's two tilesets: the primary holds the first PRIMARY_METATILES."""
+    primary, secondary = _attrTables(rom, bank, number)
+    if metatile < PRIMARY_METATILES:
+        return _u32(rom, primary + 4 * metatile)
+    return _u32(rom, secondary + 4 * (metatile - PRIMARY_METATILES))
 
 
 @functools.cache
@@ -131,13 +128,90 @@ def _romCache(f):
 
 
 @_romCache
+def _blockList(rom: bytes, bank: int, number: int) -> list:
+    width, height, _, blocks = struct.unpack_from("<iiII", rom, _u32(rom, _header(rom, bank, number)) - ROM_BASE)
+    out = []
+    for y in range(height):
+        for x in range(width):
+            block = struct.unpack_from("<H", rom, blocks - ROM_BASE + 2 * (y * width + x))[0]
+            out.append((x, y, block, attrOf(rom, bank, number, block & 0x3FF)))
+    return out
+
+
+@_romCache
+def _attrTables(rom: bytes, bank: int, number: int) -> tuple:
+    primary, secondary = struct.unpack_from("<II", rom, _u32(rom, _header(rom, bank, number)) - ROM_BASE + 16)
+    return _u32(rom, primary + 20), _u32(rom, secondary + 20)
+
+
+@_romCache
 def _layout(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): (collision, behaviour) for x, y, collision, behaviour in romTiles(rom, bank, number)}
 
 
 @_romCache
+def romBlocks(rom: bytes, bank: int, number: int) -> dict:
+    """(x, y) -> the ROM layout's block, as _romBlocks yields it."""
+    return {(x, y): block for x, y, block, _ in _romBlocks(rom, bank, number)}
+
+
+@_romCache
 def _heights(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): block >> 12 for x, y, block, _ in _romBlocks(rom, bank, number)}
+
+
+# The tiles the game has changed from the ROM's, per map: {(bank, number): frozenset of ((x, y), block)}. Set each
+# turn by rommaps.RomMaps.show, from the flags the load scripts test and from the live map.
+_changed: dict = {}
+
+
+def setChanged(changed: dict):
+    global _changed
+    _changed = {m: frozenset(tiles.items()) for m, tiles in changed.items() if tiles}
+
+
+def changed(bank: int, number: int) -> frozenset:
+    return _changed.get((bank, number), frozenset())
+
+
+def layoutNow(rom: bytes, bank: int, number: int) -> dict:
+    """_layout with the tiles the game has changed: what the step check and the screen use."""
+    return _layoutWith(rom, bank, number, changed(bank, number))
+
+
+@_romCache
+def _layoutWith(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
+    layout = _layout(rom, bank, number)
+    return {**layout, **{tile: ((block >> 10) & 3, attrOf(rom, bank, number, block & 0x3FF) & 0x1FF)
+                         for tile, block in changes if tile in layout}}
+
+
+@_romCache
+def _heightsWith(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
+    heights = _heights(rom, bank, number)
+    return {**heights, **{tile: block >> 12 for tile, block in changes if tile in heights}}
+
+
+LIVE_MAP = 0x03005040  # gBackupMapLayout in LeafGreen U v1.1: width, height, pointer to the blocks (EWRAM)
+SAVE_LOCATION = 4  # SaveBlock1.location: map group and number, one byte each
+
+
+def readLive(client, saveBlock: int, rom: bytes | None = None):
+    """((bank, number), {(x, y): block} where the live map differs from the ROM's), or None when the live map
+    is not the size of the save's map (mid-warp, off the map). The live map is padded by MAP_OFFSET (7)."""
+    rom = _rom() if rom is None else rom
+    bank, number = client.peek(saveBlock + SAVE_LOCATION, 2)
+    width, height, at = struct.unpack("<iiI", client.peek(LIVE_MAP, 12))
+    try:
+        ours = romBlocks(rom, bank, number)
+    except struct.error:
+        return None  # not this ROM's map table
+    w, h = max(x for x, _ in ours) + 1, max(y for _, y in ours) + 1
+    if (width, height) != (w + 15, h + 14):
+        return None
+    live = struct.unpack(f"<{width * height}H", client.read_range(at, 2 * width * height))
+    return (bank, number), {(x, y): live[(y + 7) * width + x + 7] for (x, y), block in ours.items()
+                            if live[(y + 7) * width + x + 7] != block}
 
 
 SEAM_SIDES = {1: "south", 2: "north", 3: "west", 4: "east"}  # MapConnection.direction; 5 and 6 are dive/emerge
@@ -242,12 +316,16 @@ BARRIER_SIDE = {0x30: "Right", 0x31: "Left", 0x32: "Up", 0x33: "Down"}
 OPPOSITE = {"Up": "Down", "Down": "Up", "Left": "Right", "Right": "Left"}
 
 
-@_romCache
 def refusedSteps(rom: bytes, bank: int, number: int) -> dict:
     """(x, y, direction) -> "barrier" or "height" for each step between two tiles the game refuses for that; walls,
     ledges and water are their own rules. Follows IsMetatileDirectionallyImpassable and IsElevationMismatchAt
-    (pokefirered). Per map, not per step."""
-    layout, heights, out = _layout(rom, bank, number), _heights(rom, bank, number), {}
+    (pokefirered). Per map and its changed tiles, not per step."""
+    return _refused(rom, bank, number, changed(bank, number))
+
+
+@_romCache
+def _refused(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
+    layout, heights, out = _layoutWith(rom, bank, number, changes), _heightsWith(rom, bank, number, changes), {}
     for (x, y), here in layout.items():
         for direction, (dx, dy) in STEP.items():
             ahead = layout.get((x + dx, y + dy))
@@ -264,20 +342,20 @@ def refusedSteps(rom: bytes, bank: int, number: int) -> dict:
 
 
 def _trusted(ram: tuple, rom: bytes | None) -> dict | None:
-    """The layout of ram's map, or None if there is no ROM or ram stands on a wall in it."""
+    """The layout of ram's map as the game has it now, or None if there is no ROM or ram stands on a wall in it."""
     rom = _rom() if rom is None else rom
     bank, number, x, y = ram
     if not rom:
         return None
     try:
-        layout = _layout(rom, bank, number)
+        layout = layoutNow(rom, bank, number)
     except struct.error:
         return None  # not this ROM's map table
     here = layout.get((x, y))
     if here is None or here[0]:
         # Standing on a wall means position and layout disagree (another ROM, a warp mid-frame).
         if here is not None:
-            print(f"tiles: RAM {ram} is a wall in the ROM layout; not naming tiles around it")
+            print(f"tiles: RAM {ram} is a wall in the layout; not naming tiles around it")
         return None
     return layout
 
@@ -304,9 +382,10 @@ def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | Non
         return "hit water: you can't cross it without Surf"
     if kind == WATERFALL:
         return "hit a waterfall: you can't climb it without Waterfall"
-    # A sign event can sit on a tile the layout leaves open: Silph Co's doors are drawn shut when the map loads.
+    # A sign event never stops a step by itself: Silph Co's doors are open in the ROM, drawn shut by a load
+    # script (setChanged), and walked through once opened.
     sign = signWords(rom, ram[0], ram[1]).get((x + dx, y + dy))
-    if sign or (collision and kind == CHECK):
+    if collision and (sign or kind == CHECK):
         return f"hit something to check with A ({sign or name}): it is solid, but A while facing it reads it"
     if collision:
         return "hit something solid"
