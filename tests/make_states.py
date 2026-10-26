@@ -3,10 +3,10 @@
 # docker exec pp python /repo/tests/make_states.py; then mv .data/states/*.ss0 tests/states/
 import socket
 import sys
-import time
 
 sys.path.insert(0, "/app/mGBA")
 sys.path.insert(0, "/app")
+import gametime
 from mgba_client import MGBAClient
 from naming_screen import isOpen
 from offmap import INTRO_RAM, ramOf
@@ -32,5 +32,5 @@ with MGBAClient() as gba:
             save("bedroom"); done.add("bedroom")
             break
         gba.tap("A")
-        time.sleep(0.35)
+        gametime.sleep(gba, 0.35)
 print("saved:", sorted(done))

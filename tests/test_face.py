@@ -7,7 +7,6 @@ deploy/test-box.sh run tests/test_face.py
 import shutil
 import socket
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -43,7 +42,7 @@ def nav():
     gametime.sleep(client, 0.5)
     for _ in range(4):
         client.tap("Left", 16)
-        time.sleep(REST)
+        gametime.sleep(client, REST)
         if client.position()["x"] <= START[0]:
             break
     p = client.position()
@@ -59,10 +58,10 @@ def here(nav):
 
 def test_position_facing_follows_a_turn_and_a_walk(nav):
     nav.client.tap("Up", 4)
-    time.sleep(REST)
+    gametime.sleep(nav.client, REST)
     assert here(nav) == (START, "Up")
     nav.client.tap("Right", 16)
-    time.sleep(REST)
+    gametime.sleep(nav.client, REST)
     assert here(nav) == ((START[0] + 1, START[1]), "Right")
 
 
@@ -78,7 +77,7 @@ def test_interact_turn_stays_on_the_approach_tile(nav):
 
     nav.facing = "Right"
     result = nav._run(plan, "face left", 20)
-    time.sleep(REST)
+    gametime.sleep(nav.client, REST)
     assert result["status"] == "arrived"
     assert here(nav) == (START, "Left")
     assert len(plans) == 1, f"replanned from {plans[1:]}"
@@ -91,7 +90,7 @@ def test_a_sign_the_turn_opens_is_not_closed_by_the_a(nav, monkeypatch):
     import navigator
     monkeypatch.setattr(navigator, "TURN_FRAMES", 16)
     tap = nav._tap
-    monkeypatch.setattr(nav, "_tap", lambda button, *a: (button != "A" or time.sleep(REST), tap(button, *a)))
+    monkeypatch.setattr(nav, "_tap", lambda button, *a: (button != "A" or gametime.sleep(nav.client, REST), tap(button, *a)))
 
     def plan(curMap, curTile, caps):
         p = nav.pf.planToTile(curMap, curTile, curMap, curTile, capabilities=caps)
@@ -109,8 +108,8 @@ def test_face_from_the_guess_alone_walks_back(nav, direction):
     nav._positionState = lambda: {k: v for k, v in (real() or {}).items() if k != "facing"} or None
     if direction == "Right":
         nav.client.tap("Right", 4)
-        time.sleep(REST)
+        gametime.sleep(nav.client, REST)
     nav.facing = None
     assert nav._face(direction)
-    time.sleep(REST)
+    gametime.sleep(nav.client, REST)
     assert here(nav) == (START, direction)
