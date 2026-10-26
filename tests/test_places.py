@@ -116,6 +116,34 @@ def test_gotoAMapNameNeverWalksElsewhere(planner):
     assert not wrong
 
 
+@pytest.fixture(scope="module")
+def indexed(planner) -> Pathfinder:
+    """planner with its object index, on its own: test_gotoAMapNameNeverWalksElsewhere empties planner's."""
+    pf = Pathfinder()
+    pf.tileData, pf.connections = planner.tileData, planner.connections
+    pf._buildSemanticIndexes()
+    return pf
+
+
+@pytest.mark.parametrize("asked", ["trash can", "gym entrance"])  # walked to RARE CANDY, GENTLEMAN TUCKER (2026-10-26)
+def test_gotoNeverGuessesANameThatSharesNoWord(indexed, asked):
+    assert _goto(indexed, "9-6-VermilionCity_Gym", asked).startswith("I don't know a place called")
+
+
+def test_gotoStillFindsEveryHintedPlaceTheIndexHolds(indexed):
+    """A hint's `goto <name>` names its place exactly, on this turn's list or in the index; the list is stood in
+    for by every map name. A name neither holds (a starter ball) is listed only in the game."""
+    names = {e[3] for entries in indexed.objectIndex.values() for e in entries}
+    names |= {player_ai.friendlyMapName(m) for m in indexed.connections}
+    hints = set(re.findall(r"`goto ([^`]+)`", (REPO / "harness/objectives.json").read_text()))
+    held = {h for h in hints if any(player_ai._tokens(n) == player_ai._tokens(h) for n in names)}
+    assert len(held) >= 7
+    pool = [(n, n) for n in names]
+    lost = {h for h in held if player_ai._tokens((player_ai._bestMatch(h, player_ai._sharingAWord(h, pool)) or ("",))[0])
+            != player_ai._tokens(h)}
+    assert not lost
+
+
 # THINGS NEAR YOU in Vermilion Gym from tests/states/vermilion_city_gym.ss0, nearest first, as (label, (dc, dr)).
 GYM = [("something to check", o) for o in ((0, 1), (0, -1), (-2, 1), (2, 1), (-2, -1), (2, -1), (0, -3))] + [
     ("a sign", (0, 4))] + [("something to check", o) for o in ((4, 1), (4, -1), (-2, -3), (2, -3))]

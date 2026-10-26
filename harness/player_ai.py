@@ -651,6 +651,14 @@ def _bestMatch(needle: str, candidates: list, cutoff: float = LOOSE_MATCH):
     return None
 
 
+def _sharingAWord(asked: str, candidates: list) -> list:
+    """The (label, payload) candidates whose name shares a whole word with `asked`, for goto. Off this, difflib
+    walked "trash can" to a RARE CANDY and "gym entrance" to GENTLEMAN TUCKER: a typo keeps a word, a guess does not.
+    An exact or whole-word match always shares one, so only the loose stage loses names."""
+    want = set(_tokens(asked))
+    return [(label, payload) for label, payload in candidates if want & set(_tokens(label))]
+
+
 _OFFSET = re.compile(r"(\d+)\s+(up|down|left|right)\b", re.IGNORECASE)
 
 
@@ -1485,7 +1493,7 @@ class Actions:
         if named is not None and here is not None and named == friendlyMapName(here):
             raise ActionError(f"you are already on {named}")
         cutoff = 1.0 if named is not None else LOOSE_MATCH
-        listed = [(e["name"], e) for e in (obs.destinations if obs else [])]
+        listed = _sharingAWord(name, [(e["name"], e) for e in (obs.destinations if obs else [])])
         hit = _bestMatch(name, listed, cutoff=cutoff)
         if hit is not None:
             label, entry = hit
@@ -1516,7 +1524,7 @@ class Actions:
         objects = [(entryName, entryName)
                    for entries in self.nav.pf.objectIndex.values()
                    for (_m, _c, _r, entryName) in entries]
-        hit = _bestMatch(name, landmarks + objects, cutoff=cutoff)
+        hit = _bestMatch(name, _sharingAWord(name, landmarks + objects), cutoff=cutoff)
         if hit is None and named is not None:
             raise ActionError(f"{named} is not one of the places listed this turn. Pick one of "
                               f"the places listed in the report.")
