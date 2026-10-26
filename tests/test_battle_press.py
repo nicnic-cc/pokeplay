@@ -1,12 +1,13 @@
 """press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close. A trainer's "sent out" message is quoted without its pause code. A move's result names the foe's move, which moves on by itself while the model thinks.
+On the open map, a press nothing answers names the button pressed, in its result and the next report.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box and
-greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED):
+route3 (nothing ahead), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED):
 deploy/test-box.sh run tests/test_battle_press.py
 """
 
 import pytest
-from one_turn import gametime, loadState, newPlayer, player_ai
+from one_turn import gametime, loadState, newPlayer, play, player_ai, report
 
 
 def _frame(ai) -> int:
@@ -182,3 +183,17 @@ def test_a_live_foe_still_gets_the_pick():
     loadState(ai, "battle_action_menu")
     report = ai.observe().render(ai.cfg, ai.history)
     assert "CALCULATOR'S PICK" in report and "The foe has fainted" not in report, report
+
+
+@pytest.mark.parametrize("button", ["a", "b"])
+def test_nothing_responded_names_the_button_pressed(button):
+    """On the open map with nothing ahead, the press result and the next report's "no text box" block name that button."""
+    ai = newPlayer()
+    loadState(ai, "route3")
+    result = play(ai, [button])
+    text = report(ai)
+    other = "A" if button == "b" else "B"
+    assert "nothing responded" in result, result
+    assert f"Pressing {button.upper()} again" in result and f"Pressing {other} again" not in result, result
+    assert f"You pressed {button.upper()} and" in text and f"Pressing {other} again" not in text, text
+    assert ("talk to" in result) == (button == "a"), result

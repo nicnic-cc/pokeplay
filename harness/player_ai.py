@@ -1032,6 +1032,7 @@ class Actions:
             before["pressed"] = button.title()  # _cursorMoved tells a direction at an edge
         # the black screen after a blackout (offmap.throughScurry) comes before a text box's press
         if (mark := offmap.throughScurry(self, button)) is not None:
+            mark["pressed"] = button.title()
             self.nav.facing = None
             return f"pressed {button}" + self._pressEffect(mark)
         if (first := self.boxes.press(self, button, times, before)) is not None:
@@ -1158,9 +1159,14 @@ class Actions:
             return menu
         if after["ram"] != before["ram"]:
             return " - you moved"
-        return (" - nothing responded. There is no text box on screen and "
-                "nothing in front of you to talk to. Pressing A again will do "
-                "the same nothing; walk somewhere else instead")
+        button = before.get("pressed", "A")
+        if button == "A":
+            return (" - nothing responded. There is no text box on screen and "
+                    "nothing in front of you to talk to. Pressing A again will do "
+                    "the same nothing; walk somewhere else instead")
+        return (f" - nothing responded. There is no text box on screen and {button} "
+                f"changed nothing. Pressing {button} again will do the same nothing; "
+                "walk somewhere else instead")
 
     def fadeEffect(self) -> str | None:
         """A press that fades to a full screen over the map: what _menuEffect says once callback2 has moved
@@ -2547,7 +2553,7 @@ class Observation:
     dialogTextLive: bool = False        # ...and that text is current, not stale
     choiceOpen: bool = False            # a YES/NO menu is waiting on an answer
     choiceCursor: str = ""              # which of the two it is currently on
-    noDialogNotice: bool = False        # pressing A at nothing; say so outright
+    noDialogNotice: str = ""            # the button (A or B) last pressed at no box; say so outright
     lostOnMap: bool = False             # our tile is one nobody could stand on
     pursuit: Pursuit | None = None    # the walking goal still outstanding
     foeSpecies: str = ""                # who is across from us, in battle
@@ -2841,14 +2847,17 @@ class Observation:
         has actually started, so an ordinary turn is not cluttered with a
         denial of something nobody suggested.
         """
-        return "\n".join([  # noqa: FLY002 - one prompt line per item
+        button = self.noDialogNotice
+        again = f"  Pressing {button} again will do the same nothing."
+        if button == "A":  # only A talks to someone
+            again += (" To talk to someone you have to be standing next to them and facing "
+                      "them - use `goto` to walk to them by name, which handles that for you.")
+        return "\n".join([
             "THERE IS NO TEXT BOX ON SCREEN.",
-            ("  You pressed A and nothing answered. Whatever the screenshot "
+            (f"  You pressed {button} and nothing answered. Whatever the screenshot "
             "looks like, nobody is talking to you: there is no conversation "
             "to advance and no menu waiting on you."),
-            ("  Pressing A again will do the same nothing. To talk to someone "
-            "you have to be standing next to them and facing them - use "
-            "`goto` to walk to them by name, which handles that for you.")])
+            again])
 
     def _situation(self) -> str:
         p = self.state.get("player", {})
@@ -3649,12 +3658,13 @@ class PlayerAI:
         self._checkDialog(obs, state, screen, inBattle)
         if obs.menuScreen:
             # A full screen's own menus (its YES/NO too) are no text box.
-            obs.dialogOpen = obs.choiceOpen = obs.noDialogNotice = False
+            obs.dialogOpen = obs.choiceOpen = False
+            obs.noDialogNotice = ""
         elif not inBattle and not obs.namingOpen and self.nav.controlsLocked():
             # The lock holds the player with no box drawn while a field menu is up (START, the PC's).
             obs.held = not obs.dialogOpen
             obs.dialogOpen = True
-            obs.noDialogNotice = False
+            obs.noDialogNotice = ""
             if obs.held:  # gStringVar4 is no box's words here, but a menu's help may be drawn in the box
                 obs.dialogText, obs.dialogTextLive = dialog.drawn(self.client), False
         if not inBattle and not obs.namingOpen and not obs.menuScreen:
@@ -3920,12 +3930,12 @@ class PlayerAI:
             return
         obs.dialogText = dialog.words(self.client, (screen or {}).get("dialog_text", "") or "")
 
-    def _lastActionWasAdvance(self) -> bool:
-        """Did last turn press one of the two buttons a text box listens to?"""
+    def _lastActionWasAdvance(self) -> str:
+        """Which of the two buttons a text box listens to last turn pressed, or ""."""
         if not self.history:
-            return False
+            return ""
         parts = str(self.history[-1].get("action", "")).lower().split()
-        return len(parts) >= 2 and parts[0] == "press" and parts[1] in ("a", "b")
+        return parts[1].upper() if len(parts) >= 2 and parts[0] == "press" and parts[1] in ("a", "b") else ""
 
     def _lostOnMap(self, fix) -> bool:
         """Is the tile we think we're on one the player could not be standing on?
