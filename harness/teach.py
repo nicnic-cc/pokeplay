@@ -199,7 +199,8 @@ def _waitScreen(actions, done) -> bool:
 
 def _aim(actions, read, want: int, less: str = "UP", more: str = "DOWN") -> bool:
     """Tap toward want, reading the cursor back after each tap until it shows; True once it is there."""
-    for _ in range(want + 8):
+    # the cursor can start anywhere: the bag and the TM CASE remember their row
+    for _ in range(abs(want - read()) + 8):
         now = read()
         if now == want:
             return True
