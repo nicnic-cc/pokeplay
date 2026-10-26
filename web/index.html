@@ -13,8 +13,12 @@
   .left, .right { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-height: 0; }
   .right section { overflow-y: auto; }
-  #turns-box { flex: 1; }
-  #mem-box { flex: 1; }
+  #turns-box:not(.collapsed), #mem-box:not(.collapsed) { flex: 1; }
+  section > h2 { cursor: pointer; user-select: none; }
+  section > h2::before { content: "▾ "; }
+  section.collapsed > h2::before { content: "▸ "; }
+  section.collapsed > h2 { margin: 0; }
+  section.collapsed > :not(h2) { display: none; }
   h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); font-weight: 600; }
   .turn { border-top: 1px solid var(--line); padding: 8px 0; }
   .turn:first-of-type { border-top: 0; padding-top: 0; }
@@ -427,6 +431,10 @@ async function screen() {
   }
 }
 
-addEventListener("load", () => { setupControls(); screen(); pollStatus(); poll(); });
+function setupCollapse() {
+  for (const h of document.querySelectorAll("section > h2")) h.onclick = () => h.parentElement.classList.toggle("collapsed");
+}
+
+addEventListener("load", () => { setupCollapse(); setupControls(); screen(); pollStatus(); poll(); });
 </script>
 </html>
