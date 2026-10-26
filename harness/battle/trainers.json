@@ -49,6 +49,882 @@
       }
     ]
   },
+  "misty": {
+    "name": "Leader MISTY",
+    "where": "Cerulean City Gym",
+    "note": "Badge 2 (Cascade Badge). Both are Water, so Grass and Electric moves are 2x on both. Carries SUPER POTION.",
+    "party": [
+      {
+        "species": "STARYU",
+        "nickname": "STARYU",
+        "level": 18,
+        "hp": 38,
+        "max_hp": 38,
+        "type1": "Water",
+        "type2": "None",
+        "ability": "Illuminate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 21,
+        "defense": 21,
+        "sp_attack": 30,
+        "sp_defense": 24,
+        "speed": 38,
+        "moves": [
+          { "name": "TACKLE", "pp": 35 },
+          { "name": "HARDEN", "pp": 30 },
+          { "name": "RECOVER", "pp": 20 },
+          { "name": "WATER PULSE", "pp": 20 }
+        ]
+      },
+      {
+        "species": "STARMIE",
+        "nickname": "STARMIE",
+        "level": 21,
+        "hp": 56,
+        "max_hp": 56,
+        "type1": "Water",
+        "type2": "Psychic",
+        "ability": "Illuminate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 39,
+        "defense": 40,
+        "sp_attack": 47,
+        "sp_defense": 36,
+        "speed": 53,
+        "moves": [
+          { "name": "SWIFT", "pp": 20 },
+          { "name": "RECOVER", "pp": 20 },
+          { "name": "RAPID SPIN", "pp": 40 },
+          { "name": "WATER PULSE", "pp": 20 }
+        ]
+      }
+    ]
+  },
+  "lt-surge": {
+    "name": "Leader LT. SURGE",
+    "where": "Vermilion City Gym",
+    "note": "Badge 3 (Thunder Badge). All Electric, so Ground moves are 2x and Electric moves do nothing to a Ground type. PIKACHU and RAICHU know THUNDER WAVE. Carries SUPER POTION, FULL HEAL.",
+    "party": [
+      {
+        "species": "VOLTORB",
+        "nickname": "VOLTORB",
+        "level": 21,
+        "hp": 47,
+        "max_hp": 47,
+        "type1": "Electric",
+        "type2": "None",
+        "ability": "Soundproof",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 17,
+        "defense": 28,
+        "sp_attack": 28,
+        "sp_defense": 25,
+        "speed": 47,
+        "moves": [
+          { "name": "SONICBOOM", "pp": 20 },
+          { "name": "TACKLE", "pp": 35 },
+          { "name": "SCREECH", "pp": 40 },
+          { "name": "SHOCK WAVE", "pp": 20 }
+        ]
+      },
+      {
+        "species": "PIKACHU",
+        "nickname": "PIKACHU",
+        "level": 18,
+        "hp": 40,
+        "max_hp": 40,
+        "type1": "Electric",
+        "type2": "None",
+        "ability": "Static",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 24,
+        "defense": 15,
+        "sp_attack": 23,
+        "sp_defense": 20,
+        "speed": 33,
+        "moves": [
+          { "name": "QUICK ATTACK", "pp": 30 },
+          { "name": "THUNDER WAVE", "pp": 20 },
+          { "name": "DOUBLE TEAM", "pp": 15 },
+          { "name": "SHOCK WAVE", "pp": 20 }
+        ]
+      },
+      {
+        "species": "RAICHU",
+        "nickname": "RAICHU",
+        "level": 24,
+        "hp": 62,
+        "max_hp": 62,
+        "type1": "Electric",
+        "type2": "None",
+        "ability": "Static",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 43,
+        "defense": 31,
+        "sp_attack": 52,
+        "sp_defense": 43,
+        "speed": 53,
+        "moves": [
+          { "name": "QUICK ATTACK", "pp": 30 },
+          { "name": "THUNDER WAVE", "pp": 20 },
+          { "name": "DOUBLE TEAM", "pp": 15 },
+          { "name": "SHOCK WAVE", "pp": 20 }
+        ]
+      }
+    ]
+  },
+  "erika": {
+    "name": "Leader ERIKA",
+    "where": "Celadon City Gym",
+    "note": "Badge 4 (Rainbow Badge). All Grass, so Fire, Ice and Flying moves are 2x on all three. VILEPLUME knows SLEEP POWDER and STUN SPORE, and VICTREEBEL knows STUN SPORE. Carries HYPER POTION, FULL HEAL.",
+    "party": [
+      {
+        "species": "VICTREEBEL",
+        "nickname": "VICTREEBEL",
+        "level": 29,
+        "hp": 85,
+        "max_hp": 85,
+        "type1": "Grass",
+        "type2": "Poison",
+        "ability": "Chlorophyll",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 58,
+        "defense": 46,
+        "sp_attack": 63,
+        "sp_defense": 39,
+        "speed": 45,
+        "moves": [
+          { "name": "STUN SPORE", "pp": 30 },
+          { "name": "ACID", "pp": 30 },
+          { "name": "POISONPOWDER", "pp": 35 },
+          { "name": "GIGA DRAIN", "pp": 5 }
+        ]
+      },
+      {
+        "species": "TANGELA",
+        "nickname": "TANGELA",
+        "level": 24,
+        "hp": 65,
+        "max_hp": 65,
+        "type1": "Grass",
+        "type2": "None",
+        "ability": "Chlorophyll",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 31,
+        "defense": 54,
+        "sp_attack": 53,
+        "sp_defense": 26,
+        "speed": 33,
+        "moves": [
+          { "name": "POISONPOWDER", "pp": 35 },
+          { "name": "CONSTRICT", "pp": 35 },
+          { "name": "INGRAIN", "pp": 20 },
+          { "name": "GIGA DRAIN", "pp": 5 }
+        ]
+      },
+      {
+        "species": "VILEPLUME",
+        "nickname": "VILEPLUME",
+        "level": 29,
+        "hp": 82,
+        "max_hp": 82,
+        "type1": "Grass",
+        "type2": "Poison",
+        "ability": "Chlorophyll",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 51,
+        "defense": 54,
+        "sp_attack": 63,
+        "sp_defense": 57,
+        "speed": 34,
+        "moves": [
+          { "name": "SLEEP POWDER", "pp": 15 },
+          { "name": "ACID", "pp": 30 },
+          { "name": "STUN SPORE", "pp": 30 },
+          { "name": "GIGA DRAIN", "pp": 5 }
+        ]
+      }
+    ]
+  },
+  "koga": {
+    "name": "Leader KOGA",
+    "where": "Fuchsia City Gym",
+    "note": "Badge 5 (Soul Badge). All Poison, so Psychic moves are 2x on all four. KOFFING and WEEZING have Levitate, so Ground moves miss them, and both KOFFING know SELFDESTRUCT. Carries 2 HYPER POTION, FULL HEAL.",
+    "party": [
+      {
+        "species": "KOFFING",
+        "nickname": "KOFFING",
+        "level": 37,
+        "hp": 76,
+        "max_hp": 76,
+        "type1": "Poison",
+        "type2": "None",
+        "ability": "Levitate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 53,
+        "defense": 75,
+        "sp_attack": 49,
+        "sp_defense": 38,
+        "speed": 30,
+        "moves": [
+          { "name": "SELFDESTRUCT", "pp": 5 },
+          { "name": "SLUDGE", "pp": 20 },
+          { "name": "SMOKESCREEN", "pp": 20 },
+          { "name": "TOXIC", "pp": 10 }
+        ]
+      },
+      {
+        "species": "MUK",
+        "nickname": "MUK",
+        "level": 39,
+        "hp": 130,
+        "max_hp": 130,
+        "type1": "Poison",
+        "type2": "None",
+        "ability": "Stench",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 77,
+        "defense": 63,
+        "sp_attack": 55,
+        "sp_defense": 83,
+        "speed": 48,
+        "moves": [
+          { "name": "MINIMIZE", "pp": 20 },
+          { "name": "SLUDGE", "pp": 20 },
+          { "name": "ACID ARMOR", "pp": 40 },
+          { "name": "TOXIC", "pp": 10 }
+        ]
+      },
+      {
+        "species": "KOFFING",
+        "nickname": "KOFFING",
+        "level": 37,
+        "hp": 76,
+        "max_hp": 76,
+        "type1": "Poison",
+        "type2": "None",
+        "ability": "Levitate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 53,
+        "defense": 75,
+        "sp_attack": 44,
+        "sp_defense": 41,
+        "speed": 30,
+        "moves": [
+          { "name": "SELFDESTRUCT", "pp": 5 },
+          { "name": "SLUDGE", "pp": 20 },
+          { "name": "SMOKESCREEN", "pp": 20 },
+          { "name": "TOXIC", "pp": 10 }
+        ]
+      },
+      {
+        "species": "WEEZING",
+        "nickname": "WEEZING",
+        "level": 43,
+        "hp": 108,
+        "max_hp": 108,
+        "type1": "Poison",
+        "type2": "None",
+        "ability": "Levitate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 82,
+        "defense": 108,
+        "sp_attack": 78,
+        "sp_defense": 65,
+        "speed": 56,
+        "moves": [
+          { "name": "TACKLE", "pp": 35 },
+          { "name": "SLUDGE", "pp": 20 },
+          { "name": "SMOKESCREEN", "pp": 20 },
+          { "name": "TOXIC", "pp": 10 }
+        ]
+      }
+    ]
+  },
+  "sabrina": {
+    "name": "Leader SABRINA",
+    "where": "Saffron City Gym",
+    "note": "Badge 6 (Marsh Badge). Bug, Ghost and Dark moves are 2x on KADABRA, MR. MIME and ALAKAZAM. VENOMOTH is Bug and Poison, so Psychic moves are 2x on it instead. Carries 2 HYPER POTION, FULL HEAL.",
+    "party": [
+      {
+        "species": "KADABRA",
+        "nickname": "KADABRA",
+        "level": 38,
+        "hp": 78,
+        "max_hp": 78,
+        "type1": "Psychic",
+        "type2": "None",
+        "ability": "Synchronize",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 31,
+        "defense": 27,
+        "sp_attack": 96,
+        "sp_defense": 58,
+        "speed": 84,
+        "moves": [
+          { "name": "PSYBEAM", "pp": 20 },
+          { "name": "REFLECT", "pp": 20 },
+          { "name": "FUTURE SIGHT", "pp": 15 },
+          { "name": "CALM MIND", "pp": 20 }
+        ]
+      },
+      {
+        "species": "MR. MIME",
+        "nickname": "MR. MIME",
+        "level": 37,
+        "hp": 76,
+        "max_hp": 76,
+        "type1": "Psychic",
+        "type2": "None",
+        "ability": "Soundproof",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 38,
+        "defense": 53,
+        "sp_attack": 79,
+        "sp_defense": 93,
+        "speed": 71,
+        "moves": [
+          { "name": "BARRIER", "pp": 30 },
+          { "name": "PSYBEAM", "pp": 20 },
+          { "name": "BATON PASS", "pp": 40 },
+          { "name": "CALM MIND", "pp": 20 }
+        ]
+      },
+      {
+        "species": "VENOMOTH",
+        "nickname": "VENOMOTH",
+        "level": 38,
+        "hp": 101,
+        "max_hp": 101,
+        "type1": "Bug",
+        "type2": "Poison",
+        "ability": "Shield Dust",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 54,
+        "defense": 55,
+        "sp_attack": 65,
+        "sp_defense": 62,
+        "speed": 73,
+        "moves": [
+          { "name": "PSYBEAM", "pp": 20 },
+          { "name": "GUST", "pp": 35 },
+          { "name": "LEECH LIFE", "pp": 15 },
+          { "name": "SUPERSONIC", "pp": 20 }
+        ]
+      },
+      {
+        "species": "ALAKAZAM",
+        "nickname": "ALAKAZAM",
+        "level": 43,
+        "hp": 100,
+        "max_hp": 100,
+        "type1": "Psychic",
+        "type2": "None",
+        "ability": "Synchronize",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 52,
+        "defense": 43,
+        "sp_attack": 108,
+        "sp_defense": 78,
+        "speed": 108,
+        "moves": [
+          { "name": "PSYCHIC", "pp": 10 },
+          { "name": "RECOVER", "pp": 20 },
+          { "name": "FUTURE SIGHT", "pp": 15 },
+          { "name": "CALM MIND", "pp": 20 }
+        ]
+      }
+    ]
+  },
+  "blaine": {
+    "name": "Leader BLAINE",
+    "where": "Cinnabar Island Gym",
+    "note": "Badge 7 (Volcano Badge). All Fire, so Water, Ground and Rock moves are 2x on all four. Every one of them knows FIRE BLAST. Carries 2 HYPER POTION, FULL HEAL.",
+    "party": [
+      {
+        "species": "GROWLITHE",
+        "nickname": "GROWLITHE",
+        "level": 42,
+        "hp": 98,
+        "max_hp": 98,
+        "type1": "Fire",
+        "type2": "None",
+        "ability": "Intimidate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 63,
+        "defense": 37,
+        "sp_attack": 63,
+        "sp_defense": 47,
+        "speed": 60,
+        "moves": [
+          { "name": "BITE", "pp": 25 },
+          { "name": "ROAR", "pp": 20 },
+          { "name": "TAKE DOWN", "pp": 20 },
+          { "name": "FIRE BLAST", "pp": 5 }
+        ]
+      },
+      {
+        "species": "PONYTA",
+        "nickname": "PONYTA",
+        "level": 40,
+        "hp": 90,
+        "max_hp": 90,
+        "type1": "Fire",
+        "type2": "None",
+        "ability": "Run Away",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 73,
+        "defense": 53,
+        "sp_attack": 57,
+        "sp_defense": 57,
+        "speed": 69,
+        "moves": [
+          { "name": "STOMP", "pp": 20 },
+          { "name": "BOUNCE", "pp": 5 },
+          { "name": "FIRE SPIN", "pp": 15 },
+          { "name": "FIRE BLAST", "pp": 5 }
+        ]
+      },
+      {
+        "species": "RAPIDASH",
+        "nickname": "RAPIDASH",
+        "level": 42,
+        "hp": 106,
+        "max_hp": 106,
+        "type1": "Fire",
+        "type2": "None",
+        "ability": "Run Away",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 80,
+        "defense": 63,
+        "sp_attack": 72,
+        "sp_defense": 79,
+        "speed": 93,
+        "moves": [
+          { "name": "STOMP", "pp": 20 },
+          { "name": "BOUNCE", "pp": 5 },
+          { "name": "FIRE SPIN", "pp": 15 },
+          { "name": "FIRE BLAST", "pp": 5 }
+        ]
+      },
+      {
+        "species": "ARCANINE",
+        "nickname": "ARCANINE",
+        "level": 47,
+        "hp": 141,
+        "max_hp": 141,
+        "type1": "Fire",
+        "type2": "None",
+        "ability": "Intimidate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 108,
+        "defense": 80,
+        "sp_attack": 108,
+        "sp_defense": 80,
+        "speed": 84,
+        "moves": [
+          { "name": "BITE", "pp": 25 },
+          { "name": "ROAR", "pp": 20 },
+          { "name": "TAKE DOWN", "pp": 20 },
+          { "name": "FIRE BLAST", "pp": 5 }
+        ]
+      }
+    ]
+  },
+  "giovanni-hideout": {
+    "name": "BOSS GIOVANNI",
+    "where": "Rocket Hideout, Celadon City (B4F)",
+    "note": "No badge. ONIX and RHYHORN are Rock and Ground, so Water and Grass moves are 4x.",
+    "party": [
+      {
+        "species": "ONIX",
+        "nickname": "ONIX",
+        "level": 25,
+        "hp": 60,
+        "max_hp": 60,
+        "type1": "Rock",
+        "type2": "Ground",
+        "ability": "Rock Head",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 35,
+        "defense": 82,
+        "sp_attack": 27,
+        "sp_defense": 38,
+        "speed": 47,
+        "moves": [
+          { "name": "BIND", "pp": 20 },
+          { "name": "ROCK THROW", "pp": 15 },
+          { "name": "HARDEN", "pp": 30 },
+          { "name": "RAGE", "pp": 20 }
+        ]
+      },
+      {
+        "species": "RHYHORN",
+        "nickname": "RHYHORN",
+        "level": 24,
+        "hp": 79,
+        "max_hp": 79,
+        "type1": "Ground",
+        "type2": "Rock",
+        "ability": "Lightning Rod",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 53,
+        "defense": 57,
+        "sp_attack": 26,
+        "sp_defense": 26,
+        "speed": 24,
+        "moves": [
+          { "name": "TAIL WHIP", "pp": 30 },
+          { "name": "STOMP", "pp": 20 },
+          { "name": "FURY ATTACK", "pp": 20 },
+          { "name": "SCARY FACE", "pp": 10 }
+        ]
+      },
+      {
+        "species": "KANGASKHAN",
+        "nickname": "KANGASKHAN",
+        "level": 29,
+        "hp": 108,
+        "max_hp": 108,
+        "type1": "Normal",
+        "type2": "None",
+        "ability": "Early Bird",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 68,
+        "defense": 60,
+        "sp_attack": 36,
+        "sp_defense": 60,
+        "speed": 65,
+        "moves": [
+          { "name": "BITE", "pp": 25 },
+          { "name": "TAIL WHIP", "pp": 30 },
+          { "name": "FAKE OUT", "pp": 10 },
+          { "name": "MEGA PUNCH", "pp": 20 }
+        ]
+      }
+    ]
+  },
+  "giovanni-silph": {
+    "name": "BOSS GIOVANNI",
+    "where": "Silph Co. 11F, Saffron City",
+    "note": "No badge. RHYHORN is Ground and Rock, so Water and Grass moves are 4x. NIDOQUEEN is Poison and Ground.",
+    "party": [
+      {
+        "species": "NIDORINO",
+        "nickname": "NIDORINO",
+        "level": 37,
+        "hp": 103,
+        "max_hp": 103,
+        "type1": "Poison",
+        "type2": "None",
+        "ability": "Poison Point",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 75,
+        "defense": 52,
+        "sp_attack": 56,
+        "sp_defense": 56,
+        "speed": 64,
+        "moves": [
+          { "name": "POISON STING", "pp": 35 },
+          { "name": "HORN ATTACK", "pp": 25 },
+          { "name": "HELPING HAND", "pp": 20 },
+          { "name": "FURY ATTACK", "pp": 20 }
+        ]
+      },
+      {
+        "species": "KANGASKHAN",
+        "nickname": "KANGASKHAN",
+        "level": 35,
+        "hp": 129,
+        "max_hp": 129,
+        "type1": "Normal",
+        "type2": "None",
+        "ability": "Early Bird",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 82,
+        "defense": 78,
+        "sp_attack": 43,
+        "sp_defense": 71,
+        "speed": 70,
+        "moves": [
+          { "name": "TAIL WHIP", "pp": 30 },
+          { "name": "FAKE OUT", "pp": 10 },
+          { "name": "MEGA PUNCH", "pp": 20 },
+          { "name": "RAGE", "pp": 20 }
+        ]
+      },
+      {
+        "species": "RHYHORN",
+        "nickname": "RHYHORN",
+        "level": 37,
+        "hp": 117,
+        "max_hp": 117,
+        "type1": "Ground",
+        "type2": "Rock",
+        "ability": "Lightning Rod",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 86,
+        "defense": 86,
+        "sp_attack": 38,
+        "sp_defense": 34,
+        "speed": 34,
+        "moves": [
+          { "name": "STOMP", "pp": 20 },
+          { "name": "FURY ATTACK", "pp": 20 },
+          { "name": "SCARY FACE", "pp": 10 },
+          { "name": "ROCK BLAST", "pp": 10 }
+        ]
+      },
+      {
+        "species": "NIDOQUEEN",
+        "nickname": "NIDOQUEEN",
+        "level": 41,
+        "hp": 137,
+        "max_hp": 137,
+        "type1": "Poison",
+        "type2": "Ground",
+        "ability": "Poison Point",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 84,
+        "defense": 79,
+        "sp_attack": 78,
+        "sp_defense": 95,
+        "speed": 79,
+        "moves": [
+          { "name": "TAIL WHIP", "pp": 30 },
+          { "name": "DOUBLE KICK", "pp": 30 },
+          { "name": "POISON STING", "pp": 35 },
+          { "name": "BODY SLAM", "pp": 15 }
+        ]
+      }
+    ]
+  },
+  "giovanni-gym": {
+    "name": "Leader GIOVANNI",
+    "where": "Viridian City Gym",
+    "note": "Badge 8 (Earth Badge). Water and Ice moves are 2x or better on all five, and Electric moves do nothing to them. Every one of them knows EARTHQUAKE. Carries 2 HYPER POTION, FULL HEAL.",
+    "party": [
+      {
+        "species": "RHYHORN",
+        "nickname": "RHYHORN",
+        "level": 45,
+        "hp": 127,
+        "max_hp": 127,
+        "type1": "Ground",
+        "type2": "Rock",
+        "ability": "Lightning Rod",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 81,
+        "defense": 99,
+        "sp_attack": 28,
+        "sp_defense": 32,
+        "speed": 27,
+        "moves": [
+          { "name": "TAKE DOWN", "pp": 20 },
+          { "name": "ROCK BLAST", "pp": 10 },
+          { "name": "SCARY FACE", "pp": 10 },
+          { "name": "EARTHQUAKE", "pp": 10 }
+        ]
+      },
+      {
+        "species": "DUGTRIO",
+        "nickname": "DUGTRIO",
+        "level": 42,
+        "hp": 81,
+        "max_hp": 81,
+        "type1": "Ground",
+        "type2": "None",
+        "ability": "Sand Veil",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 72,
+        "defense": 51,
+        "sp_attack": 42,
+        "sp_defense": 63,
+        "speed": 105,
+        "moves": [
+          { "name": "SLASH", "pp": 20 },
+          { "name": "SAND TOMB", "pp": 15 },
+          { "name": "MUD-SLAP", "pp": 10 },
+          { "name": "EARTHQUAKE", "pp": 10 }
+        ]
+      },
+      {
+        "species": "NIDOQUEEN",
+        "nickname": "NIDOQUEEN",
+        "level": 44,
+        "hp": 133,
+        "max_hp": 133,
+        "type1": "Poison",
+        "type2": "Ground",
+        "ability": "Poison Point",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 77,
+        "defense": 81,
+        "sp_attack": 71,
+        "sp_defense": 79,
+        "speed": 71,
+        "moves": [
+          { "name": "BODY SLAM", "pp": 15 },
+          { "name": "DOUBLE KICK", "pp": 30 },
+          { "name": "POISON STING", "pp": 35 },
+          { "name": "EARTHQUAKE", "pp": 10 }
+        ]
+      },
+      {
+        "species": "NIDOKING",
+        "nickname": "NIDOKING",
+        "level": 45,
+        "hp": 127,
+        "max_hp": 127,
+        "type1": "Poison",
+        "type2": "Ground",
+        "ability": "Poison Point",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 87,
+        "defense": 74,
+        "sp_attack": 81,
+        "sp_defense": 72,
+        "speed": 81,
+        "moves": [
+          { "name": "THRASH", "pp": 20 },
+          { "name": "DOUBLE KICK", "pp": 30 },
+          { "name": "POISON STING", "pp": 35 },
+          { "name": "EARTHQUAKE", "pp": 10 }
+        ]
+      },
+      {
+        "species": "RHYHORN",
+        "nickname": "RHYHORN",
+        "level": 50,
+        "hp": 140,
+        "max_hp": 140,
+        "type1": "Ground",
+        "type2": "Rock",
+        "ability": "Lightning Rod",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 90,
+        "defense": 100,
+        "sp_attack": 35,
+        "sp_defense": 38,
+        "speed": 27,
+        "moves": [
+          { "name": "TAKE DOWN", "pp": 20 },
+          { "name": "ROCK BLAST", "pp": 10 },
+          { "name": "SCARY FACE", "pp": 10 },
+          { "name": "EARTHQUAKE", "pp": 10 }
+        ]
+      }
+    ]
+  },
+  "rival-lab": {
+    "name": "RIVAL",
+    "where": "Oak's Lab, Pallet Town",
+    "varies_by": "starter",
+    "note": "The first fight, as soon as you have your starter. He holds the starter that beats yours.",
+    "parties": {
+      "charmander": [
+        {
+          "species": "SQUIRTLE",
+          "nickname": "SQUIRTLE",
+          "level": 5,
+          "hp": 19,
+          "max_hp": 19,
+          "type1": "Water",
+          "type2": "None",
+          "ability": "Torrent",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 9,
+          "defense": 9,
+          "sp_attack": 10,
+          "sp_defense": 11,
+          "speed": 9,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "TAIL WHIP", "pp": 30 }
+          ]
+        }
+      ],
+      "squirtle": [
+        {
+          "species": "BULBASAUR",
+          "nickname": "BULBASAUR",
+          "level": 5,
+          "hp": 19,
+          "max_hp": 19,
+          "type1": "Grass",
+          "type2": "Poison",
+          "ability": "Overgrow",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 9,
+          "defense": 9,
+          "sp_attack": 9,
+          "sp_defense": 11,
+          "speed": 9,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "GROWL", "pp": 40 }
+          ]
+        }
+      ],
+      "bulbasaur": [
+        {
+          "species": "CHARMANDER",
+          "nickname": "CHARMANDER",
+          "level": 5,
+          "hp": 18,
+          "max_hp": 18,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Blaze",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 11,
+          "defense": 9,
+          "sp_attack": 11,
+          "sp_defense": 10,
+          "speed": 9,
+          "moves": [
+            { "name": "SCRATCH", "pp": 35 },
+            { "name": "GROWL", "pp": 40 }
+          ]
+        }
+      ]
+    }
+  },
   "rival-route22": {
     "name": "RIVAL",
     "where": "Route 22, west of Viridian City",
@@ -184,6 +1060,2632 @@
           "moves": [
             { "name": "TACKLE", "pp": 35 },
             { "name": "GROWL", "pp": 40 }
+          ]
+        }
+      ]
+    }
+  },
+  "rival-cerulean": {
+    "name": "RIVAL",
+    "where": "Cerulean City, near the north edge",
+    "varies_by": "starter",
+    "note": "Whichever starter you took he has PIDGEOTTO, ABRA, RATTATA.",
+    "parties": {
+      "charmander": [
+        {
+          "species": "PIDGEOTTO",
+          "nickname": "PIDGEOTTO",
+          "level": 17,
+          "hp": 49,
+          "max_hp": 49,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 26,
+          "defense": 24,
+          "sp_attack": 25,
+          "sp_defense": 23,
+          "speed": 27,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "ABRA",
+          "nickname": "ABRA",
+          "level": 16,
+          "hp": 34,
+          "max_hp": 34,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 12,
+          "defense": 11,
+          "sp_attack": 39,
+          "sp_defense": 20,
+          "speed": 34,
+          "moves": [
+            { "name": "TELEPORT", "pp": 20 }
+          ]
+        },
+        {
+          "species": "RATTATA",
+          "nickname": "RATTATA",
+          "level": 15,
+          "hp": 34,
+          "max_hp": 34,
+          "type1": "Normal",
+          "type2": "None",
+          "ability": "Run Away",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 24,
+          "defense": 16,
+          "sp_attack": 11,
+          "sp_defense": 16,
+          "speed": 27,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "TAIL WHIP", "pp": 30 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "SQUIRTLE",
+          "nickname": "SQUIRTLE",
+          "level": 18,
+          "hp": 46,
+          "max_hp": 46,
+          "type1": "Water",
+          "type2": "None",
+          "ability": "Torrent",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 26,
+          "defense": 30,
+          "sp_attack": 22,
+          "sp_defense": 30,
+          "speed": 22,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "TAIL WHIP", "pp": 30 },
+            { "name": "WITHDRAW", "pp": 40 },
+            { "name": "WATER GUN", "pp": 25 }
+          ]
+        }
+      ],
+      "squirtle": [
+        {
+          "species": "PIDGEOTTO",
+          "nickname": "PIDGEOTTO",
+          "level": 17,
+          "hp": 49,
+          "max_hp": 49,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 26,
+          "defense": 24,
+          "sp_attack": 25,
+          "sp_defense": 23,
+          "speed": 27,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "ABRA",
+          "nickname": "ABRA",
+          "level": 16,
+          "hp": 34,
+          "max_hp": 34,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 12,
+          "defense": 11,
+          "sp_attack": 39,
+          "sp_defense": 20,
+          "speed": 34,
+          "moves": [
+            { "name": "TELEPORT", "pp": 20 }
+          ]
+        },
+        {
+          "species": "RATTATA",
+          "nickname": "RATTATA",
+          "level": 15,
+          "hp": 34,
+          "max_hp": 34,
+          "type1": "Normal",
+          "type2": "None",
+          "ability": "Run Away",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 24,
+          "defense": 16,
+          "sp_attack": 11,
+          "sp_defense": 16,
+          "speed": 27,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "TAIL WHIP", "pp": 30 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "BULBASAUR",
+          "nickname": "BULBASAUR",
+          "level": 18,
+          "hp": 46,
+          "max_hp": 46,
+          "type1": "Grass",
+          "type2": "Poison",
+          "ability": "Overgrow",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 24,
+          "defense": 24,
+          "sp_attack": 30,
+          "sp_defense": 30,
+          "speed": 23,
+          "moves": [
+            { "name": "SLEEP POWDER", "pp": 15 },
+            { "name": "POISONPOWDER", "pp": 35 },
+            { "name": "VINE WHIP", "pp": 10 },
+            { "name": "LEECH SEED", "pp": 10 }
+          ]
+        }
+      ],
+      "bulbasaur": [
+        {
+          "species": "PIDGEOTTO",
+          "nickname": "PIDGEOTTO",
+          "level": 17,
+          "hp": 49,
+          "max_hp": 49,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 26,
+          "defense": 24,
+          "sp_attack": 25,
+          "sp_defense": 23,
+          "speed": 27,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "ABRA",
+          "nickname": "ABRA",
+          "level": 16,
+          "hp": 34,
+          "max_hp": 34,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 12,
+          "defense": 11,
+          "sp_attack": 39,
+          "sp_defense": 20,
+          "speed": 34,
+          "moves": [
+            { "name": "TELEPORT", "pp": 20 }
+          ]
+        },
+        {
+          "species": "RATTATA",
+          "nickname": "RATTATA",
+          "level": 15,
+          "hp": 34,
+          "max_hp": 34,
+          "type1": "Normal",
+          "type2": "None",
+          "ability": "Run Away",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 24,
+          "defense": 16,
+          "sp_attack": 11,
+          "sp_defense": 16,
+          "speed": 27,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "TAIL WHIP", "pp": 30 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "CHARMANDER",
+          "nickname": "CHARMANDER",
+          "level": 18,
+          "hp": 44,
+          "max_hp": 44,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Blaze",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 25,
+          "defense": 22,
+          "sp_attack": 30,
+          "sp_defense": 22,
+          "speed": 30,
+          "moves": [
+            { "name": "METAL CLAW", "pp": 35 },
+            { "name": "EMBER", "pp": 25 },
+            { "name": "GROWL", "pp": 40 },
+            { "name": "SCRATCH", "pp": 35 }
+          ]
+        }
+      ]
+    }
+  },
+  "rival-ss-anne": {
+    "name": "RIVAL",
+    "where": "S.S. Anne, 2F corridor, Vermilion City",
+    "varies_by": "starter",
+    "note": "Whichever starter you took he has PIDGEOTTO, RATICATE, KADABRA.",
+    "parties": {
+      "charmander": [
+        {
+          "species": "PIDGEOTTO",
+          "nickname": "PIDGEOTTO",
+          "level": 19,
+          "hp": 54,
+          "max_hp": 54,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 28,
+          "defense": 27,
+          "sp_attack": 27,
+          "sp_defense": 25,
+          "speed": 29,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "RATICATE",
+          "nickname": "RATICATE",
+          "level": 16,
+          "hp": 44,
+          "max_hp": 44,
+          "type1": "Normal",
+          "type2": "None",
+          "ability": "Run Away",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 34,
+          "defense": 25,
+          "sp_attack": 18,
+          "sp_defense": 28,
+          "speed": 37,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "TAIL WHIP", "pp": 30 },
+            { "name": "QUICK ATTACK", "pp": 30 },
+            { "name": "HYPER FANG", "pp": 15 }
+          ]
+        },
+        {
+          "species": "KADABRA",
+          "nickname": "KADABRA",
+          "level": 18,
+          "hp": 43,
+          "max_hp": 43,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 18,
+          "defense": 16,
+          "sp_attack": 49,
+          "sp_defense": 27,
+          "speed": 47,
+          "moves": [
+            { "name": "TELEPORT", "pp": 20 },
+            { "name": "KINESIS", "pp": 15 },
+            { "name": "CONFUSION", "pp": 25 },
+            { "name": "DISABLE", "pp": 20 }
+          ]
+        },
+        {
+          "species": "WARTORTLE",
+          "nickname": "WARTORTLE",
+          "level": 20,
+          "hp": 56,
+          "max_hp": 56,
+          "type1": "Water",
+          "type2": "None",
+          "ability": "Torrent",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 32,
+          "defense": 35,
+          "sp_attack": 33,
+          "sp_defense": 42,
+          "speed": 30,
+          "moves": [
+            { "name": "BUBBLE", "pp": 30 },
+            { "name": "WITHDRAW", "pp": 40 },
+            { "name": "WATER GUN", "pp": 25 },
+            { "name": "BITE", "pp": 25 }
+          ]
+        }
+      ],
+      "squirtle": [
+        {
+          "species": "PIDGEOTTO",
+          "nickname": "PIDGEOTTO",
+          "level": 19,
+          "hp": 54,
+          "max_hp": 54,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 28,
+          "defense": 27,
+          "sp_attack": 27,
+          "sp_defense": 25,
+          "speed": 29,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "RATICATE",
+          "nickname": "RATICATE",
+          "level": 16,
+          "hp": 44,
+          "max_hp": 44,
+          "type1": "Normal",
+          "type2": "None",
+          "ability": "Run Away",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 34,
+          "defense": 25,
+          "sp_attack": 18,
+          "sp_defense": 28,
+          "speed": 37,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "TAIL WHIP", "pp": 30 },
+            { "name": "QUICK ATTACK", "pp": 30 },
+            { "name": "HYPER FANG", "pp": 15 }
+          ]
+        },
+        {
+          "species": "KADABRA",
+          "nickname": "KADABRA",
+          "level": 18,
+          "hp": 43,
+          "max_hp": 43,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 18,
+          "defense": 16,
+          "sp_attack": 49,
+          "sp_defense": 27,
+          "speed": 47,
+          "moves": [
+            { "name": "TELEPORT", "pp": 20 },
+            { "name": "KINESIS", "pp": 15 },
+            { "name": "CONFUSION", "pp": 25 },
+            { "name": "DISABLE", "pp": 20 }
+          ]
+        },
+        {
+          "species": "IVYSAUR",
+          "nickname": "IVYSAUR",
+          "level": 20,
+          "hp": 56,
+          "max_hp": 56,
+          "type1": "Grass",
+          "type2": "Poison",
+          "ability": "Overgrow",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 32,
+          "defense": 32,
+          "sp_attack": 39,
+          "sp_defense": 39,
+          "speed": 31,
+          "moves": [
+            { "name": "LEECH SEED", "pp": 10 },
+            { "name": "VINE WHIP", "pp": 10 },
+            { "name": "POISONPOWDER", "pp": 35 },
+            { "name": "SLEEP POWDER", "pp": 15 }
+          ]
+        }
+      ],
+      "bulbasaur": [
+        {
+          "species": "PIDGEOTTO",
+          "nickname": "PIDGEOTTO",
+          "level": 19,
+          "hp": 54,
+          "max_hp": 54,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 28,
+          "defense": 27,
+          "sp_attack": 27,
+          "sp_defense": 25,
+          "speed": 29,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "RATICATE",
+          "nickname": "RATICATE",
+          "level": 16,
+          "hp": 44,
+          "max_hp": 44,
+          "type1": "Normal",
+          "type2": "None",
+          "ability": "Run Away",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 34,
+          "defense": 25,
+          "sp_attack": 18,
+          "sp_defense": 28,
+          "speed": 37,
+          "moves": [
+            { "name": "TACKLE", "pp": 35 },
+            { "name": "TAIL WHIP", "pp": 30 },
+            { "name": "QUICK ATTACK", "pp": 30 },
+            { "name": "HYPER FANG", "pp": 15 }
+          ]
+        },
+        {
+          "species": "KADABRA",
+          "nickname": "KADABRA",
+          "level": 18,
+          "hp": 43,
+          "max_hp": 43,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 18,
+          "defense": 16,
+          "sp_attack": 49,
+          "sp_defense": 27,
+          "speed": 47,
+          "moves": [
+            { "name": "TELEPORT", "pp": 20 },
+            { "name": "KINESIS", "pp": 15 },
+            { "name": "CONFUSION", "pp": 25 },
+            { "name": "DISABLE", "pp": 20 }
+          ]
+        },
+        {
+          "species": "CHARMELEON",
+          "nickname": "CHARMELEON",
+          "level": 20,
+          "hp": 55,
+          "max_hp": 55,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Blaze",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 33,
+          "defense": 33,
+          "sp_attack": 39,
+          "sp_defense": 29,
+          "speed": 39,
+          "moves": [
+            { "name": "GROWL", "pp": 40 },
+            { "name": "EMBER", "pp": 25 },
+            { "name": "METAL CLAW", "pp": 35 },
+            { "name": "SMOKESCREEN", "pp": 20 }
+          ]
+        }
+      ]
+    }
+  },
+  "rival-pokemon-tower": {
+    "name": "RIVAL",
+    "where": "Pokemon Tower 2F, Lavender Town",
+    "varies_by": "starter",
+    "note": "Whichever starter you took he has PIDGEOTTO, KADABRA.",
+    "parties": {
+      "charmander": [
+        {
+          "species": "PIDGEOTTO",
+          "nickname": "PIDGEOTTO",
+          "level": 25,
+          "hp": 69,
+          "max_hp": 69,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 38,
+          "defense": 35,
+          "sp_attack": 36,
+          "sp_defense": 33,
+          "speed": 38,
+          "moves": [
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 },
+            { "name": "WHIRLWIND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "GROWLITHE",
+          "nickname": "GROWLITHE",
+          "level": 23,
+          "hp": 61,
+          "max_hp": 61,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 39,
+          "defense": 30,
+          "sp_attack": 39,
+          "sp_defense": 27,
+          "speed": 35,
+          "moves": [
+            { "name": "ROAR", "pp": 20 },
+            { "name": "EMBER", "pp": 25 },
+            { "name": "LEER", "pp": 30 },
+            { "name": "ODOR SLEUTH", "pp": 40 }
+          ]
+        },
+        {
+          "species": "EXEGGCUTE",
+          "nickname": "EXEGGCUTE",
+          "level": 22,
+          "hp": 61,
+          "max_hp": 61,
+          "type1": "Grass",
+          "type2": "Psychic",
+          "ability": "Chlorophyll",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 25,
+          "defense": 42,
+          "sp_attack": 34,
+          "sp_defense": 27,
+          "speed": 25,
+          "moves": [
+            { "name": "HYPNOSIS", "pp": 20 },
+            { "name": "REFLECT", "pp": 20 },
+            { "name": "LEECH SEED", "pp": 10 },
+            { "name": "CONFUSION", "pp": 25 }
+          ]
+        },
+        {
+          "species": "KADABRA",
+          "nickname": "KADABRA",
+          "level": 20,
+          "hp": 48,
+          "max_hp": 48,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 21,
+          "defense": 19,
+          "sp_attack": 60,
+          "sp_defense": 35,
+          "speed": 44,
+          "moves": [
+            { "name": "TELEPORT", "pp": 20 },
+            { "name": "KINESIS", "pp": 15 },
+            { "name": "CONFUSION", "pp": 25 },
+            { "name": "DISABLE", "pp": 20 }
+          ]
+        },
+        {
+          "species": "WARTORTLE",
+          "nickname": "WARTORTLE",
+          "level": 25,
+          "hp": 67,
+          "max_hp": 67,
+          "type1": "Water",
+          "type2": "None",
+          "ability": "Torrent",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 39,
+          "defense": 48,
+          "sp_attack": 40,
+          "sp_defense": 48,
+          "speed": 37,
+          "moves": [
+            { "name": "WITHDRAW", "pp": 40 },
+            { "name": "WATER GUN", "pp": 25 },
+            { "name": "BITE", "pp": 25 },
+            { "name": "RAPID SPIN", "pp": 40 }
+          ]
+        }
+      ],
+      "squirtle": [
+        {
+          "species": "PIDGEOTTO",
+          "nickname": "PIDGEOTTO",
+          "level": 25,
+          "hp": 69,
+          "max_hp": 69,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 38,
+          "defense": 35,
+          "sp_attack": 36,
+          "sp_defense": 33,
+          "speed": 38,
+          "moves": [
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 },
+            { "name": "WHIRLWIND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "GYARADOS",
+          "nickname": "GYARADOS",
+          "level": 23,
+          "hp": 79,
+          "max_hp": 79,
+          "type1": "Water",
+          "type2": "Flying",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 65,
+          "defense": 44,
+          "sp_attack": 35,
+          "sp_defense": 53,
+          "speed": 45,
+          "moves": [
+            { "name": "THRASH", "pp": 20 },
+            { "name": "BITE", "pp": 25 }
+          ]
+        },
+        {
+          "species": "GROWLITHE",
+          "nickname": "GROWLITHE",
+          "level": 22,
+          "hp": 58,
+          "max_hp": 58,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 38,
+          "defense": 27,
+          "sp_attack": 34,
+          "sp_defense": 31,
+          "speed": 34,
+          "moves": [
+            { "name": "ROAR", "pp": 20 },
+            { "name": "EMBER", "pp": 25 },
+            { "name": "LEER", "pp": 30 },
+            { "name": "ODOR SLEUTH", "pp": 40 }
+          ]
+        },
+        {
+          "species": "KADABRA",
+          "nickname": "KADABRA",
+          "level": 20,
+          "hp": 48,
+          "max_hp": 48,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 21,
+          "defense": 20,
+          "sp_attack": 55,
+          "sp_defense": 31,
+          "speed": 49,
+          "moves": [
+            { "name": "TELEPORT", "pp": 20 },
+            { "name": "KINESIS", "pp": 15 },
+            { "name": "CONFUSION", "pp": 25 },
+            { "name": "DISABLE", "pp": 20 }
+          ]
+        },
+        {
+          "species": "IVYSAUR",
+          "nickname": "IVYSAUR",
+          "level": 25,
+          "hp": 68,
+          "max_hp": 68,
+          "type1": "Grass",
+          "type2": "Poison",
+          "ability": "Overgrow",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 39,
+          "defense": 42,
+          "sp_attack": 48,
+          "sp_defense": 48,
+          "speed": 34,
+          "moves": [
+            { "name": "VINE WHIP", "pp": 10 },
+            { "name": "POISONPOWDER", "pp": 35 },
+            { "name": "SLEEP POWDER", "pp": 15 },
+            { "name": "RAZOR LEAF", "pp": 25 }
+          ]
+        }
+      ],
+      "bulbasaur": [
+        {
+          "species": "PIDGEOTTO",
+          "nickname": "PIDGEOTTO",
+          "level": 25,
+          "hp": 69,
+          "max_hp": 69,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 38,
+          "defense": 35,
+          "sp_attack": 36,
+          "sp_defense": 33,
+          "speed": 38,
+          "moves": [
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 },
+            { "name": "WHIRLWIND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "EXEGGCUTE",
+          "nickname": "EXEGGCUTE",
+          "level": 23,
+          "hp": 63,
+          "max_hp": 63,
+          "type1": "Grass",
+          "type2": "Psychic",
+          "ability": "Chlorophyll",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 26,
+          "defense": 44,
+          "sp_attack": 35,
+          "sp_defense": 25,
+          "speed": 28,
+          "moves": [
+            { "name": "HYPNOSIS", "pp": 20 },
+            { "name": "REFLECT", "pp": 20 },
+            { "name": "LEECH SEED", "pp": 10 },
+            { "name": "CONFUSION", "pp": 25 }
+          ]
+        },
+        {
+          "species": "GYARADOS",
+          "nickname": "GYARADOS",
+          "level": 22,
+          "hp": 76,
+          "max_hp": 76,
+          "type1": "Water",
+          "type2": "Flying",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 68,
+          "defense": 42,
+          "sp_attack": 30,
+          "sp_defense": 51,
+          "speed": 43,
+          "moves": [
+            { "name": "THRASH", "pp": 20 },
+            { "name": "BITE", "pp": 25 }
+          ]
+        },
+        {
+          "species": "KADABRA",
+          "nickname": "KADABRA",
+          "level": 20,
+          "hp": 48,
+          "max_hp": 48,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 21,
+          "defense": 19,
+          "sp_attack": 55,
+          "sp_defense": 31,
+          "speed": 53,
+          "moves": [
+            { "name": "TELEPORT", "pp": 20 },
+            { "name": "KINESIS", "pp": 15 },
+            { "name": "CONFUSION", "pp": 25 },
+            { "name": "DISABLE", "pp": 20 }
+          ]
+        },
+        {
+          "species": "CHARMELEON",
+          "nickname": "CHARMELEON",
+          "level": 25,
+          "hp": 67,
+          "max_hp": 67,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Blaze",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 40,
+          "defense": 40,
+          "sp_attack": 48,
+          "sp_defense": 36,
+          "speed": 48,
+          "moves": [
+            { "name": "GROWL", "pp": 40 },
+            { "name": "EMBER", "pp": 25 },
+            { "name": "METAL CLAW", "pp": 35 },
+            { "name": "SMOKESCREEN", "pp": 20 }
+          ]
+        }
+      ]
+    }
+  },
+  "rival-silph": {
+    "name": "RIVAL",
+    "where": "Silph Co. 7F, Saffron City",
+    "varies_by": "starter",
+    "note": "Whichever starter you took he has PIDGEOT, ALAKAZAM.",
+    "parties": {
+      "charmander": [
+        {
+          "species": "PIDGEOT",
+          "nickname": "PIDGEOT",
+          "level": 37,
+          "hp": 112,
+          "max_hp": 112,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 68,
+          "defense": 64,
+          "sp_attack": 61,
+          "sp_defense": 61,
+          "speed": 76,
+          "moves": [
+            { "name": "QUICK ATTACK", "pp": 30 },
+            { "name": "WHIRLWIND", "pp": 20 },
+            { "name": "WING ATTACK", "pp": 35 },
+            { "name": "FEATHERDANCE", "pp": 15 }
+          ]
+        },
+        {
+          "species": "GROWLITHE",
+          "nickname": "GROWLITHE",
+          "level": 38,
+          "hp": 94,
+          "max_hp": 94,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 62,
+          "defense": 43,
+          "sp_attack": 68,
+          "sp_defense": 47,
+          "speed": 49,
+          "moves": [
+            { "name": "ODOR SLEUTH", "pp": 40 },
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "FLAME WHEEL", "pp": 25 },
+            { "name": "HELPING HAND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "EXEGGCUTE",
+          "nickname": "EXEGGCUTE",
+          "level": 35,
+          "hp": 91,
+          "max_hp": 91,
+          "type1": "Grass",
+          "type2": "Psychic",
+          "ability": "Chlorophyll",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 37,
+          "defense": 65,
+          "sp_attack": 51,
+          "sp_defense": 36,
+          "speed": 40,
+          "moves": [
+            { "name": "LEECH SEED", "pp": 10 },
+            { "name": "CONFUSION", "pp": 25 },
+            { "name": "STUN SPORE", "pp": 30 },
+            { "name": "POISONPOWDER", "pp": 35 }
+          ]
+        },
+        {
+          "species": "ALAKAZAM",
+          "nickname": "ALAKAZAM",
+          "level": 35,
+          "hp": 87,
+          "max_hp": 87,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 44,
+          "defense": 44,
+          "sp_attack": 103,
+          "sp_defense": 61,
+          "speed": 93,
+          "moves": [
+            { "name": "REFLECT", "pp": 20 },
+            { "name": "RECOVER", "pp": 20 },
+            { "name": "FUTURE SIGHT", "pp": 15 },
+            { "name": "CALM MIND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "BLASTOISE",
+          "nickname": "BLASTOISE",
+          "level": 40,
+          "hp": 120,
+          "max_hp": 120,
+          "type1": "Water",
+          "type2": "None",
+          "ability": "Torrent",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 78,
+          "defense": 82,
+          "sp_attack": 80,
+          "sp_defense": 96,
+          "speed": 81,
+          "moves": [
+            { "name": "WATER GUN", "pp": 25 },
+            { "name": "BITE", "pp": 25 },
+            { "name": "RAPID SPIN", "pp": 40 },
+            { "name": "PROTECT", "pp": 10 }
+          ]
+        }
+      ],
+      "squirtle": [
+        {
+          "species": "PIDGEOT",
+          "nickname": "PIDGEOT",
+          "level": 37,
+          "hp": 112,
+          "max_hp": 112,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 68,
+          "defense": 64,
+          "sp_attack": 61,
+          "sp_defense": 61,
+          "speed": 76,
+          "moves": [
+            { "name": "QUICK ATTACK", "pp": 30 },
+            { "name": "WHIRLWIND", "pp": 20 },
+            { "name": "WING ATTACK", "pp": 35 },
+            { "name": "FEATHERDANCE", "pp": 15 }
+          ]
+        },
+        {
+          "species": "GYARADOS",
+          "nickname": "GYARADOS",
+          "level": 38,
+          "hp": 124,
+          "max_hp": 124,
+          "type1": "Water",
+          "type2": "Flying",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 104,
+          "defense": 69,
+          "sp_attack": 55,
+          "sp_defense": 76,
+          "speed": 78,
+          "moves": [
+            { "name": "BITE", "pp": 25 },
+            { "name": "DRAGON RAGE", "pp": 10 },
+            { "name": "LEER", "pp": 30 },
+            { "name": "TWISTER", "pp": 20 }
+          ]
+        },
+        {
+          "species": "GROWLITHE",
+          "nickname": "GROWLITHE",
+          "level": 35,
+          "hp": 87,
+          "max_hp": 87,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 58,
+          "defense": 40,
+          "sp_attack": 58,
+          "sp_defense": 44,
+          "speed": 51,
+          "moves": [
+            { "name": "LEER", "pp": 30 },
+            { "name": "ODOR SLEUTH", "pp": 40 },
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "FLAME WHEEL", "pp": 25 }
+          ]
+        },
+        {
+          "species": "ALAKAZAM",
+          "nickname": "ALAKAZAM",
+          "level": 35,
+          "hp": 87,
+          "max_hp": 87,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 48,
+          "defense": 36,
+          "sp_attack": 103,
+          "sp_defense": 68,
+          "speed": 93,
+          "moves": [
+            { "name": "REFLECT", "pp": 20 },
+            { "name": "RECOVER", "pp": 20 },
+            { "name": "FUTURE SIGHT", "pp": 15 },
+            { "name": "CALM MIND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "VENUSAUR",
+          "nickname": "VENUSAUR",
+          "level": 40,
+          "hp": 121,
+          "max_hp": 121,
+          "type1": "Grass",
+          "type2": "Poison",
+          "ability": "Overgrow",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 84,
+          "defense": 70,
+          "sp_attack": 92,
+          "sp_defense": 92,
+          "speed": 76,
+          "moves": [
+            { "name": "POISONPOWDER", "pp": 35 },
+            { "name": "SLEEP POWDER", "pp": 15 },
+            { "name": "RAZOR LEAF", "pp": 25 },
+            { "name": "SWEET SCENT", "pp": 20 }
+          ]
+        }
+      ],
+      "bulbasaur": [
+        {
+          "species": "PIDGEOT",
+          "nickname": "PIDGEOT",
+          "level": 37,
+          "hp": 112,
+          "max_hp": 112,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 68,
+          "defense": 64,
+          "sp_attack": 61,
+          "sp_defense": 61,
+          "speed": 76,
+          "moves": [
+            { "name": "QUICK ATTACK", "pp": 30 },
+            { "name": "WHIRLWIND", "pp": 20 },
+            { "name": "WING ATTACK", "pp": 35 },
+            { "name": "FEATHERDANCE", "pp": 15 }
+          ]
+        },
+        {
+          "species": "EXEGGCUTE",
+          "nickname": "EXEGGCUTE",
+          "level": 38,
+          "hp": 98,
+          "max_hp": 98,
+          "type1": "Grass",
+          "type2": "Psychic",
+          "ability": "Chlorophyll",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 39,
+          "defense": 70,
+          "sp_attack": 55,
+          "sp_defense": 47,
+          "speed": 35,
+          "moves": [
+            { "name": "CONFUSION", "pp": 25 },
+            { "name": "STUN SPORE", "pp": 30 },
+            { "name": "POISONPOWDER", "pp": 35 },
+            { "name": "SLEEP POWDER", "pp": 15 }
+          ]
+        },
+        {
+          "species": "GYARADOS",
+          "nickname": "GYARADOS",
+          "level": 35,
+          "hp": 115,
+          "max_hp": 115,
+          "type1": "Water",
+          "type2": "Flying",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 96,
+          "defense": 57,
+          "sp_attack": 51,
+          "sp_defense": 79,
+          "speed": 71,
+          "moves": [
+            { "name": "BITE", "pp": 25 },
+            { "name": "DRAGON RAGE", "pp": 10 },
+            { "name": "LEER", "pp": 30 },
+            { "name": "TWISTER", "pp": 20 }
+          ]
+        },
+        {
+          "species": "ALAKAZAM",
+          "nickname": "ALAKAZAM",
+          "level": 35,
+          "hp": 87,
+          "max_hp": 87,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 44,
+          "defense": 40,
+          "sp_attack": 103,
+          "sp_defense": 68,
+          "speed": 93,
+          "moves": [
+            { "name": "REFLECT", "pp": 20 },
+            { "name": "RECOVER", "pp": 20 },
+            { "name": "FUTURE SIGHT", "pp": 15 },
+            { "name": "CALM MIND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "CHARIZARD",
+          "nickname": "CHARIZARD",
+          "level": 40,
+          "hp": 119,
+          "max_hp": 119,
+          "type1": "Fire",
+          "type2": "Flying",
+          "ability": "Blaze",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 79,
+          "defense": 74,
+          "sp_attack": 99,
+          "sp_defense": 80,
+          "speed": 92,
+          "moves": [
+            { "name": "SMOKESCREEN", "pp": 20 },
+            { "name": "SCARY FACE", "pp": 10 },
+            { "name": "FLAMETHROWER", "pp": 15 },
+            { "name": "WING ATTACK", "pp": 35 }
+          ]
+        }
+      ]
+    }
+  },
+  "rival-route22-late": {
+    "name": "RIVAL",
+    "where": "Route 22, by the Pokemon League gate",
+    "varies_by": "starter",
+    "note": "Whichever starter you took he has PIDGEOT, RHYHORN, ALAKAZAM.",
+    "parties": {
+      "charmander": [
+        {
+          "species": "PIDGEOT",
+          "nickname": "PIDGEOT",
+          "level": 47,
+          "hp": 143,
+          "max_hp": 143,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 88,
+          "defense": 83,
+          "sp_attack": 79,
+          "sp_defense": 79,
+          "speed": 99,
+          "moves": [
+            { "name": "FEATHERDANCE", "pp": 15 },
+            { "name": "WING ATTACK", "pp": 35 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "RHYHORN",
+          "nickname": "RHYHORN",
+          "level": 45,
+          "hp": 135,
+          "max_hp": 135,
+          "type1": "Ground",
+          "type2": "Rock",
+          "ability": "Lightning Rod",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 89,
+          "defense": 98,
+          "sp_attack": 44,
+          "sp_defense": 36,
+          "speed": 35,
+          "moves": [
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "HORN DRILL", "pp": 5 },
+            { "name": "ROCK BLAST", "pp": 10 },
+            { "name": "FURY ATTACK", "pp": 20 }
+          ]
+        },
+        {
+          "species": "GROWLITHE",
+          "nickname": "GROWLITHE",
+          "level": 45,
+          "hp": 112,
+          "max_hp": 112,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 76,
+          "defense": 47,
+          "sp_attack": 76,
+          "sp_defense": 58,
+          "speed": 73,
+          "moves": [
+            { "name": "FLAME WHEEL", "pp": 25 },
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "LEER", "pp": 30 },
+            { "name": "AGILITY", "pp": 30 }
+          ]
+        },
+        {
+          "species": "EXEGGCUTE",
+          "nickname": "EXEGGCUTE",
+          "level": 45,
+          "hp": 117,
+          "max_hp": 117,
+          "type1": "Grass",
+          "type2": "Psychic",
+          "ability": "Chlorophyll",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 49,
+          "defense": 93,
+          "sp_attack": 60,
+          "sp_defense": 53,
+          "speed": 49,
+          "moves": [
+            { "name": "SOLARBEAM", "pp": 10 },
+            { "name": "SLEEP POWDER", "pp": 15 },
+            { "name": "POISONPOWDER", "pp": 35 },
+            { "name": "STUN SPORE", "pp": 30 }
+          ]
+        },
+        {
+          "species": "ALAKAZAM",
+          "nickname": "ALAKAZAM",
+          "level": 47,
+          "hp": 117,
+          "max_hp": 117,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 66,
+          "defense": 55,
+          "sp_attack": 126,
+          "sp_defense": 93,
+          "speed": 126,
+          "moves": [
+            { "name": "PSYCHIC", "pp": 10 },
+            { "name": "CALM MIND", "pp": 20 },
+            { "name": "FUTURE SIGHT", "pp": 15 },
+            { "name": "DISABLE", "pp": 20 }
+          ]
+        },
+        {
+          "species": "BLASTOISE",
+          "nickname": "BLASTOISE",
+          "level": 53,
+          "hp": 162,
+          "max_hp": 162,
+          "type1": "Water",
+          "type2": "None",
+          "ability": "Torrent",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 97,
+          "defense": 138,
+          "sp_attack": 111,
+          "sp_defense": 132,
+          "speed": 103,
+          "moves": [
+            { "name": "WATER GUN", "pp": 25 },
+            { "name": "RAIN DANCE", "pp": 5 },
+            { "name": "BITE", "pp": 25 },
+            { "name": "RAPID SPIN", "pp": 40 }
+          ]
+        }
+      ],
+      "squirtle": [
+        {
+          "species": "PIDGEOT",
+          "nickname": "PIDGEOT",
+          "level": 47,
+          "hp": 143,
+          "max_hp": 143,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 88,
+          "defense": 83,
+          "sp_attack": 79,
+          "sp_defense": 79,
+          "speed": 99,
+          "moves": [
+            { "name": "FEATHERDANCE", "pp": 15 },
+            { "name": "WING ATTACK", "pp": 35 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "RHYHORN",
+          "nickname": "RHYHORN",
+          "level": 45,
+          "hp": 135,
+          "max_hp": 135,
+          "type1": "Ground",
+          "type2": "Rock",
+          "ability": "Lightning Rod",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 89,
+          "defense": 98,
+          "sp_attack": 44,
+          "sp_defense": 36,
+          "speed": 35,
+          "moves": [
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "HORN DRILL", "pp": 5 },
+            { "name": "ROCK BLAST", "pp": 10 },
+            { "name": "FURY ATTACK", "pp": 20 }
+          ]
+        },
+        {
+          "species": "GYARADOS",
+          "nickname": "GYARADOS",
+          "level": 45,
+          "hp": 148,
+          "max_hp": 148,
+          "type1": "Water",
+          "type2": "Flying",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 125,
+          "defense": 92,
+          "sp_attack": 60,
+          "sp_defense": 103,
+          "speed": 86,
+          "moves": [
+            { "name": "HYDRO PUMP", "pp": 5 },
+            { "name": "TWISTER", "pp": 20 },
+            { "name": "LEER", "pp": 30 },
+            { "name": "RAIN DANCE", "pp": 5 }
+          ]
+        },
+        {
+          "species": "GROWLITHE",
+          "nickname": "GROWLITHE",
+          "level": 45,
+          "hp": 112,
+          "max_hp": 112,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 76,
+          "defense": 53,
+          "sp_attack": 76,
+          "sp_defense": 58,
+          "speed": 67,
+          "moves": [
+            { "name": "FLAME WHEEL", "pp": 25 },
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "LEER", "pp": 30 },
+            { "name": "AGILITY", "pp": 30 }
+          ]
+        },
+        {
+          "species": "ALAKAZAM",
+          "nickname": "ALAKAZAM",
+          "level": 47,
+          "hp": 117,
+          "max_hp": 117,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 54,
+          "defense": 55,
+          "sp_attack": 140,
+          "sp_defense": 102,
+          "speed": 126,
+          "moves": [
+            { "name": "PSYCHIC", "pp": 10 },
+            { "name": "CALM MIND", "pp": 20 },
+            { "name": "FUTURE SIGHT", "pp": 15 },
+            { "name": "DISABLE", "pp": 20 }
+          ]
+        },
+        {
+          "species": "VENUSAUR",
+          "nickname": "VENUSAUR",
+          "level": 53,
+          "hp": 163,
+          "max_hp": 163,
+          "type1": "Grass",
+          "type2": "Poison",
+          "ability": "Overgrow",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 96,
+          "defense": 108,
+          "sp_attack": 126,
+          "sp_defense": 138,
+          "speed": 105,
+          "moves": [
+            { "name": "RAZOR LEAF", "pp": 25 },
+            { "name": "SWEET SCENT", "pp": 20 },
+            { "name": "GROWTH", "pp": 40 },
+            { "name": "SYNTHESIS", "pp": 5 }
+          ]
+        }
+      ],
+      "bulbasaur": [
+        {
+          "species": "PIDGEOT",
+          "nickname": "PIDGEOT",
+          "level": 47,
+          "hp": 143,
+          "max_hp": 143,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 88,
+          "defense": 83,
+          "sp_attack": 79,
+          "sp_defense": 79,
+          "speed": 99,
+          "moves": [
+            { "name": "FEATHERDANCE", "pp": 15 },
+            { "name": "WING ATTACK", "pp": 35 },
+            { "name": "GUST", "pp": 35 },
+            { "name": "QUICK ATTACK", "pp": 30 }
+          ]
+        },
+        {
+          "species": "RHYHORN",
+          "nickname": "RHYHORN",
+          "level": 45,
+          "hp": 135,
+          "max_hp": 135,
+          "type1": "Ground",
+          "type2": "Rock",
+          "ability": "Lightning Rod",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 89,
+          "defense": 98,
+          "sp_attack": 44,
+          "sp_defense": 36,
+          "speed": 35,
+          "moves": [
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "HORN DRILL", "pp": 5 },
+            { "name": "ROCK BLAST", "pp": 10 },
+            { "name": "FURY ATTACK", "pp": 20 }
+          ]
+        },
+        {
+          "species": "EXEGGCUTE",
+          "nickname": "EXEGGCUTE",
+          "level": 45,
+          "hp": 117,
+          "max_hp": 117,
+          "type1": "Grass",
+          "type2": "Psychic",
+          "ability": "Chlorophyll",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 49,
+          "defense": 76,
+          "sp_attack": 73,
+          "sp_defense": 53,
+          "speed": 49,
+          "moves": [
+            { "name": "SOLARBEAM", "pp": 10 },
+            { "name": "SLEEP POWDER", "pp": 15 },
+            { "name": "POISONPOWDER", "pp": 35 },
+            { "name": "STUN SPORE", "pp": 30 }
+          ]
+        },
+        {
+          "species": "GYARADOS",
+          "nickname": "GYARADOS",
+          "level": 45,
+          "hp": 148,
+          "max_hp": 148,
+          "type1": "Water",
+          "type2": "Flying",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 112,
+          "defense": 92,
+          "sp_attack": 67,
+          "sp_defense": 103,
+          "speed": 86,
+          "moves": [
+            { "name": "HYDRO PUMP", "pp": 5 },
+            { "name": "TWISTER", "pp": 20 },
+            { "name": "LEER", "pp": 30 },
+            { "name": "RAIN DANCE", "pp": 5 }
+          ]
+        },
+        {
+          "species": "ALAKAZAM",
+          "nickname": "ALAKAZAM",
+          "level": 47,
+          "hp": 117,
+          "max_hp": 117,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 60,
+          "defense": 55,
+          "sp_attack": 140,
+          "sp_defense": 93,
+          "speed": 126,
+          "moves": [
+            { "name": "PSYCHIC", "pp": 10 },
+            { "name": "CALM MIND", "pp": 20 },
+            { "name": "FUTURE SIGHT", "pp": 15 },
+            { "name": "DISABLE", "pp": 20 }
+          ]
+        },
+        {
+          "species": "CHARIZARD",
+          "nickname": "CHARIZARD",
+          "level": 53,
+          "hp": 161,
+          "max_hp": 161,
+          "type1": "Fire",
+          "type2": "Flying",
+          "ability": "Blaze",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 109,
+          "defense": 103,
+          "sp_attack": 136,
+          "sp_defense": 111,
+          "speed": 126,
+          "moves": [
+            { "name": "FLAMETHROWER", "pp": 15 },
+            { "name": "WING ATTACK", "pp": 35 },
+            { "name": "SLASH", "pp": 20 },
+            { "name": "SCARY FACE", "pp": 10 }
+          ]
+        }
+      ]
+    }
+  },
+  "lorelei": {
+    "name": "Elite Four LORELEI",
+    "where": "Pokemon League, Indigo Plateau",
+    "note": "Water and Ice, but JYNX is Ice and Psychic. Electric and Grass moves are 2x on DEWGONG, CLOYSTER, SLOWBRO and LAPRAS. Carries 2 FULL RESTORE.",
+    "party": [
+      {
+        "species": "DEWGONG",
+        "nickname": "DEWGONG",
+        "level": 52,
+        "hp": 171,
+        "max_hp": 171,
+        "type1": "Water",
+        "type2": "Ice",
+        "ability": "Thick Fat",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 93,
+        "defense": 103,
+        "sp_attack": 93,
+        "sp_defense": 119,
+        "speed": 93,
+        "moves": [
+          { "name": "ICE BEAM", "pp": 10 },
+          { "name": "SURF", "pp": 15 },
+          { "name": "HAIL", "pp": 10 },
+          { "name": "SAFEGUARD", "pp": 25 }
+        ]
+      },
+      {
+        "species": "CLOYSTER",
+        "nickname": "CLOYSTER",
+        "level": 51,
+        "hp": 127,
+        "max_hp": 127,
+        "type1": "Water",
+        "type2": "Ice",
+        "ability": "Shell Armor",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 117,
+        "defense": 203,
+        "sp_attack": 96,
+        "sp_defense": 72,
+        "speed": 91,
+        "moves": [
+          { "name": "SPIKES", "pp": 20 },
+          { "name": "PROTECT", "pp": 10 },
+          { "name": "HAIL", "pp": 10 },
+          { "name": "DIVE", "pp": 10 }
+        ]
+      },
+      {
+        "species": "SLOWBRO",
+        "nickname": "SLOWBRO",
+        "level": 52,
+        "hp": 176,
+        "max_hp": 176,
+        "type1": "Water",
+        "type2": "Psychic",
+        "ability": "Oblivious",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 107,
+        "defense": 135,
+        "sp_attack": 124,
+        "sp_defense": 103,
+        "speed": 45,
+        "moves": [
+          { "name": "ICE BEAM", "pp": 10 },
+          { "name": "SURF", "pp": 15 },
+          { "name": "AMNESIA", "pp": 20 },
+          { "name": "YAWN", "pp": 10 }
+        ]
+      },
+      {
+        "species": "JYNX",
+        "nickname": "JYNX",
+        "level": 54,
+        "hp": 150,
+        "max_hp": 150,
+        "type1": "Ice",
+        "type2": "Psychic",
+        "ability": "Oblivious",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 75,
+        "defense": 59,
+        "sp_attack": 145,
+        "sp_defense": 135,
+        "speed": 110,
+        "moves": [
+          { "name": "ICE PUNCH", "pp": 15 },
+          { "name": "DOUBLESLAP", "pp": 10 },
+          { "name": "LOVELY KISS", "pp": 10 },
+          { "name": "ATTRACT", "pp": 15 }
+        ]
+      },
+      {
+        "species": "LAPRAS",
+        "nickname": "LAPRAS",
+        "level": 54,
+        "hp": 220,
+        "max_hp": 220,
+        "type1": "Water",
+        "type2": "Ice",
+        "ability": "Water Absorb",
+        "held_item": "SITRUS BERRY",
+        "status": "OK",
+        "attack": 113,
+        "defense": 107,
+        "sp_attack": 101,
+        "sp_defense": 123,
+        "speed": 94,
+        "moves": [
+          { "name": "CONFUSE RAY", "pp": 10 },
+          { "name": "ICE BEAM", "pp": 10 },
+          { "name": "SURF", "pp": 15 },
+          { "name": "BODY SLAM", "pp": 15 }
+        ]
+      }
+    ]
+  },
+  "bruno": {
+    "name": "Elite Four BRUNO",
+    "where": "Pokemon League, Indigo Plateau",
+    "note": "Fighting and Rock. Water and Grass moves are 4x on both ONIX. Flying and Psychic moves are 2x on HITMONCHAN, HITMONLEE and MACHAMP. Carries 2 FULL RESTORE.",
+    "party": [
+      {
+        "species": "ONIX",
+        "nickname": "ONIX",
+        "level": 51,
+        "hp": 112,
+        "max_hp": 112,
+        "type1": "Rock",
+        "type2": "Ground",
+        "ability": "Rock Head",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 66,
+        "defense": 183,
+        "sp_attack": 50,
+        "sp_defense": 72,
+        "speed": 81,
+        "moves": [
+          { "name": "EARTHQUAKE", "pp": 10 },
+          { "name": "ROCK TOMB", "pp": 10 },
+          { "name": "IRON TAIL", "pp": 15 },
+          { "name": "ROAR", "pp": 20 }
+        ]
+      },
+      {
+        "species": "HITMONCHAN",
+        "nickname": "HITMONCHAN",
+        "level": 53,
+        "hp": 131,
+        "max_hp": 131,
+        "type1": "Fighting",
+        "type2": "None",
+        "ability": "Keen Eye",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 132,
+        "defense": 104,
+        "sp_attack": 58,
+        "sp_defense": 137,
+        "speed": 101,
+        "moves": [
+          { "name": "SKY UPPERCUT", "pp": 15 },
+          { "name": "MACH PUNCH", "pp": 30 },
+          { "name": "ROCK TOMB", "pp": 10 },
+          { "name": "COUNTER", "pp": 20 }
+        ]
+      },
+      {
+        "species": "HITMONLEE",
+        "nickname": "HITMONLEE",
+        "level": 53,
+        "hp": 131,
+        "max_hp": 131,
+        "type1": "Fighting",
+        "type2": "None",
+        "ability": "Limber",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 148,
+        "defense": 77,
+        "sp_attack": 58,
+        "sp_defense": 137,
+        "speed": 113,
+        "moves": [
+          { "name": "MEGA KICK", "pp": 5 },
+          { "name": "FORESIGHT", "pp": 40 },
+          { "name": "BRICK BREAK", "pp": 15 },
+          { "name": "FACADE", "pp": 20 }
+        ]
+      },
+      {
+        "species": "ONIX",
+        "nickname": "ONIX",
+        "level": 54,
+        "hp": 118,
+        "max_hp": 118,
+        "type1": "Rock",
+        "type2": "Ground",
+        "ability": "Rock Head",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 69,
+        "defense": 194,
+        "sp_attack": 47,
+        "sp_defense": 75,
+        "speed": 96,
+        "moves": [
+          { "name": "DOUBLE-EDGE", "pp": 15 },
+          { "name": "EARTHQUAKE", "pp": 10 },
+          { "name": "IRON TAIL", "pp": 15 },
+          { "name": "SAND TOMB", "pp": 15 }
+        ]
+      },
+      {
+        "species": "MACHAMP",
+        "nickname": "MACHAMP",
+        "level": 56,
+        "hp": 183,
+        "max_hp": 183,
+        "type1": "Fighting",
+        "type2": "None",
+        "ability": "Guts",
+        "held_item": "SITRUS BERRY",
+        "status": "OK",
+        "attack": 150,
+        "defense": 111,
+        "sp_attack": 103,
+        "sp_defense": 117,
+        "speed": 83,
+        "moves": [
+          { "name": "CROSS CHOP", "pp": 5 },
+          { "name": "BULK UP", "pp": 20 },
+          { "name": "SCARY FACE", "pp": 10 },
+          { "name": "ROCK TOMB", "pp": 10 }
+        ]
+      }
+    ]
+  },
+  "agatha": {
+    "name": "Elite Four AGATHA",
+    "where": "Pokemon League, Indigo Plateau",
+    "note": "Ghost and Poison. Normal and Fighting moves do nothing to GENGAR and HAUNTER, and their Levitate makes Ground moves miss. Psychic, Ghost and Dark moves are 2x on them. Carries 2 FULL RESTORE.",
+    "party": [
+      {
+        "species": "GENGAR",
+        "nickname": "GENGAR",
+        "level": 54,
+        "hp": 145,
+        "max_hp": 145,
+        "type1": "Ghost",
+        "type2": "Poison",
+        "ability": "Levitate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 100,
+        "defense": 86,
+        "sp_attack": 161,
+        "sp_defense": 102,
+        "speed": 126,
+        "moves": [
+          { "name": "SHADOW PUNCH", "pp": 20 },
+          { "name": "CONFUSE RAY", "pp": 10 },
+          { "name": "TOXIC", "pp": 10 },
+          { "name": "DOUBLE TEAM", "pp": 15 }
+        ]
+      },
+      {
+        "species": "GOLBAT",
+        "nickname": "GOLBAT",
+        "level": 54,
+        "hp": 161,
+        "max_hp": 161,
+        "type1": "Poison",
+        "type2": "Flying",
+        "ability": "Inner Focus",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 107,
+        "defense": 96,
+        "sp_attack": 91,
+        "sp_defense": 91,
+        "speed": 129,
+        "moves": [
+          { "name": "CONFUSE RAY", "pp": 10 },
+          { "name": "POISON FANG", "pp": 15 },
+          { "name": "AIR CUTTER", "pp": 25 },
+          { "name": "BITE", "pp": 25 }
+        ]
+      },
+      {
+        "species": "HAUNTER",
+        "nickname": "HAUNTER",
+        "level": 53,
+        "hp": 126,
+        "max_hp": 126,
+        "type1": "Ghost",
+        "type2": "Poison",
+        "ability": "Levitate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 73,
+        "defense": 68,
+        "sp_attack": 142,
+        "sp_defense": 86,
+        "speed": 108,
+        "moves": [
+          { "name": "HYPNOSIS", "pp": 20 },
+          { "name": "DREAM EATER", "pp": 15 },
+          { "name": "CURSE", "pp": 10 },
+          { "name": "MEAN LOOK", "pp": 5 }
+        ]
+      },
+      {
+        "species": "ARBOK",
+        "nickname": "ARBOK",
+        "level": 56,
+        "hp": 150,
+        "max_hp": 150,
+        "type1": "Poison",
+        "type2": "None",
+        "ability": "Intimidate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 117,
+        "defense": 108,
+        "sp_attack": 84,
+        "sp_defense": 110,
+        "speed": 111,
+        "moves": [
+          { "name": "SLUDGE BOMB", "pp": 10 },
+          { "name": "SCREECH", "pp": 40 },
+          { "name": "IRON TAIL", "pp": 15 },
+          { "name": "BITE", "pp": 25 }
+        ]
+      },
+      {
+        "species": "GENGAR",
+        "nickname": "GENGAR",
+        "level": 58,
+        "hp": 155,
+        "max_hp": 155,
+        "type1": "Ghost",
+        "type2": "Poison",
+        "ability": "Levitate",
+        "held_item": "SITRUS BERRY",
+        "status": "OK",
+        "attack": 87,
+        "defense": 92,
+        "sp_attack": 190,
+        "sp_defense": 109,
+        "speed": 150,
+        "moves": [
+          { "name": "SHADOW BALL", "pp": 15 },
+          { "name": "SLUDGE BOMB", "pp": 10 },
+          { "name": "HYPNOSIS", "pp": 20 },
+          { "name": "NIGHTMARE", "pp": 15 }
+        ]
+      }
+    ]
+  },
+  "lance": {
+    "name": "Elite Four LANCE",
+    "where": "Pokemon League, Indigo Plateau",
+    "note": "Dragon and Flying. Ice moves are 4x on DRAGONITE and 2x on both DRAGONAIR and AERODACTYL. Electric moves are 4x on GYARADOS. All five know HYPER BEAM. Carries 2 FULL RESTORE.",
+    "party": [
+      {
+        "species": "GYARADOS",
+        "nickname": "GYARADOS",
+        "level": 56,
+        "hp": 189,
+        "max_hp": 189,
+        "type1": "Water",
+        "type2": "Flying",
+        "ability": "Intimidate",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 161,
+        "defense": 110,
+        "sp_attack": 97,
+        "sp_defense": 119,
+        "speed": 112,
+        "moves": [
+          { "name": "HYPER BEAM", "pp": 5 },
+          { "name": "DRAGON RAGE", "pp": 10 },
+          { "name": "TWISTER", "pp": 20 },
+          { "name": "BITE", "pp": 25 }
+        ]
+      },
+      {
+        "species": "DRAGONAIR",
+        "nickname": "DRAGONAIR",
+        "level": 54,
+        "hp": 146,
+        "max_hp": 146,
+        "type1": "Dragon",
+        "type2": "None",
+        "ability": "Shed Skin",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 111,
+        "defense": 91,
+        "sp_attack": 96,
+        "sp_defense": 96,
+        "speed": 96,
+        "moves": [
+          { "name": "HYPER BEAM", "pp": 5 },
+          { "name": "SAFEGUARD", "pp": 25 },
+          { "name": "DRAGON RAGE", "pp": 10 },
+          { "name": "OUTRAGE", "pp": 15 }
+        ]
+      },
+      {
+        "species": "DRAGONAIR",
+        "nickname": "DRAGONAIR",
+        "level": 54,
+        "hp": 146,
+        "max_hp": 146,
+        "type1": "Dragon",
+        "type2": "None",
+        "ability": "Shed Skin",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 111,
+        "defense": 91,
+        "sp_attack": 96,
+        "sp_defense": 96,
+        "speed": 96,
+        "moves": [
+          { "name": "HYPER BEAM", "pp": 5 },
+          { "name": "SAFEGUARD", "pp": 25 },
+          { "name": "THUNDER WAVE", "pp": 20 },
+          { "name": "OUTRAGE", "pp": 15 }
+        ]
+      },
+      {
+        "species": "AERODACTYL",
+        "nickname": "AERODACTYL",
+        "level": 58,
+        "hp": 178,
+        "max_hp": 178,
+        "type1": "Rock",
+        "type2": "Flying",
+        "ability": "Rock Head",
+        "held_item": "None",
+        "status": "OK",
+        "attack": 129,
+        "defense": 106,
+        "sp_attack": 92,
+        "sp_defense": 109,
+        "speed": 173,
+        "moves": [
+          { "name": "HYPER BEAM", "pp": 5 },
+          { "name": "ANCIENTPOWER", "pp": 5 },
+          { "name": "WING ATTACK", "pp": 35 },
+          { "name": "SCARY FACE", "pp": 10 }
+        ]
+      },
+      {
+        "species": "DRAGONITE",
+        "nickname": "DRAGONITE",
+        "level": 60,
+        "hp": 197,
+        "max_hp": 197,
+        "type1": "Dragon",
+        "type2": "Flying",
+        "ability": "Inner Focus",
+        "held_item": "SITRUS BERRY",
+        "status": "OK",
+        "attack": 183,
+        "defense": 137,
+        "sp_attack": 143,
+        "sp_defense": 157,
+        "speed": 107,
+        "moves": [
+          { "name": "HYPER BEAM", "pp": 5 },
+          { "name": "SAFEGUARD", "pp": 25 },
+          { "name": "OUTRAGE", "pp": 15 },
+          { "name": "WING ATTACK", "pp": 35 }
+        ]
+      }
+    ]
+  },
+  "champion": {
+    "name": "Champion RIVAL",
+    "where": "Pokemon League, Indigo Plateau",
+    "varies_by": "starter",
+    "note": "The last fight of the story, in the Champion's room. Whichever starter you took he has PIDGEOT, ALAKAZAM, RHYDON. Carries 4 FULL RESTORE.",
+    "parties": {
+      "charmander": [
+        {
+          "species": "PIDGEOT",
+          "nickname": "PIDGEOT",
+          "level": 59,
+          "hp": 185,
+          "max_hp": 185,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 117,
+          "defense": 111,
+          "sp_attack": 105,
+          "sp_defense": 105,
+          "speed": 130,
+          "moves": [
+            { "name": "AERIAL ACE", "pp": 20 },
+            { "name": "FEATHERDANCE", "pp": 15 },
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "WHIRLWIND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "ALAKAZAM",
+          "nickname": "ALAKAZAM",
+          "level": 57,
+          "hp": 147,
+          "max_hp": 147,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 71,
+          "defense": 73,
+          "sp_attack": 176,
+          "sp_defense": 130,
+          "speed": 159,
+          "moves": [
+            { "name": "PSYCHIC", "pp": 10 },
+            { "name": "FUTURE SIGHT", "pp": 15 },
+            { "name": "RECOVER", "pp": 20 },
+            { "name": "REFLECT", "pp": 20 }
+          ]
+        },
+        {
+          "species": "RHYDON",
+          "nickname": "RHYDON",
+          "level": 59,
+          "hp": 211,
+          "max_hp": 211,
+          "type1": "Ground",
+          "type2": "Rock",
+          "ability": "Lightning Rod",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 176,
+          "defense": 147,
+          "sp_attack": 83,
+          "sp_defense": 76,
+          "speed": 70,
+          "moves": [
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "EARTHQUAKE", "pp": 10 },
+            { "name": "ROCK TOMB", "pp": 10 },
+            { "name": "SCARY FACE", "pp": 10 }
+          ]
+        },
+        {
+          "species": "ARCANINE",
+          "nickname": "ARCANINE",
+          "level": 59,
+          "hp": 193,
+          "max_hp": 193,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 137,
+          "defense": 128,
+          "sp_attack": 141,
+          "sp_defense": 117,
+          "speed": 135,
+          "moves": [
+            { "name": "EXTREMESPEED", "pp": 5 },
+            { "name": "FLAMETHROWER", "pp": 15 },
+            { "name": "ROAR", "pp": 20 },
+            { "name": "BITE", "pp": 25 }
+          ]
+        },
+        {
+          "species": "EXEGGUTOR",
+          "nickname": "EXEGGUTOR",
+          "level": 61,
+          "hp": 205,
+          "max_hp": 205,
+          "type1": "Grass",
+          "type2": "Psychic",
+          "ability": "Chlorophyll",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 152,
+          "defense": 127,
+          "sp_attack": 176,
+          "sp_defense": 103,
+          "speed": 81,
+          "moves": [
+            { "name": "GIGA DRAIN", "pp": 5 },
+            { "name": "EGG BOMB", "pp": 10 },
+            { "name": "SLEEP POWDER", "pp": 15 },
+            { "name": "LIGHT SCREEN", "pp": 30 }
+          ]
+        },
+        {
+          "species": "BLASTOISE",
+          "nickname": "BLASTOISE",
+          "level": 63,
+          "hp": 192,
+          "max_hp": 192,
+          "type1": "Water",
+          "type2": "None",
+          "ability": "Torrent",
+          "held_item": "SITRUS BERRY",
+          "status": "OK",
+          "attack": 141,
+          "defense": 150,
+          "sp_attack": 131,
+          "sp_defense": 140,
+          "speed": 122,
+          "moves": [
+            { "name": "HYDRO PUMP", "pp": 5 },
+            { "name": "RAIN DANCE", "pp": 5 },
+            { "name": "SKULL BASH", "pp": 15 },
+            { "name": "BITE", "pp": 25 }
+          ]
+        }
+      ],
+      "squirtle": [
+        {
+          "species": "PIDGEOT",
+          "nickname": "PIDGEOT",
+          "level": 59,
+          "hp": 185,
+          "max_hp": 185,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 117,
+          "defense": 111,
+          "sp_attack": 105,
+          "sp_defense": 105,
+          "speed": 130,
+          "moves": [
+            { "name": "AERIAL ACE", "pp": 20 },
+            { "name": "FEATHERDANCE", "pp": 15 },
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "WHIRLWIND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "ALAKAZAM",
+          "nickname": "ALAKAZAM",
+          "level": 57,
+          "hp": 147,
+          "max_hp": 147,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 71,
+          "defense": 73,
+          "sp_attack": 176,
+          "sp_defense": 130,
+          "speed": 159,
+          "moves": [
+            { "name": "PSYCHIC", "pp": 10 },
+            { "name": "FUTURE SIGHT", "pp": 15 },
+            { "name": "RECOVER", "pp": 20 },
+            { "name": "REFLECT", "pp": 20 }
+          ]
+        },
+        {
+          "species": "RHYDON",
+          "nickname": "RHYDON",
+          "level": 59,
+          "hp": 211,
+          "max_hp": 211,
+          "type1": "Ground",
+          "type2": "Rock",
+          "ability": "Lightning Rod",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 176,
+          "defense": 147,
+          "sp_attack": 83,
+          "sp_defense": 76,
+          "speed": 70,
+          "moves": [
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "EARTHQUAKE", "pp": 10 },
+            { "name": "ROCK TOMB", "pp": 10 },
+            { "name": "SCARY FACE", "pp": 10 }
+          ]
+        },
+        {
+          "species": "GYARADOS",
+          "nickname": "GYARADOS",
+          "level": 59,
+          "hp": 199,
+          "max_hp": 199,
+          "type1": "Water",
+          "type2": "Flying",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 153,
+          "defense": 127,
+          "sp_attack": 94,
+          "sp_defense": 141,
+          "speed": 118,
+          "moves": [
+            { "name": "HYDRO PUMP", "pp": 5 },
+            { "name": "DRAGON RAGE", "pp": 10 },
+            { "name": "BITE", "pp": 25 },
+            { "name": "THRASH", "pp": 20 }
+          ]
+        },
+        {
+          "species": "ARCANINE",
+          "nickname": "ARCANINE",
+          "level": 61,
+          "hp": 199,
+          "max_hp": 199,
+          "type1": "Fire",
+          "type2": "None",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 158,
+          "defense": 121,
+          "sp_attack": 159,
+          "sp_defense": 108,
+          "speed": 139,
+          "moves": [
+            { "name": "EXTREMESPEED", "pp": 5 },
+            { "name": "FLAMETHROWER", "pp": 15 },
+            { "name": "ROAR", "pp": 20 },
+            { "name": "BITE", "pp": 25 }
+          ]
+        },
+        {
+          "species": "VENUSAUR",
+          "nickname": "VENUSAUR",
+          "level": 63,
+          "hp": 193,
+          "max_hp": 193,
+          "type1": "Grass",
+          "type2": "Poison",
+          "ability": "Overgrow",
+          "held_item": "SITRUS BERRY",
+          "status": "OK",
+          "attack": 127,
+          "defense": 129,
+          "sp_attack": 165,
+          "sp_defense": 135,
+          "speed": 125,
+          "moves": [
+            { "name": "SOLARBEAM", "pp": 10 },
+            { "name": "SYNTHESIS", "pp": 5 },
+            { "name": "SUNNY DAY", "pp": 5 },
+            { "name": "GROWTH", "pp": 40 }
+          ]
+        }
+      ],
+      "bulbasaur": [
+        {
+          "species": "PIDGEOT",
+          "nickname": "PIDGEOT",
+          "level": 59,
+          "hp": 185,
+          "max_hp": 185,
+          "type1": "Normal",
+          "type2": "Flying",
+          "ability": "Keen Eye",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 117,
+          "defense": 111,
+          "sp_attack": 105,
+          "sp_defense": 105,
+          "speed": 130,
+          "moves": [
+            { "name": "AERIAL ACE", "pp": 20 },
+            { "name": "FEATHERDANCE", "pp": 15 },
+            { "name": "SAND-ATTACK", "pp": 15 },
+            { "name": "WHIRLWIND", "pp": 20 }
+          ]
+        },
+        {
+          "species": "ALAKAZAM",
+          "nickname": "ALAKAZAM",
+          "level": 57,
+          "hp": 147,
+          "max_hp": 147,
+          "type1": "Psychic",
+          "type2": "None",
+          "ability": "Synchronize",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 71,
+          "defense": 73,
+          "sp_attack": 176,
+          "sp_defense": 130,
+          "speed": 159,
+          "moves": [
+            { "name": "PSYCHIC", "pp": 10 },
+            { "name": "FUTURE SIGHT", "pp": 15 },
+            { "name": "RECOVER", "pp": 20 },
+            { "name": "REFLECT", "pp": 20 }
+          ]
+        },
+        {
+          "species": "RHYDON",
+          "nickname": "RHYDON",
+          "level": 59,
+          "hp": 211,
+          "max_hp": 211,
+          "type1": "Ground",
+          "type2": "Rock",
+          "ability": "Lightning Rod",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 176,
+          "defense": 147,
+          "sp_attack": 83,
+          "sp_defense": 76,
+          "speed": 70,
+          "moves": [
+            { "name": "TAKE DOWN", "pp": 20 },
+            { "name": "EARTHQUAKE", "pp": 10 },
+            { "name": "ROCK TOMB", "pp": 10 },
+            { "name": "SCARY FACE", "pp": 10 }
+          ]
+        },
+        {
+          "species": "EXEGGUTOR",
+          "nickname": "EXEGGUTOR",
+          "level": 59,
+          "hp": 199,
+          "max_hp": 199,
+          "type1": "Grass",
+          "type2": "Psychic",
+          "ability": "Chlorophyll",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 135,
+          "defense": 123,
+          "sp_attack": 153,
+          "sp_defense": 99,
+          "speed": 96,
+          "moves": [
+            { "name": "GIGA DRAIN", "pp": 5 },
+            { "name": "EGG BOMB", "pp": 10 },
+            { "name": "SLEEP POWDER", "pp": 15 },
+            { "name": "LIGHT SCREEN", "pp": 30 }
+          ]
+        },
+        {
+          "species": "GYARADOS",
+          "nickname": "GYARADOS",
+          "level": 61,
+          "hp": 205,
+          "max_hp": 205,
+          "type1": "Water",
+          "type2": "Flying",
+          "ability": "Intimidate",
+          "held_item": "None",
+          "status": "OK",
+          "attack": 193,
+          "defense": 120,
+          "sp_attack": 97,
+          "sp_defense": 145,
+          "speed": 109,
+          "moves": [
+            { "name": "HYDRO PUMP", "pp": 5 },
+            { "name": "DRAGON RAGE", "pp": 10 },
+            { "name": "BITE", "pp": 25 },
+            { "name": "THRASH", "pp": 20 }
+          ]
+        },
+        {
+          "species": "CHARIZARD",
+          "nickname": "CHARIZARD",
+          "level": 63,
+          "hp": 190,
+          "max_hp": 190,
+          "type1": "Fire",
+          "type2": "Flying",
+          "ability": "Blaze",
+          "held_item": "SITRUS BERRY",
+          "status": "OK",
+          "attack": 117,
+          "defense": 122,
+          "sp_attack": 161,
+          "sp_defense": 144,
+          "speed": 150,
+          "moves": [
+            { "name": "FIRE BLAST", "pp": 5 },
+            { "name": "AERIAL ACE", "pp": 20 },
+            { "name": "SLASH", "pp": 20 },
+            { "name": "FIRE SPIN", "pp": 15 }
           ]
         }
       ]
