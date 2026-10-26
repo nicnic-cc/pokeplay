@@ -192,7 +192,8 @@ BATTLE_CURSORS = 0x02023FF8
 
 # Screens a battle opens over itself, by callback2 (LeafGreen v1.1). The battle
 # message buffer does not change under them, so only the screen id shows them.
-BATTLE_MENUS = {"08107F31": "bag", "0811EBF1": "party menu",
+PARTY_SCREEN = "0811EBF1"  # the party menu's callback2, in battle and on the map
+BATTLE_MENUS = {"08107F31": "bag", PARTY_SCREEN: "party menu",
                 SUMMARY_CALLBACK: "summary screen"}
 BATTLE_MAIN = "08011115"
 
@@ -227,7 +228,7 @@ FIELD_MENUS = {
     "0808CDAD": ("the PC's POKéMON Storage box",
                  "B, then B again at \"Continue BOX operations?\" closes it"),
     "08102525": ("the POKéDEX", "B closes it"),
-    "0811EBF1": ("the party menu", "B closes it"),
+    PARTY_SCREEN: ("the party menu", "B closes it"),
     SUMMARY_CALLBACK: ("a Pokemon's summary", "B goes back to the party menu, and B again closes that"),
     "08107F31": ("the bag", "B closes it"),
     "08089059": ("the TRAINER CARD", "B closes it"),
@@ -287,6 +288,23 @@ def sendOutMenu(client, menu: str | None) -> bool:
         return client.peek(PARTY_MENU_ACTION, 1)[0] == PARTY_ACTION_SEND_OUT
     except (MGBAError, ValueError, IndexError):
         return False
+
+
+def partySubmenu(client, callback2: str | None) -> dict | None:
+    """The one Pokemon's menu an A on the party list opens (SHIFT / SUMMARY in battle, SUMMARY / ITEM on the map),
+    from menus.read. The party list itself is no sMenu, so a menu read on the party screen is this one. callback2
+    stays on the party screen under it, so nothing else tells it from the list, and a B on it looked lost."""
+    if callback2 != PARTY_SCREEN:
+        return None
+    try:
+        return menus.read(client)
+    except (MGBAError, ValueError, IndexError, struct.error):
+        return None
+
+
+def partyMenuLine(menu: dict) -> str:
+    return (f"a Pokemon's own menu is open on the party list: {menus.describe(menu)}. A picks the line the cursor "
+            "is on, and B goes back to the party list")
 
 
 # gBattlescriptCurrInstr (LeafGreen v1.1, measured): the battle script waits with it on its yesnobox, or just past
@@ -1206,6 +1224,8 @@ class Actions:
                 after = self._menuSettled(after)
             if not after["battle"]:
                 return " - the battle is over"
+            if submenu := partySubmenu(self.client, PARTY_SCREEN if after["menu"] == "party menu" else None):
+                return f" - {partyMenuLine(submenu)}"
             if after["menu"]:
                 return (f" - the {after['menu']} is open over the battle; "
                         + (SEND_OUT_HINT if sendOutMenu(self.client, after["menu"])
@@ -1286,6 +1306,8 @@ class Actions:
             closed = f" - {FIELD_MENUS.get(was, ('the full screen',))[0]} closed"
             return closed + ("; the menu it was opened from is back up" if self._boxUp()
                              else "; you are on the map again")
+        if submenu := partySubmenu(self.client, now):
+            return f" - {partyMenuLine(submenu)}"
         name, leave = FIELD_MENUS.get(now, ("a full screen over the map", "the screenshot shows it"))
         if now == was:
             return f" - still on {name}; the screenshot shows what the press did there. {leave[0].upper()}{leave[1:]}"
@@ -2756,6 +2778,7 @@ class Observation:
     foeCount: int = 0                   # a trainer's Pokemon, the balls the game shows
     foeLeft: int = 0                    # ...of those, how many can still fight
     sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
+    partyMenu: dict | None = None       # one Pokemon's menu open on the party list (partySubmenu)
     changeOffer: str = ""               # a trainer's offer to change Pokemon: "question", "list" (changeOffer) or ""
     nextFoe: str = ""                   # the Pokemon that trainer sends out next (nextFoe)
     balls: int = 0                      # Poke Balls in the bag, all kinds
@@ -2923,8 +2946,11 @@ class Observation:
                 ("  You are not on the map: walking, talking and `goto` do "
                  "nothing here. Look at the screenshot and use `press` for "
                  "what it asks.")])
+        if self.partyMenu:
+            leave = "B goes back to the party list, and B again closes that"
         return "\n".join([
             f"A FULL SCREEN IS OPEN OVER THE MAP: {name}.",
+            *([f"  On it, {partyMenuLine(self.partyMenu)}."] if self.partyMenu else []),
             (f"  You are not on the map: walking, talking and `goto` do nothing "
              f"until it is closed. {leave[0].upper()}{leave[1:]}."),
             (f"  The arrows only move around inside it. Left open for "
@@ -3081,10 +3107,12 @@ class Observation:
                              f"`switch <name>` sends that one in, B keeps {out} in. {self.nextFoe} comes out "
                              f"either way.")
             elif menu and self.learn is None:
-                lines.append(f"  The {menu} is open over the battle. Press B "
-                             "to back out to the battle menu.")
+                lines.append(f"  The {menu} is open over the battle." + (
+                    "" if self.partyMenu else " Press B to back out to the battle menu."))
             elif self.battleMessage:
                 lines.append(f'  The battle\'s text box says: "{self.battleMessage}"')
+            if menu and self.learn is None and self.partyMenu:
+                lines.append(f"  On it, {partyMenuLine(self.partyMenu)}.")
             if self.changeOffer == "question" and not menu:
                 lines.append(f"  The trainer is about to send out {self.nextFoe}, and you may change Pokemon "
                              f"before it does. `no` keeps {out} in, `switch <name>` sends that one in instead, "
@@ -3897,6 +3925,7 @@ class PlayerAI:
                 obs.dialogText, obs.dialogTextLive = dialog.drawn(self.client), False
         if not inBattle and not obs.namingOpen and not obs.menuScreen:
             obs.menu = self.actions._readMenu()
+        obs.partyMenu = partySubmenu(self.client, screen.get("callback2"))
         # Counted through the PC's own menu: the box and it hand the player back and forth.
         self._menuTurns = self._menuTurns + 1 if obs.menuScreen or obs.held or obs.menu else 0
 

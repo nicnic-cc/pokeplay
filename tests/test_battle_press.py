@@ -252,6 +252,20 @@ def test_the_list_yes_opens_says_who_it_is_choosing_for():
     assert "choosing who faces DROWZEE" in text and "B keeps NOODLE (VENUSAUR) in" in text, text
 
 
+def test_a_pokemons_menu_on_the_battle_party_list_is_named():
+    """An A on the list opens that Pokemon's SHIFT / SUMMARY menu, and the report read it as the list: one B looked lost."""
+    ai = newPlayer()
+    loadState(ai, "grunt_party_menu")  # saved with the first Pokemon's menu open
+    assert "[SHIFT] / SUMMARY / CANCEL" in report(ai)
+    back = play(ai, ["b"])
+    assert "party menu is open" in back and "SHIFT" not in back, back
+    assert "SHIFT" not in report(ai)
+    opened = play(ai, ["a"])
+    assert "[SHIFT] / SUMMARY / CANCEL" in opened and "B goes back to the party list" in opened, opened
+    text = report(ai)
+    assert "[SHIFT] / SUMMARY / CANCEL" in text and "B goes back to the party list" in text, text
+
+
 @pytest.mark.parametrize("button", ["a", "b"])
 def test_either_button_on_the_last_page_ends_the_battle(button):
     """B moves battle text like A: on the EXP page it starts the fade, which read as the same page said again."""

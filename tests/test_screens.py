@@ -256,6 +256,23 @@ def test_an_a_that_opens_a_full_screen_names_it(ai, state, taps, screen):
     assert f"{screen} is open" in result, result
 
 
+def test_a_pokemons_menu_on_the_field_party_list_is_named(ai):
+    """An A on the party list opens that Pokemon's own menu, still on the party menu's callback2: name it, and its B."""
+    load("pewter")
+    tapAll(ai, ["START"] + ["DOWN"] * 4 + ["A"], 0.5)
+    gametime.sleep(ai.client, 1.0)
+    ai.actions.observation = ai.observe()
+    opened = ai.actions.execute("press", ["a"])
+    assert "[SUMMARY] / ITEM / CANCEL" in opened and "B goes back to the party list" in opened, opened
+    obs = ai.observe()
+    text = obs.render(ai.cfg, [])
+    assert "[SUMMARY] / ITEM / CANCEL" in text and "B goes back to the party list" in text, text
+    ai.actions.observation = obs
+    back = ai.actions.execute("press", ["b"])
+    assert "the party menu" in back and "SUMMARY" not in back, back
+    assert "SUMMARY" not in ai.observe().render(ai.cfg, [])
+
+
 def test_an_a_that_fades_to_a_screen_not_in_field_menus_says_a_full_screen_is_open(ai):
     """The A on the item PC's WITHDRAW ITEM fades to its item list, an id FIELD_MENUS does not name: the
     press said the box was gone and the player could walk. Any id outside FIELD_SCREENS is a full screen."""
