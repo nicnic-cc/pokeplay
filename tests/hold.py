@@ -76,12 +76,12 @@ def holderStarting() -> bool:
 
 def ask(msg: dict) -> str:
     """Send one request to the holder; wait for it while it is still starting (pausing waits out the turn in flight)."""
-    end = time.time() + 240
+    end = time.time() + 240  # noqa: TID251 a wait on the holder process, not the game
     while not SOCK.exists():
-        if not (holderAlive() or holderStarting()) or time.time() > end:
+        if not (holderAlive() or holderStarting()) or time.time() > end:  # noqa: TID251
             tail = LOG.read_text()[-2000:] if LOG.exists() else ""
             sys.exit(f"no hold: start one with docker exec -d pp-test-1 python3 /repo/tests/hold.py start STATE\n{tail}")
-        time.sleep(0.5)
+        time.sleep(0.5)  # noqa: TID251
     with socket.socket(socket.AF_UNIX) as s:
         s.connect(str(SOCK))
         s.sendall(json.dumps(msg).encode() + b"\n")

@@ -1,3 +1,16 @@
 target-version = "py313"
 line-length = 120
 extend-exclude = [".research"]
+
+[lint]
+extend-select = ["TID251"]
+
+[lint.flake8-tidy-imports.banned-api]
+"time.sleep".msg = "A test waits on the game in game frames: gametime.sleep(client, seconds) or gametime.deadline(client, seconds). A wait on the runner, the page or the model is wall time: mark it # noqa: TID251 with why."
+"time.time".msg = "A test waits on the game in game frames: gametime.deadline(client, seconds). A wait on the runner, the page or the model is wall time: mark it # noqa: TID251 with why."
+"time.monotonic".msg = "A test waits on the game in game frames: gametime.deadline(client, seconds). A wait on the runner, the page or the model is wall time: mark it # noqa: TID251 with why."
+
+[lint.per-file-ignores]
+"harness/**" = ["TID251"]
+"web/**" = ["TID251"]
+"deploy/**" = ["TID251"]

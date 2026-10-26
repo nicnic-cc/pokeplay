@@ -80,7 +80,7 @@ def test_a_second_still_does_not_send_while_the_runner_is_unpaused(monkeypatch):
         return "OK"
 
     def turnEnds():
-        time.sleep(0.5)
+        time.sleep(0.5)  # noqa: TID251 a fake runner has no emulator
         world["busy"] = False
 
     monkeypatch.setattr(live, "runner", fakeRunner)
@@ -90,7 +90,8 @@ def test_a_second_still_does_not_send_while_the_runner_is_unpaused(monkeypatch):
     threads = [threading.Thread(target=first.still, args=("SAVE one",)),
                threading.Thread(target=second.still, args=("SAVE two",))]
     threads[0].start()
-    time.sleep(0.1)  # the second sees the runner already paused by the first, so it will not resume it itself
+    # the second sees the runner already paused by the first, so it will not resume it itself
+    time.sleep(0.1)  # noqa: TID251
     threads[1].start()
     for t in threads:
         t.join(10)

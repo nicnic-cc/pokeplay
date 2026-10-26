@@ -146,8 +146,8 @@ class FakeActions:
         return None  # no fake step fades to a full screen
 
     def _gameDeadline(self, seconds: float):
-        end = time.monotonic() + seconds  # no emulator, so no frames: wall time stands in
-        return lambda: time.monotonic() >= end
+        end = time.monotonic() + seconds  # no emulator, so no frames: wall time stands in  # noqa: TID251
+        return lambda: time.monotonic() >= end  # noqa: TID251
 
 
 def openBox() -> Conversation:

@@ -36,12 +36,12 @@ def runnerStatus() -> dict | None:
 
 def waitFor(check, timeout: float, what: str) -> dict:
     """Poll /status until check(status) holds; a model turn can take a while."""
-    end, status = time.time() + timeout, {}
-    while time.time() < end:
+    end, status = time.time() + timeout, {}  # noqa: TID251 a wait on the runner and the model, not the game
+    while time.time() < end:  # noqa: TID251
         status = api("/status")
         if check(status):
             return status
-        time.sleep(0.5)
+        time.sleep(0.5)  # noqa: TID251
     raise TimeoutError(f"timed out after {timeout}s waiting for {what}: {status}")
 
 
