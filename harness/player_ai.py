@@ -538,6 +538,10 @@ class Config:
     # Doing the same thing this many times with the same result is the loop the
     # objectives are meant to break; say so in the prompt when it happens.
     repeatAlert: int = 3
+    # The same game words this many times in this many turns, whatever the
+    # commands: a search whose every answer is the same (sameAnswer).
+    answerRepeats: int = 4
+    answerWindow: int = 20
 
     # Text-box handling, from RAM (ramBox). dialogTrustTurns: presses of A at a
     # frozen tile before the stuck guess warns it may not be a box at all.
@@ -3778,6 +3782,28 @@ class Watcher:
 
 
 
+# The game's words in a result: a box up now, or pages a press read. Not battle text: a battle repeats its lines.
+_ANSWER = re.compile(f'(?:{re.escape(dialog.SAYS)}|{re.escape(dialog.SAID)})("[^"]*"(?: / "[^"]*")*)')
+
+
+def sameAnswer(history: list, window: int, repeats: int) -> str:
+    """The fact that the game gave the same words repeats times or more in the last window turns, out of battle.
+
+    The other alerts need the same command again, but each can in Vermilion Gym was a different command with the
+    same answer, for 228 turns. Fact only, never what to do: fair information."""
+    recent = history[-window:]
+    said = [(e["action"], m.group(1)) for e in recent
+            if not e.get("inBattle") and (m := _ANSWER.search(e.get("result") or ""))]
+    if not said:
+        return ""
+    words, count = max(((w, sum(q == w for _, q in said)) for _, w in said), key=lambda wc: wc[1])
+    if count < repeats:
+        return ""
+    commands = len({a for a, q in said if q == words})
+    by = "the same command" if commands == 1 else f"{commands} different commands"
+    return f"The game has answered {words} {count} times in your last {len(recent)} turns, to {by}."
+
+
 class PlayerAI:
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -4387,7 +4413,7 @@ class PlayerAI:
                     f"row and nothing changed. Do something different - a "
                     f"different direction, a different command, or `note` what "
                     f"is blocking you.")
-        return self._oscillationAlert()
+        return self._oscillationAlert() or sameAnswer(self.history, self.cfg.answerWindow, self.cfg.answerRepeats)
 
     def _oscillationAlert(self) -> str:
         """Call out two commands undoing each other, turn after turn.

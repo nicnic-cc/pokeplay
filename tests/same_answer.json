@@ -1,0 +1,707 @@
+{
+ "_source": ".data/run.jsonl: loop = rows 9681-9720 (1-based), Vermilion Gym after the door opened; varied = rows 8151-8250, the 100-row span from 7411-9490 with the most text boxes that is no loop",
+ "loop": [
+  {
+   "action": "examine a trash can 1 up 2 right",
+   "result": "walked 2 step(s) to a trash can (1 up, 2 right) and pressed A - a text box is up and says: \"The second electric lock opened! The motorized door opened!\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a",
+   "result": "pressed A - the box moved on to part 2 of the same long message (its text is in the report). If the report shows a YES/NO question, answer it with `yes` or `no`; otherwise keep reading with A",
+   "inBattle": false
+  },
+  {
+   "action": "goto Lt Surge",
+   "result": "that didn't work: LEADER LT. SURGE is known but not reachable from here (no route found)",
+   "inBattle": false
+  },
+  {
+   "action": "goto Lt Surge",
+   "result": "that didn't work: LEADER LT. SURGE is known but not reachable from here (no route found)",
+   "inBattle": false
+  },
+  {
+   "action": "move right 1",
+   "result": "walked 1 tile(s) Right. Now on 9-6-VermilionCity_Gym at tile (8, 15).",
+   "inBattle": false
+  },
+  {
+   "action": "move right 1",
+   "result": "walked 1 tile(s) Right. Now on 9-6-VermilionCity_Gym at tile (9, 15).",
+   "inBattle": false
+  },
+  {
+   "action": "goto Lt Surge",
+   "result": "that didn't work: LEADER LT. SURGE is known but not reachable from here (no route found)",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 3 up 2 left",
+   "result": "walked 6 step(s) to a trash can (3 up, 2 left) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 2 up 3 left",
+   "result": "walked 4 step(s) to a trash can (2 up, 3 left) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 3 down 2 left",
+   "result": "walked 6 step(s) to a trash can (3 down, 2 left) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 1 up",
+   "result": "walked 0 step(s) to a trash can (1 up) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 1 down 2 right",
+   "result": "walked 2 step(s) to a trash can (1 down, 2 right) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 3 up 2 left",
+   "result": "walked 6 step(s) to a trash can (3 up, 2 left) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 1 down 4 right",
+   "result": "walked 8 step(s) to a trash can (1 down, 4 right) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 3 up",
+   "result": "walked 4 step(s) to a trash can (3 up) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 1 down 2 left",
+   "result": "walked 2 step(s) to a trash can (1 down, 2 left) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 1 up 2 left",
+   "result": "walked 6 step(s) to a trash can (1 up, 2 left) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 1 down 4 right",
+   "result": "walked 4 step(s) to a trash can (1 down, 4 right) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 1 down 2 right",
+   "result": "walked 2 step(s) to a trash can (1 down, 2 right) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 3 down 2 left",
+   "result": "walked 4 step(s) to a trash can (3 down, 2 left) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 1 up 4 right",
+   "result": "walked 4 step(s) to a trash can (1 up, 4 right) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 1 up 2 left",
+   "result": "walked 2 step(s) to a trash can (1 up, 2 left) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 3 down",
+   "result": "walked 4 step(s) to a trash can (3 down) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 1",
+   "result": "pressed A - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "examine a trash can 4 up 1 right",
+   "result": "walked 4 step(s) to a trash can (4 up, 1 right) and pressed A - a text box is up and says: \"Nope! There's only trash here.\"",
+   "inBattle": false
+  }
+ ],
+ "varied": [
+  {
+   "action": "talk",
+   "result": "walked 5 step(s) to a Clefairy and pressed A - a text box is up and says: \"Hiya! I'm a POKéMON... ...No I'm not! Call me BILL! I'm a true-blue POKéMANIAC! Hey! What's with that skeptical look? I'm not joshing you, pal. I screwed up an experiment and got combined with a PO...\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - a YES/NO menu is up, the cursor is on YES: answer it with `yes` or `no`",
+   "inBattle": false
+  },
+  {
+   "action": "yes",
+   "result": "answered YES",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x3 - the box said: \"Wait till I get inside the TELEPORTER. When I do, go to my PC and run the Cell Separation System.\" - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "wait 10",
+   "result": "waited 5s",
+   "inBattle": false
+  },
+  {
+   "action": "goto pc",
+   "result": "go to PC: arrived after 161 step(s) - reached target and pressed A. If a text box opened, keep pressing A until it is gone - the conversation is not finished yet",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - the PC's POKéMON Storage box is open, and you are not on the map until it closes; B, then B again at \"Continue BOX operations?\" closes it",
+   "inBattle": false
+  },
+  {
+   "action": "press b 2",
+   "result": "pressed B x2 - a text box is up and says: \"You can withdraw a POKéMON if you have any in a BOX.\" - a menu is up: [WITHDRAW POKéMON] / DEPOSIT POKéMON / MOVE POKéMON / MOVE ITEMS / SEE YA! (the cursor is on line 1 of 5, WITHDRAW POKéMON). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 5",
+   "result": "picked \"SEE YA!\" (line 5) - the box said: \"Which PC should be accessed?\" - a menu is up: [SOMEONE'S PC] / AAAAAAA's PC / PROF. OAK's PC / LOG OFF (the cursor is on line 1 of 4, SOMEONE'S PC). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 1",
+   "result": "picked \"SOMEONE'S PC\" (line 1) - the box said: \"Accessed Someone's PC.\" - the box is still up",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x3 - the PC's POKéMON Storage box is open, and you are not on the map until it closes; B, then B again at \"Continue BOX operations?\" closes it",
+   "inBattle": false
+  },
+  {
+   "action": "press b 2",
+   "result": "pressed B x2 - a text box is up and says: \"You can withdraw a POKéMON if you have any in a BOX.\" - a menu is up: [WITHDRAW POKéMON] / DEPOSIT POKéMON / MOVE POKéMON / MOVE ITEMS / SEE YA! (the cursor is on line 1 of 5, WITHDRAW POKéMON). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 5",
+   "result": "picked \"SEE YA!\" (line 5) - the box said: \"Which PC should be accessed?\" - a menu is up: [SOMEONE'S PC] / AAAAAAA's PC / PROF. OAK's PC / LOG OFF (the cursor is on line 1 of 4, SOMEONE'S PC). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 4",
+   "result": "picked \"LOG OFF\" (line 4) - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "goto Cerulean City",
+   "result": "go to Cerulean City: arrived after 12 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25",
+   "result": "go to Route 25: arrived after 91 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25 Sea Cottage",
+   "result": "go to Route 25 Sea Cottage: arrived after 69 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "talk Bill",
+   "result": "that didn't work: nobody on screen is called 'Bill'; on screen: a Clefairy",
+   "inBattle": false
+  },
+  {
+   "action": "talk",
+   "result": "walked 5 step(s) to a Clefairy and pressed A - a text box is up and says: \"Hiya! I'm a POKéMON... ...No I'm not! Call me BILL! I'm a true-blue POKéMANIAC! Hey! What's with that skeptical look? I'm not joshing you, pal. I screwed up an experiment and got combined with a PO...\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - a YES/NO menu is up, the cursor is on YES: answer it with `yes` or `no`",
+   "inBattle": false
+  },
+  {
+   "action": "yes",
+   "result": "answered YES",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x3 - the box said: \"Wait till I get inside the TELEPORTER. When I do, go to my PC and run the Cell Separation System.\" - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "wait 10",
+   "result": "waited 5s",
+   "inBattle": false
+  },
+  {
+   "action": "goto pc",
+   "result": "go to PC: arrived after 161 step(s) - reached target and pressed A. If a text box opened, keep pressing A until it is gone - the conversation is not finished yet",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - the PC's POKéMON Storage box is open, and you are not on the map until it closes; B, then B again at \"Continue BOX operations?\" closes it",
+   "inBattle": false
+  },
+  {
+   "action": "press b 2",
+   "result": "pressed B x2 - a text box is up and says: \"You can withdraw a POKéMON if you have any in a BOX.\" - a menu is up: [WITHDRAW POKéMON] / DEPOSIT POKéMON / MOVE POKéMON / MOVE ITEMS / SEE YA! (the cursor is on line 1 of 5, WITHDRAW POKéMON). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 5",
+   "result": "picked \"SEE YA!\" (line 5) - the box said: \"Which PC should be accessed?\" - a menu is up: [SOMEONE'S PC] / AAAAAAA's PC / PROF. OAK's PC / LOG OFF (the cursor is on line 1 of 4, SOMEONE'S PC). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 1",
+   "result": "picked \"SOMEONE'S PC\" (line 1) - the box said: \"Accessed Someone's PC.\" - the box is still up",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x3 - the PC's POKéMON Storage box is open, and you are not on the map until it closes; B, then B again at \"Continue BOX operations?\" closes it",
+   "inBattle": false
+  },
+  {
+   "action": "press b 2",
+   "result": "pressed B x2 - a text box is up and says: \"You can withdraw a POKéMON if you have any in a BOX.\" - a menu is up: [WITHDRAW POKéMON] / DEPOSIT POKéMON / MOVE POKéMON / MOVE ITEMS / SEE YA! (the cursor is on line 1 of 5, WITHDRAW POKéMON). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 5",
+   "result": "picked \"SEE YA!\" (line 5) - the box said: \"Which PC should be accessed?\" - a menu is up: [SOMEONE'S PC] / AAAAAAA's PC / PROF. OAK's PC / LOG OFF (the cursor is on line 1 of 4, SOMEONE'S PC). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 4",
+   "result": "picked \"LOG OFF\" (line 4) - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "goto Cerulean City",
+   "result": "go to Cerulean City: arrived after 12 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 4",
+   "result": "go to Route 4: arrived after 23 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Cerulean City",
+   "result": "go to Cerulean City: arrived after 1 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 4",
+   "result": "go to Route 4: arrived after 1 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Cerulean City",
+   "result": "go to Cerulean City: arrived after 1 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 24",
+   "result": "go to Route 24: arrived after 43 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25",
+   "result": "go to Route 25: arrived after 46 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25 Sea Cottage",
+   "result": "go to Route 25 Sea Cottage: arrived after 69 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "talk Bill",
+   "result": "that didn't work: nobody on screen is called 'Bill'; on screen: a Clefairy",
+   "inBattle": false
+  },
+  {
+   "action": "talk",
+   "result": "walked 5 step(s) to a Clefairy and pressed A - a text box is up and says: \"Hiya! I'm a POKéMON... ...No I'm not! Call me BILL! I'm a true-blue POKéMANIAC! Hey! What's with that skeptical look? I'm not joshing you, pal. I screwed up an experiment and got combined with a PO...\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - a YES/NO menu is up, the cursor is on YES: answer it with `yes` or `no`",
+   "inBattle": false
+  },
+  {
+   "action": "yes",
+   "result": "answered YES",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x3 - the box said: \"Wait till I get inside the TELEPORTER. When I do, go to my PC and run the Cell Separation System.\" - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "goto PC",
+   "result": "go to PC: arrived after 160 step(s) - reached target and pressed A. If a text box opened, keep pressing A until it is gone - the conversation is not finished yet",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - the PC's POKéMON Storage box is open, and you are not on the map until it closes; B, then B again at \"Continue BOX operations?\" closes it",
+   "inBattle": false
+  },
+  {
+   "action": "press b",
+   "result": "pressed B - still on the PC's POKéMON Storage box; the screenshot shows what the press did there. B, then B again at \"Continue BOX operations?\" closes it",
+   "inBattle": false
+  },
+  {
+   "action": "press b",
+   "result": "pressed B - a text box is up and says: \"You can withdraw a POKéMON if you have any in a BOX.\" - a menu is up: [WITHDRAW POKéMON] / DEPOSIT POKéMON / MOVE POKéMON / MOVE ITEMS / SEE YA! (the cursor is on line 1 of 5, WITHDRAW POKéMON). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 5",
+   "result": "picked \"SEE YA!\" (line 5) - the box said: \"Which PC should be accessed?\" - a menu is up: [SOMEONE'S PC] / AAAAAAA's PC / PROF. OAK's PC / LOG OFF (the cursor is on line 1 of 4, SOMEONE'S PC). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 1",
+   "result": "picked \"SOMEONE'S PC\" (line 1) - the box said: \"Accessed Someone's PC.\" - the box is still up",
+   "inBattle": false
+  },
+  {
+   "action": "press a",
+   "result": "pressed A - the box said: \"POKéMON Storage System opened.\" - the box is still up",
+   "inBattle": false
+  },
+  {
+   "action": "press b",
+   "result": "pressed B - the box said: \"You can withdraw a POKéMON if you have any in a BOX.\" - a menu is up: [WITHDRAW POKéMON] / DEPOSIT POKéMON / MOVE POKéMON / MOVE ITEMS / SEE YA! (the cursor is on line 1 of 5, WITHDRAW POKéMON). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 5",
+   "result": "picked \"SEE YA!\" (line 5) - the box said: \"Which PC should be accessed?\" - a menu is up: [SOMEONE'S PC] / AAAAAAA's PC / PROF. OAK's PC / LOG OFF (the cursor is on line 1 of 4, SOMEONE'S PC). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 4",
+   "result": "picked \"LOG OFF\" (line 4) - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "goto Cerulean City",
+   "result": "go to Cerulean City: arrived after 12 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 24",
+   "result": "go to Route 24: arrived after 45 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25",
+   "result": "go to Route 25: arrived after 46 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25 Sea Cottage",
+   "result": "go to Route 25 Sea Cottage: arrived after 69 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "talk Bill",
+   "result": "that didn't work: nobody on screen is called 'Bill'; on screen: a Clefairy",
+   "inBattle": false
+  },
+  {
+   "action": "talk",
+   "result": "walked 5 step(s) to a Clefairy and pressed A - a text box is up and says: \"Hiya! I'm a POKéMON... ...No I'm not! Call me BILL! I'm a true-blue POKéMANIAC! Hey! What's with that skeptical look? I'm not joshing you, pal. I screwed up an experiment and got combined with a PO...\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - a YES/NO menu is up, the cursor is on YES: answer it with `yes` or `no`",
+   "inBattle": false
+  },
+  {
+   "action": "yes",
+   "result": "answered YES",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x3 - the box said: \"Wait till I get inside the TELEPORTER. When I do, go to my PC and run the Cell Separation System.\" - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "wait 10",
+   "result": "waited 5s",
+   "inBattle": false
+  },
+  {
+   "action": "goto PC",
+   "result": "go to PC: arrived after 161 step(s) - reached target and pressed A. If a text box opened, keep pressing A until it is gone - the conversation is not finished yet",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - the PC's POKéMON Storage box is open, and you are not on the map until it closes; B, then B again at \"Continue BOX operations?\" closes it",
+   "inBattle": false
+  },
+  {
+   "action": "press b 2",
+   "result": "pressed B x2 - a text box is up and says: \"You can withdraw a POKéMON if you have any in a BOX.\" - a menu is up: [WITHDRAW POKéMON] / DEPOSIT POKéMON / MOVE POKéMON / MOVE ITEMS / SEE YA! (the cursor is on line 1 of 5, WITHDRAW POKéMON). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 5",
+   "result": "picked \"SEE YA!\" (line 5) - the box said: \"Which PC should be accessed?\" - a menu is up: [SOMEONE'S PC] / AAAAAAA's PC / PROF. OAK's PC / LOG OFF (the cursor is on line 1 of 4, SOMEONE'S PC). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 1",
+   "result": "picked \"SOMEONE'S PC\" (line 1) - the box said: \"Accessed Someone's PC.\" - the box is still up",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x3 - the PC's POKéMON Storage box is open, and you are not on the map until it closes; B, then B again at \"Continue BOX operations?\" closes it",
+   "inBattle": false
+  },
+  {
+   "action": "press b 2",
+   "result": "pressed B x2 - a text box is up and says: \"You can withdraw a POKéMON if you have any in a BOX.\" - a menu is up: [WITHDRAW POKéMON] / DEPOSIT POKéMON / MOVE POKéMON / MOVE ITEMS / SEE YA! (the cursor is on line 1 of 5, WITHDRAW POKéMON). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 5",
+   "result": "picked \"SEE YA!\" (line 5) - the box said: \"Which PC should be accessed?\" - a menu is up: [SOMEONE'S PC] / AAAAAAA's PC / PROF. OAK's PC / LOG OFF (the cursor is on line 1 of 4, SOMEONE'S PC). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 4",
+   "result": "picked \"LOG OFF\" (line 4) - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "goto Cerulean City",
+   "result": "go to Cerulean City: arrived after 12 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 24",
+   "result": "go to Route 24: arrived after 45 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25",
+   "result": "go to Route 25: arrived after 46 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25 Sea Cottage",
+   "result": "go to Route 25 Sea Cottage: arrived after 69 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "talk Bill",
+   "result": "that didn't work: nobody on screen is called 'Bill'; on screen: a Clefairy",
+   "inBattle": false
+  },
+  {
+   "action": "move right 1",
+   "result": "walked 1 tile(s) Right. Now on 30-0-Route25_SeaCottage at tile (8, 9).",
+   "inBattle": false
+  },
+  {
+   "action": "move right 1",
+   "result": "walked 1 tile(s) Right. Now on 30-0-Route25_SeaCottage at tile (9, 9).",
+   "inBattle": false
+  },
+  {
+   "action": "move up 1",
+   "result": "walked 1 tile(s) Up. Now on 30-0-Route25_SeaCottage at tile (9, 8).",
+   "inBattle": false
+  },
+  {
+   "action": "move up 1",
+   "result": "walked 1 tile(s) Up. Now on 30-0-Route25_SeaCottage at tile (9, 7).",
+   "inBattle": false
+  },
+  {
+   "action": "move right 1",
+   "result": "walked 1 tile(s) Right. Now on 30-0-Route25_SeaCottage at tile (10, 7).",
+   "inBattle": false
+  },
+  {
+   "action": "move right 1",
+   "result": "walked 1 tile(s) Right. Now on 30-0-Route25_SeaCottage at tile (11, 7).",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25",
+   "result": "go to Route 25: arrived after 8 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "goto Route 25 Sea Cottage",
+   "result": "go to Route 25 Sea Cottage: arrived after 1 step(s) - reached target",
+   "inBattle": false
+  },
+  {
+   "action": "talk Bill",
+   "result": "that didn't work: nobody on screen is called 'Bill'; on screen: a Clefairy",
+   "inBattle": false
+  },
+  {
+   "action": "talk",
+   "result": "walked 5 step(s) to a Clefairy and pressed A - a text box is up and says: \"Hiya! I'm a POKéMON... ...No I'm not! Call me BILL! I'm a true-blue POKéMANIAC! Hey! What's with that skeptical look? I'm not joshing you, pal. I screwed up an experiment and got combined with a PO...\"",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - a YES/NO menu is up, the cursor is on YES: answer it with `yes` or `no`",
+   "inBattle": false
+  },
+  {
+   "action": "yes",
+   "result": "answered YES",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x3 - the box said: \"Wait till I get inside the TELEPORTER. When I do, go to my PC and run the Cell Separation System.\" - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "wait 10",
+   "result": "waited 5s",
+   "inBattle": false
+  },
+  {
+   "action": "wait 10",
+   "result": "waited 5s",
+   "inBattle": false
+  },
+  {
+   "action": "goto PC",
+   "result": "go to PC: arrived after 160 step(s) - reached target and pressed A. If a text box opened, keep pressing A until it is gone - the conversation is not finished yet",
+   "inBattle": false
+  },
+  {
+   "action": "press a 10",
+   "result": "pressed A x5 - the PC's POKéMON Storage box is open, and you are not on the map until it closes; B, then B again at \"Continue BOX operations?\" closes it",
+   "inBattle": false
+  },
+  {
+   "action": "press b 2",
+   "result": "pressed B x2 - a text box is up and says: \"You can withdraw a POKéMON if you have any in a BOX.\" - a menu is up: [WITHDRAW POKéMON] / DEPOSIT POKéMON / MOVE POKéMON / MOVE ITEMS / SEE YA! (the cursor is on line 1 of 5, WITHDRAW POKéMON). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 5",
+   "result": "picked \"SEE YA!\" (line 5) - the box said: \"Which PC should be accessed?\" - a menu is up: [SOMEONE'S PC] / AAAAAAA's PC / PROF. OAK's PC / LOG OFF (the cursor is on line 1 of 4, SOMEONE'S PC). `pick <line>` picks a line by its words or number; up and down move the cursor, A picks the line it is on",
+   "inBattle": false
+  },
+  {
+   "action": "pick 4",
+   "result": "picked \"LOG OFF\" (line 4) - the text box is gone; you can walk again",
+   "inBattle": false
+  },
+  {
+   "action": "goto Cerulean City",
+   "result": "go to Cerulean City: arrived after 12 step(s) - reached target",
+   "inBattle": false
+  }
+ ]
+}
