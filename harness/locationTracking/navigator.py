@@ -33,6 +33,7 @@ Usage:
 import contextlib
 import io
 import os
+import struct
 import sys
 import time
 
@@ -42,6 +43,7 @@ from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, P
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import dialog
 import gametime
+import menus
 import npcs
 import tiles
 
@@ -58,9 +60,13 @@ TRAINER_FLAGS_END = 0x7FF
 STEP_DELTA = {'Up': (0, -1), 'Down': (0, 1), 'Left': (-1, 0), 'Right': (1, 0)}
 OPPOSITE = {'Up': 'Down', 'Down': 'Up', 'Left': 'Right', 'Right': 'Left'}
 
-# Bag/HM name -> field capability (only granted if the matching badge is held).
-HM_CAPABILITIES = {
-    'HM01': 'cut', 'HM03': 'surf', 'HM04': 'strength', 'HM06': 'rocksmash'}
+# Field capability -> (move a party member must know, badge flag the game checks): pokefirered party_menu.c checks
+# FLAG_BADGE01_GET + its FIELD_MOVE_ id. Only moves the walk performs are here: a plan across water with no one to
+# surf it walks into the shore and stops.
+FIELD_MOVES = {'cut': ('CUT', 0x821)}
+CUT_TREE = 95  # OBJ_EVENT_GFX_CUT_TREE
+YES_NO = ["YES", "NO"]
+CUT_TIME = 8.0  # game seconds from A at a tree to its removeobject: two pages, YES, "used CUT!", the animation
 
 # Consecutive blocked steps before we stop rather than burn the step budget.
 BLOCKED_LIMIT = 4
@@ -301,18 +307,19 @@ class Navigator:
         self._lastMap = mapName
 
     def inferCapabilities(self, gameState):
-        """Field-move capabilities from HMs in the bag, gated by badge count."""
+        """Field capabilities the game allows now: a party member knows the move and its badge is held."""
         caps = set()
-        if not gameState:
+        if not gameState or self.client is None:
             return caps
-        badges = gameState.get('player', {}).get('badges', 0)
-        bag = gameState.get('bag', {})
-        owned = {it['name'].split()[0] for it in bag.get('tms_hms', [])}
-        # Badges roughly gate HM use; require at least the n-th badge for each.
-        gate = {'cut': 1, 'surf': 5, 'strength': 4, 'rocksmash': 1}
-        for hm, cap in HM_CAPABILITIES.items():
-            if hm in owned and badges >= gate.get(cap, 8):
-                caps.add(cap)
+        known = {m.get('name') for mon in gameState.get('party') or [] for m in mon.get('moves') or []}
+        for cap, (move, flag) in FIELD_MOVES.items():
+            if move not in known:
+                continue
+            try:
+                if self.client.flags(flag, flag).get('set'):
+                    caps.add(cap)
+            except (MGBAError, ValueError):
+                pass
         return caps
 
     # ── movement primitives ───────────────────────────────────────────────
@@ -780,7 +787,9 @@ class Navigator:
             crowd = set()
             if ram:
                 shift = (curTile[0] - ram[2], curTile[1] - ram[3])
-                crowd = {(x + shift[0], y + shift[1]) for x, y in self.occupied(ram)}
+                # a tree the walk can cut is planned through like the grid's, not routed round like a person
+                trees = {p.tile for p in npcs.read(self.client, ram) if p.gfx == CUT_TREE} if 'cut' in caps else set()
+                crowd = {(x + shift[0], y + shift[1]) for x, y in self.occupied(ram) - trees}
             self.pf.avoid = {curMap: crowd}
             plan = planFn(curMap, curTile, caps)
             if not plan['found'] and crowd:
@@ -854,6 +863,11 @@ class Navigator:
             outcome = self._step(plan['directions'][0])
             steps += 1
             if outcome == 'blocked':
+                # a plan crosses a cut tree only with 'cut' in caps; the grid may say ground for one that grew
+                # back after a map load in this walk, so the object ahead decides
+                if 'cut' in caps and self._cutAhead(plan['directions'][0]):
+                    blocked = 0
+                    continue
                 blocked += 1
                 if self._boxUp():
                     return self._result("interrupted", description, steps,
@@ -876,6 +890,33 @@ class Navigator:
                 continue
             blocked = 0
         return self._result("gave_up", description, steps, "exceeded step budget")
+
+    def _cutAhead(self, direction):
+        """Cut the tree one step toward direction, if one stands there (pokefirered EventScript_CutTree): A
+        through its two pages, YES, "used CUT!", and the tree goes. True once it is gone."""
+        ram = self._ramPos()
+        tree = ram and npcs.ahead(npcs.read(self.client, ram), ram, direction)
+        if not tree or tree.gfx != CUT_TREE:
+            return False
+        self._tap('A')
+        expired = gametime.deadline(self.client, CUT_TIME)
+        while not expired():
+            if not any(p.localId == tree.localId for p in npcs.read(self.client, ram)):
+                return True
+            menu = self._menu()
+            if menu and menu['lines'] == YES_NO and menu['cursor'] != 0:
+                self._tap('Up')
+            elif self._boxNow():
+                self._tap('A')  # the cursor opens on YES, and every page here is the tree's
+            gametime.sleep(self.client, CONVERSE_SETTLE)
+        self._converse()  # "This tree looks like it can be CUT down!" alone: nobody here can
+        return False
+
+    def _menu(self):
+        try:
+            return menus.read(self.client)
+        except (MGBAError, ValueError, IndexError, struct.error):
+            return None
 
     def _learnStep(self, mapName, tile, direction):
         """Add a step the game refused, with no box up and nobody ahead, to the map's

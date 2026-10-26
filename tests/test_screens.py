@@ -408,6 +408,18 @@ def test_a_walk_waits_on_a_box_read_from_ram(ai, state, up):
     assert ai.nav._boxUp() == up
 
 
+def test_a_walk_cuts_a_tree_on_its_path(ai):
+    """With CUT known and the Cascade Badge, a walk plans through a cut tree and cuts it: A through its two pages,
+    then YES. Route 2's tree south of Pewter, grown back by the map load. Counted as a person in the way, it once
+    ended the walk "people are in the way"."""
+    load("route2_above_cut_tree")
+    ai.observe()
+    assert ai.nav.inferCapabilities(ai.client.game_state()) == {"cut"}
+    result = ai.nav.goToTile("3-20-Route2", (13, 15), maxSteps=40)
+    assert result["status"] == "arrived", result
+    assert ai.client.flags(0x15, 0x15)["set"]  # the tree's hide flag: removeobject ran
+
+
 def test_a_battles_yes_no_is_read_from_ram(ai):
     """"Use next POKéMON?" waits on YES/NO: its cursor is gBattleCommunication's, not sMenu's."""
     load("battle_use_next_yesno")

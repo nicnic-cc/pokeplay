@@ -16,7 +16,7 @@ TRACKING = REPO / "harness/locationTracking"
 sys.path.insert(0, str(REPO / "harness"))
 import rommaps
 import tiles
-from pathfinder import BLOCKED, LEDGE_HOP_DIRECTION, STRENGTH_BOULDER, WALKABLE_TYPES, WATER, Pathfinder
+from pathfinder import BLOCKED, CUTTABLE, LEDGE_HOP_DIRECTION, STRENGTH_BOULDER, WALKABLE_TYPES, WATER, Pathfinder
 
 
 @pytest.fixture(scope="module")
@@ -284,6 +284,36 @@ def test_everyStillPersonIsAWallUntilHidden(planner, maps):
         cel = "3-6-CeladonCity"
         assert not planner.planToTile(cel, (25, 9), cel, (0, 22))["found"]
         assert maps.blockers(planner, cel, (25, 9), cel, (0, 22)) == [(cel, (25, 10), "a boy")]
+    finally:
+        maps.show(planner, set())
+
+
+def test_everyCutTreeIsCrossedOnlyWithCut(planner, maps):
+    """Each of the ROM's 49 cut trees is crossed only with 'cut', and is ground once its hide flag is set (the
+    game's removeobject after a cut). The flag is a temp one, cleared on the next map load, when the tree grows
+    back. Vermilion's gym is behind one."""
+    trees = [(name, obj["tile"], obj["flag"]) for (bank, number), name in maps.names.items()
+             for obj in tiles.mapEvents(maps.rom, bank, number)["objects"] if obj["graphics"] == 95]
+    assert len(trees) == 49, len(trees)
+    assert all(0x11 <= flag < 0x20 for *_, flag in trees), [t for t in trees if not 0x11 <= t[2] < 0x20]
+    stand, wrong = WALKABLE_TYPES - {0}, []
+    for name, (x, y), flag in trees:
+        grid = planner.tileData[name]["tiles"]
+        assert grid[y][x] == CUTTABLE, (name, (x, y))
+        sides = [(x + dx, y + dy) for dx, dy in tiles.STEP.values()
+                 if 0 <= y + dy < len(grid) and 0 <= x + dx < len(grid[0]) and grid[y + dy][x + dx] in stand]
+        for a, b in pairwise(sides):
+            if not planner.findPath(name, a, name, b, capabilities={"cut"}):
+                wrong.append((name, (x, y), a, b, "not crossed with cut"))
+            if (name, x, y) in [p for p in planner.findPath(name, a, name, b) or []]:
+                wrong.append((name, (x, y), a, b, "crossed without cut"))
+    assert not wrong, wrong[:5]
+    town, gym = "3-5-VermilionCity", "9-6-VermilionCity_Gym"
+    assert not planner.findPath(town, (20, 24), gym, (5, 19))
+    assert planner.findPath(town, (20, 24), gym, (5, 19), capabilities={"cut"})
+    try:
+        maps.show(planner, {0x12})  # Vermilion's tree, cut
+        assert planner.findPath(town, (20, 24), gym, (5, 19))
     finally:
         maps.show(planner, set())
 
