@@ -168,7 +168,7 @@
     {
       "id": "get-hm01-cut",
       "title": "Get HM01 Cut from the S.S. Anne's captain",
-      "detail": "The S.S. Anne is at the harbor at the south end of Vermilion City. The sailor at the gangway lets you on because you carry the S.S. Ticket. Your rival waits on the ship's second floor and battles you. The captain is in his cabin at the top of the ship, feeling seasick: talk to him and he gives you HM01, which holds the move Cut. The ship leaves once you get off, so do everything aboard first.",
+      "detail": "The S.S. Anne is at the harbor at the south end of Vermilion City. The sailor at the gangway lets you on because you carry the S.S. Ticket. Your rival waits on the ship's second floor and battles you. The captain is in his cabin at the east end of the second-floor corridor, feeling seasick: talk to him and he gives you HM01, which holds the move Cut. The ship leaves once you get off, so do everything aboard first.",
       "hint": "`heal` in Vermilion City before boarding. Trainers in the cabins are optional experience.",
       "completion": "you are carrying HM01",
       "done": { "has": "HM01" },
