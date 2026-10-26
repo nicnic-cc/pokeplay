@@ -122,6 +122,16 @@ def test_switch_sends_out_from_the_menu_a_faint_opens():
     assert "NOODLE (IVYSAUR) (party slot 1) is out now" in result, result
 
 
+def test_switch_sends_out_past_a_pokemons_own_menu():
+    # tests/states/battle_send_out_shift_menu: battle_send_out with one A pressed, so a Pokemon's SEND OUT / SUMMARY menu is open
+    ai = newPlayer()
+    loadState(ai, "battle_send_out_shift_menu")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("switch", ["ivysaur"], obs)
+    assert "NOODLE (IVYSAUR) (party slot 1) is out now" in result, result
+
+
 def test_a_command_presses_a_through_a_message_left_up():
     # tests/states/mtmoon_1f_2026: "Wild GEODUDE appeared!" waits for A; the model sent its command 3-4 times before pressing A
     ai = newPlayer()
