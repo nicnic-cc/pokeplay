@@ -1,6 +1,7 @@
 """player_ai's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
 is) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
-and player_ai._boxToNote (the harness's own sentence in dialogText goes to NOTE, not the quoted box text).
+and player_ai._boxToNote (the harness's own sentence in dialogText goes to NOTE, not the quoted box text),
+and Observation._history (in battle it lists only the current battle's turns, never an earlier battle's).
 
 Pure logic on fake turns, no emulator: deploy/test-box.sh run tests/test_stuck.py
 """
@@ -108,3 +109,17 @@ def test_harness_sentence_is_a_note_not_box_text(said):
     block = obs._dialogBlock()
     assert "It says" not in block and "A TEXT BOX IS OPEN" in block
     assert obs.note.endswith(" Older warning.") and said.split(".")[0] in obs.note
+
+
+def test_battle_history_is_this_battle_only():
+    def turn(n, action, result, inBattle=True):
+        return {"turn": n, "action": action, "result": result, "inBattle": inBattle}
+    history = [turn(1, "use Vine Whip", 'the battle said: "Wild PIDGEY fainted!"'),
+               turn(2, "press a", "the battle is over"),
+               turn(3, "train", 'the battle said: "Wild RATTATA appeared!"', inBattle=False),
+               turn(4, "press a", 'the battle moved on: "Go! BULBASAUR!"'),
+               turn(5, "press b", 'the battle moved on: "What will BULBASAUR do?"')]
+    obs = player_ai.Observation(turn=6, state={}, fix=None, inBattle=True)
+    block = obs._history(history, 6)
+    assert "turn 4:" in block and "turn 5:" in block, block
+    assert "PIDGEY" not in block and "battle is over" not in block, block

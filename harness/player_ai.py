@@ -3036,7 +3036,16 @@ class Observation:
         minute ago. Each half is only noise to the other half's decision - what
         the other half is *for* is _recall(), which keeps a few lines of it.
         """
-        mine = [e for e in history if bool(e.get("inBattle")) == self.inBattle]
+        if self.inBattle:
+            # Only the battle going on now. Training battles come back to back,
+            # one `train` turn apart, and the last one's "fainted" and "the
+            # battle is over" read as this foe's.
+            start = len(history)
+            while start and history[start - 1].get("inBattle"):
+                start -= 1
+            mine = history[start:]
+        else:
+            mine = [e for e in history if not e.get("inBattle")]
         lines = [self._line(e) for e in mine[-limit:]]
         # The battle turns are hidden out here, but the jump in the turn numbers
         # is not. Name the gap rather than leave the model to explain it.
