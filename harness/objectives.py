@@ -52,6 +52,10 @@ Alongside `done`, an objective may carry:
             keep off the menu while this objective is current, and what to say
             when the player asks for one anyway. See Objective.hides.
 
+`detail` is a string, or a list of parts joined with spaces. A part is a
+string, or {"text": "...", "until": condition} for a step the save can prove
+done: the text shows until the condition holds. See Objective.detailText.
+
 Usage:
     python objectives.py                # what am I on, against the live game?
     python objectives.py list           # the whole walkthrough, with pass/fail
@@ -338,7 +342,7 @@ def describeCondition(condition) -> str:
 class Objective:
     id: str
     title: str
-    detail: str = ""
+    detail: str | list = ""
     hint: str = ""
     trainer: str = ""            # readiness report to show while this is current
     done: dict = dc_field(default_factory=dict)
@@ -391,6 +395,20 @@ class Objective:
                 return True
         return False
 
+    def detailText(self, ctx: Context | None) -> str:
+        """The detail without the steps the save shows done: a small model trusts this text
+        over the screen, and searched Vermilion Gym's trash cans for hundreds of turns
+        after the door opened. Never synced (no ctx), every part shows."""
+        if isinstance(self.detail, str):
+            return self.detail
+        parts = []
+        for part in self.detail:
+            if isinstance(part, str):
+                parts.append(part)
+            elif ctx is None or not isSatisfied(part.get("until"), ctx):
+                parts.append(part.get("text", ""))
+        return " ".join(p for p in parts if p)
+
     def completionText(self) -> str:
         return self.completion or describeCondition(self.done)
 
@@ -413,6 +431,8 @@ class Objective:
 class ObjectiveBook:
     path: Path = OBJECTIVES_FILE
     objectives: list = dc_field(default_factory=list)
+    # The game state the last sync read, so the render drops the same steps.
+    ctx: Context | None = None
 
     @classmethod
     def load(cls, path: Path = OBJECTIVES_FILE) -> ObjectiveBook:
@@ -458,7 +478,7 @@ class ObjectiveBook:
         start so that pointing the harness at a save mid-playthrough lands on
         the right objective instead of the first one.
         """
-        ctx = Context(state, trainerReady=trainerReady)
+        ctx = self.ctx = Context(state, trainerReady=trainerReady)
         memory.matchPlayer(state, announce=announce)
         memory.learnStarter(state, announce=announce)
         catchingUp = memory.isFresh
@@ -661,8 +681,9 @@ def renderObjective(book: ObjectiveBook, memory: Memory, turn: int,
     else:
         position = f"{memory.index + 1} of {len(book)}"
         lines.append(f"YOUR OBJECTIVE ({position}): {objective.title}")
-        if objective.detail:
-            lines.append(f"  {objective.detail}")
+        detail = objective.detailText(book.ctx)
+        if detail:
+            lines.append(f"  {detail}")
         if objective.hint:
             lines.append(f"  Hint: {objective.hint}")
         lines.append(f"  This is done when: {objective.completionText()}")

@@ -26,7 +26,10 @@
     {
       "id": "get-parcel",
       "title": "Fetch Oak's Parcel from the Viridian City Mart",
-      "detail": "Your rival will battle you on the way out of the lab - beat him. Then travel north through Route 1 to Viridian City and go into the Poke Mart. The clerk hands you a parcel for Professor Oak.",
+      "detail": [
+        { "text": "Your rival will battle you on the way out of the lab - beat him.", "until": { "flag": "rival_oaks_lab" } },
+        "Travel north through Route 1 to Viridian City and go into the Poke Mart. The clerk hands you a parcel for Professor Oak."
+      ],
       "hint": "`goto Clerk` walks all the way to the Viridian Mart counter. Talk to him with `press a`.",
       "completion": "you are carrying OAK'S PARCEL",
       "done": { "has": "OAK'S PARCEL" },
@@ -168,7 +171,11 @@
     {
       "id": "get-hm01-cut",
       "title": "Get HM01 Cut from the S.S. Anne's captain",
-      "detail": "The S.S. Anne is at the harbor at the south end of Vermilion City. The sailor at the gangway lets you on because you carry the S.S. Ticket. Your rival waits on the ship's second floor and battles you. The captain is in his cabin at the east end of the second-floor corridor, feeling seasick: talk to him and he gives you HM01, which holds the move Cut. The ship leaves once you get off, so do everything aboard first.",
+      "detail": [
+        "The S.S. Anne is at the harbor at the south end of Vermilion City. The sailor at the gangway lets you on because you carry the S.S. Ticket.",
+        { "text": "Your rival waits on the ship's second floor and battles you.", "until": { "flag": "rival_ss_anne" } },
+        "The captain is in his cabin at the east end of the second-floor corridor, feeling seasick: talk to him and he gives you HM01, which holds the move Cut. The ship leaves once you get off, so do everything aboard first."
+      ],
       "hint": "`heal` in Vermilion City before boarding. Trainers in the cabins are optional experience.",
       "completion": "you are carrying HM01",
       "done": { "has": "HM01" },
@@ -177,7 +184,10 @@
     {
       "id": "beat-lt-surge",
       "title": "Beat Lt. Surge and win the Thunder Badge",
-      "detail": "The Vermilion City gym is behind a small tree that only Cut can clear. Teach Cut to a Pokemon with `teach`: the TEACH block says who should carry it. Once one knows it, `goto` cuts the tree on the way. Lt. Surge uses Electric Pokemon: Ground moves hit them hard, a Ground Pokemon takes no damage from Electric moves, and a Grass Pokemon takes little. Inside the gym, the lock on his door opens when you find two switches hidden in the trash cans, one after the other.",
+      "detail": [
+        "The Vermilion City gym is behind a small tree that only Cut can clear. Teach Cut to a Pokemon with `teach`: the TEACH block says who should carry it. Once one knows it, `goto` cuts the tree on the way. Lt. Surge uses Electric Pokemon: Ground moves hit them hard, a Ground Pokemon takes no damage from Electric moves, and a Grass Pokemon takes little.",
+        { "text": "Inside the gym, the lock on his door opens when you find two switches hidden in the trash cans, one after the other.", "until": { "flag": "vermilion_gym_switches" } }
+      ],
       "hint": "Heal at the Pokemon Center first with `heal`. If his team is too strong, `train` in the grass on Route 6 or Route 11 first.",
       "completion": "you have 3 gym badges",
       "done": { "badges": 3 }

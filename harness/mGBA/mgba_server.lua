@@ -363,6 +363,9 @@ local NAMED_FLAGS = {
     nugget_bridge = { 0x664 },          -- trainer 356, the grunt at the end
     helped_bill = { 0x233 },            -- FLAG_HELPED_BILL_IN_SEA_COTTAGE
     got_ss_ticket = { 0x234 },          -- FLAG_GOT_SS_TICKET
+    rival_oaks_lab = { 0x258 },         -- FLAG_BEAT_RIVAL_IN_OAKS_LAB, set win or lose
+    rival_ss_anne = { 0x6AA, 0x6AB, 0x6AC },  -- trainers 426/427/428
+    vermilion_gym_switches = { 0x264 },  -- FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES
 }
 
 -- ROM data table addresses (auto-detected per version)
