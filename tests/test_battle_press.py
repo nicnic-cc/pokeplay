@@ -218,3 +218,21 @@ def test_yes_does_not_quote_the_question_it_answered():
     ai.actions.observation = obs
     result = ai._perform("yes", [], obs)
     assert "answered YES" in result and "change" not in result, result
+
+
+def test_the_change_question_says_who_comes_next_and_what_each_answer_does():
+    """The trainer's "Will X change POKéMON?" read as the foe-fainted text: the model pressed A into YES and the list."""
+    ai = newPlayer()
+    loadState(ai, "grunt_change_question")
+    text = report(ai)
+    assert "about to send out DROWZEE" in text, text
+    assert "`no` keeps NOODLE (VENUSAUR) in" in text and "`switch <name>`" in text, text
+    assert "The foe has fainted" not in text and "Press A to move it on" not in text, text
+    assert "switch <pokemon>" in text, text  # offered in the command list
+
+
+def test_the_list_yes_opens_says_who_it_is_choosing_for():
+    ai = newPlayer()
+    loadState(ai, "grunt_party_menu")
+    text = report(ai)
+    assert "choosing who faces DROWZEE" in text and "B keeps NOODLE (VENUSAUR) in" in text, text

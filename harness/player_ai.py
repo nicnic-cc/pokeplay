@@ -289,6 +289,41 @@ def sendOutMenu(client, menu: str | None) -> bool:
         return False
 
 
+# gBattlescriptCurrInstr (LeafGreen v1.1, measured): the battle script waits with it on its yesnobox, or just past
+# its openpartyscreen, so the ROM there tells a trainer's change-Pokemon offer from the other battle questions and
+# party menus in any language (pokefirered BattleScript_FaintedMonTryChooseAnother: printstring
+# STRINGID_ENEMYABOUTTOSWITCHPKMN, setbyte, yesnobox, then openpartyscreen BS_ATTACKER | PARTY_SCREEN_OPTIONAL).
+BATTLE_SCRIPT_AT = 0x02023D74
+CHANGE_QUESTION = bytes([0x10, 0x1A, 0x01])  # printstring 282
+YESNOBOX, OPEN_PARTY_SCREEN, PARTY_SCREEN_OPTIONAL = 0x67, 0x50, 0x80
+
+
+def changeOffer(client, menu: str | None) -> str:
+    """A trainer's offer to change Pokemon before its next one comes out: "question" while its YES/NO is on screen
+    (`menu` ""), "list" on the party menu its YES opens, "" otherwise."""
+    if menu not in ("", "party menu"):
+        return ""
+    try:
+        at = int.from_bytes(client.peek(BATTLE_SCRIPT_AT, 4), "little")
+        if not 0x08000000 <= at < 0x0A000000:
+            return ""
+        code = client.peek(at - 9, 10)
+    except (MGBAError, ValueError, IndexError):
+        return ""
+    if menu == "" and code[9] == YESNOBOX and code[:3] == CHANGE_QUESTION:
+        return "question"
+    if menu == "party menu" and code[3] == OPEN_PARTY_SCREEN and code[4] & PARTY_SCREEN_OPTIONAL:
+        return "list"
+    return ""
+
+
+def nextFoe(client) -> str:
+    """The Pokemon a trainer is about to send out, from its "<trainer> is about to use <next>." page."""
+    pages, _ = battlePages(client)
+    found = re.search(r"about to use (.+?)\.?$", pages[0]) if pages else None
+    return found.group(1) if found else "its next Pokemon"
+
+
 def battleChoice(client) -> dict:
     """A battle's YES/NO: up once its page asks (ends in "?") and has printed. Its cursor is not sMenu's.
 
@@ -1729,11 +1764,20 @@ class Actions:
             raise ActionError(f"{name} is already out - name another party member")
 
         try:
-            forced = sendOutMenu(self.client, battleMenu(self.client.screen().get("callback2")))
+            menu = battleMenu(self.client.screen().get("callback2"))
+            offer = changeOffer(self.client, menu)
+            forced = sendOutMenu(self.client, menu) or offer == "list"
         except (MGBAError, ValueError):
-            forced = False
-        if not forced:  # the menu a faint opens is already the one to pick from
+            offer, forced = "", False
+        if offer == "question":
+            self._answer("yes")  # its YES opens the party menu to pick from
+        elif not forced:  # the menu a faint or the trainer's offer opens is already the one to pick from
             self._chooseAction(ACTION_POKEMON)
+        else:
+            # an A left on the list opened one Pokemon's SHIFT / SUMMARY menu, where DOWN would move that menu's cursor
+            with contextlib.suppress(MGBAError, ValueError, IndexError, struct.error):
+                if menus.read(self.client) is not None:
+                    self._menuTap("B")
         # The party screen opens on the first slot and DOWN walks the list; the
         # per-Pokemon menu that follows opens on SEND OUT / SHIFT. The screen
         # fades in like the bag, and the taps sent during the fade are dropped.
@@ -2340,13 +2384,10 @@ class Actions:
         if obs is None:
             return          # manual console before the first observation
         command = next((c for c in COMMANDS if c.name == verb), None)
-        if command is None or command.context in ("any", "listmenu"):
+        if command is None or command.context == "listmenu" or obs.offers(command):
             return  # a listmenu command reads the menu itself and says why when none is up
-        context = obs.context
-        if command.context == context:
-            return
         raise ActionError(f"`{verb}` is not something you can do right now: "
-                          f"{CONTEXT_REFUSALS[context]}")
+                          f"{CONTEXT_REFUSALS[obs.context]}")
 
 
 # --------------------------------------------------------------------------
@@ -2649,6 +2690,8 @@ class Observation:
     trainerBattle: bool = False         # more than one enemy Pokemon: not wild
     foeFainted: bool = False            # in battle, the foe across from us is at 0 HP
     sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
+    changeOffer: str = ""               # a trainer's offer to change Pokemon: "question", "list" (changeOffer) or ""
+    nextFoe: str = ""                   # the Pokemon that trainer sends out next (nextFoe)
     balls: int = 0                      # Poke Balls in the bag, all kinds
     learn: object = None                # move_learn.Pending, if a prompt is up
     learnBlock: str = ""                # the ranked advice for that prompt
@@ -2764,8 +2807,10 @@ class Observation:
         return {c.name for c in COMMANDS if self.offers(c)}
 
     def offers(self, command: Command) -> bool:
-        """Whether this turn's report offers the command: its context, or a list menu for a listmenu one."""
-        return command.context in ("any", self.context) or (command.context == "listmenu" and bool(self.menu))
+        """Whether this turn's report offers the command: its context, a list menu for a listmenu one, or switch at a
+        trainer's change question."""
+        return (command.context in ("any", self.context) or (command.context == "listmenu" and bool(self.menu))
+                or (command.name == "switch" and self.changeOffer == "question"))
 
     @property
     def context(self) -> str:
@@ -2956,15 +3001,25 @@ class Observation:
         if self.inBattle:
             lines.append("  You are in a BATTLE. The overworld map is not visible.")
             menu = BATTLE_MENUS.get(self.screen.get("callback2"), "")
+            active = (self.state.get("battle") or {}).get("player_active") or {}
+            out = f"{active.get('nickname') or active.get('species', '?')} ({active.get('species', '?')})"
             if menu and self.learn is None and self.sendOut:
                 lines.append(f"  The {menu} is open over the battle: {SEND_OUT_HINT}.")
+            elif menu and self.learn is None and self.changeOffer == "list":
+                lines.append(f"  The {menu} is open over the battle: you are choosing who faces {self.nextFoe}. "
+                             f"`switch <name>` sends that one in, B keeps {out} in. {self.nextFoe} comes out "
+                             f"either way.")
             elif menu and self.learn is None:
                 lines.append(f"  The {menu} is open over the battle. Press B "
                              "to back out to the battle menu.")
             elif self.battleMessage:
                 lines.append(f'  The battle\'s text box says: "{self.battleMessage}"')
+            if self.changeOffer == "question" and not menu:
+                lines.append(f"  The trainer is about to send out {self.nextFoe}, and you may change Pokemon "
+                             f"before it does. `no` keeps {out} in, `switch <name>` sends that one in instead, "
+                             f"and A answers YES and opens the party list.")
             # A menu's own line says how to leave it: an A here would open what the cursor is on
-            if self.foeFainted and not menu:
+            elif self.foeFainted and not menu:
                 # A model reads 0 HP as the battle being over and reaches for
                 # map commands while the EXP and prize text still has to play.
                 # Not "the battle is ending": a trainer may send out another.
@@ -3749,6 +3804,11 @@ class PlayerAI:
             obs.namingSoFar = currentName(self.client) or ""
         obs.menuScreen = self._menuScreen(screen, state, inBattle, obs.namingOpen)
         self._checkDialog(obs, state, screen, inBattle)
+        if inBattle:
+            obs.changeOffer = changeOffer(self.client, battleMenu(screen.get("callback2")))
+            if obs.changeOffer == "question" and not obs.choiceOpen:
+                obs.changeOffer = ""  # still printing: no YES/NO to answer yet
+            obs.nextFoe = nextFoe(self.client) if obs.changeOffer else ""
         if obs.menuScreen:
             # A full screen's own menus (its YES/NO too) are no text box.
             obs.dialogOpen = obs.choiceOpen = False

@@ -1,8 +1,11 @@
 """switch in battle: two party members with the same nickname are told apart by the species the report prints beside it, and the Pokemon already out is refused by name. switch, use and bag back out of a move menu, bag or party menu left open over the battle, and press A through a message left up, but never through a question: a battle's YES/NO gives the model `yes` and `no`, and other commands are refused. A switch that missed quotes only a battle message, never the move menu's type pane.
 
-switch also sends out from the party menu a faint opens, which B does not close.
+switch also sends out from the party menu a faint opens, which B does not close, and takes a trainer's offer to change
+Pokemon before its next one comes out, from the question (answering YES) or from the list YES opened; `no` keeps the one out in.
 
-Live, on tests/states/battle_two_noodles (Mt Moon, NOODLE the Ivysaur out against a Paras, NOODLE the Zubat in slot 2):
+Live, on tests/states/battle_two_noodles (Mt Moon, NOODLE the Ivysaur out against a Paras, NOODLE the Zubat in slot 2),
+and grunt_change_question and grunt_party_menu (Route 5 Grunt's Machop fainted, Drowzee next, NOODLE the Venusaur out; the
+list with an A already pressed on it, so NOODLE's SHIFT / SUMMARY menu is open):
 deploy/test-box.sh run tests/test_switch.py
 """
 
@@ -153,3 +156,32 @@ def test_the_use_next_question_is_a_choice():
     loadState(ai, "battle_use_next_yesno")
     obs = ai.observe()
     assert obs.choiceOpen and obs.choiceCursor == "yes", (obs.choiceOpen, obs.choiceCursor)
+
+
+def _foe(ai) -> str:
+    return ((ai.observe().state.get("battle") or {}).get("enemy_active") or {}).get("species", "")
+
+
+@pytest.mark.parametrize("state", ["grunt_change_question", "grunt_party_menu"])
+def test_switch_takes_the_trainers_change_offer(state):
+    ai = newPlayer()
+    loadState(ai, state)
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("switch", ["zubat"], obs)
+    assert "(ZUBAT) (party slot 2) is out now" in result, result
+
+
+def test_no_to_the_change_offer_keeps_the_one_out():
+    ai = newPlayer()
+    loadState(ai, "grunt_change_question")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("no", [], obs)
+    expired = gametime.deadline(ai.client, 20)  # the next foe's send-out
+    while not expired():
+        if _foe(ai).upper() == "DROWZEE":
+            break
+        gametime.sleep(ai.client, 0.5)
+    assert _foe(ai).upper() == "DROWZEE", result
+    assert _active(ai).upper() == "VENUSAUR", result
