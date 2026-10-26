@@ -5,11 +5,11 @@ Runs in the box against the live emulator, through the repo's conftest hold/rest
 """
 
 import sys
-import time
 
 import pytest
 
 sys.path[:0] = ["/app", "/repo/tests"]
+import gametime
 import player_ai
 from test_screens import load
 
@@ -27,7 +27,7 @@ def press(ai, count: int) -> str:
     load("nurse_welcome")
     ai.actions.observation = ai.observe()
     result = ai.actions.execute("press", ["a", str(count)])
-    time.sleep(1)  # the menu draws a moment after the text; read it only once it has
+    gametime.sleep(ai.client, 1)  # the menu draws a moment after the text; read it only once it has
     return result
 
 

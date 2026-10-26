@@ -7,9 +7,7 @@ tests/states/battle_action_menu (an empty bag, the one Ivysaur at full HP and OK
 pokefirered src/data/pokemon/item_effects.h: deploy/test-box.sh run tests/test_bag_items.py
 """
 
-import time
-
-from one_turn import loadState, newPlayer
+from one_turn import gametime, loadState, newPlayer
 from player_ai import STATUS2_CONFUSION, battleMenu, medicineTargets, readItemEffects
 
 
@@ -35,10 +33,11 @@ def test_revive_goes_to_the_fainted_party_member():
     ai.actions.observation = obs
     result = ai._perform("bag", ["revive"], obs)
     assert "party slot 2" in result, result
-    for _ in range(40):  # the item text and the foe's turn play out
+    expired = gametime.deadline(ai.client, 20)  # the item text and the foe's turn play out
+    while not expired():
         if _party(ai)[1].get("hp", 0) > 0:
             break
-        time.sleep(0.5)
+        gametime.sleep(ai.client, 0.5)
     assert _party(ai)[1].get("hp", 0) > 0, result
 
 
@@ -117,8 +116,9 @@ def test_a_potion_heals_the_hurt_party_member():
     ai.actions.observation = obs
     result = ai._perform("bag", ["potion"], obs)
     assert "party slot 1" in result, result
-    for _ in range(40):  # the item text and the foe's turn play out
+    expired = gametime.deadline(ai.client, 20)  # the item text and the foe's turn play out
+    while not expired():
         if _party(ai)[0].get("hp", 0) > 24:
             break
-        time.sleep(0.5)
+        gametime.sleep(ai.client, 0.5)
     assert _party(ai)[0].get("hp", 0) > 24, result

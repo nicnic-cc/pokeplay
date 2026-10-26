@@ -5,10 +5,14 @@ greg_what_will (its "What will NOODLE do?", the foe moves second):
 deploy/test-box.sh run tests/test_battle_press.py
 """
 
-import time
-
 import pytest
-from one_turn import loadState, newPlayer
+from one_turn import gametime, loadState, newPlayer
+
+
+def _frame(ai) -> int:
+    frame = gametime.frame(ai.client)
+    assert frame is not None, "no frame count from the emulator"
+    return frame
 
 
 @pytest.mark.parametrize("state, button, landed", [
@@ -20,11 +24,11 @@ def test_cursor_move_is_reported_at_once(state, button, landed):
     loadState(ai, state)
     obs = ai.observe()
     ai.actions.observation = obs
-    start = time.monotonic()
+    start = _frame(ai)
     result = ai._perform("press", [button], obs)
-    took = time.monotonic() - start
+    took = _frame(ai) - start
     assert f"cursor is on {landed}" in result
-    assert took < 1.0, f"{took:.2f}s: {result}"
+    assert took < gametime.FPS, f"{took} frames: {result}"
 
 
 @pytest.mark.parametrize("state, button, still", [
@@ -36,11 +40,11 @@ def test_press_at_menu_edge_says_so_at_once(state, button, still):
     loadState(ai, state)
     obs = ai.observe()
     ai.actions.observation = obs
-    start = time.monotonic()
+    start = _frame(ai)
     result = ai._perform("press", [button], obs)
-    took = time.monotonic() - start
+    took = _frame(ai) - start
     assert f"still on {still}" in result
-    assert took < 1.0, f"{took:.2f}s: {result}"
+    assert took < gametime.FPS, f"{took} frames: {result}"
 
 
 def test_a_on_fight_says_the_move_menu_opened():
@@ -79,7 +83,7 @@ def test_blackout_presses_quote_the_page_on_screen():
         obs = ai.observe()
         ai.actions.observation = obs
         results.append(ai._perform("press", ["a"], obs))
-        time.sleep(1.5)  # run.py --delay
+        gametime.sleep(ai.client, 1.5)  # run.py --delay
     assert "panicked" in results[1] and "whited out" not in results[1], results
     assert 'moved on: "..' in results[2] and "panicked" not in results[2] and "whited" not in results[2], results
     assert "whited out!" in results[3], results
@@ -94,7 +98,7 @@ def test_the_a_that_ends_the_battle_says_so():
         obs = ai.observe()
         ai.actions.observation = obs
         results.append(ai._perform("press", ["a"], obs))
-        time.sleep(2.5)
+        gametime.sleep(ai.client, 2.5)
         if not ai.client.game_state().get("in_battle"):
             break
     assert "battle is over" in results[-1], results
@@ -133,8 +137,8 @@ def test_a_on_the_scurried_screen_opens_the_nurse(delay):
         if not ai.client.game_state().get("in_battle"):
             break
         ai.client.tap("A")
-        time.sleep(1.5)
-    time.sleep(delay)
+        gametime.sleep(ai.client, 1.5)
+    gametime.sleep(ai.client, delay)
     obs = ai.observe()
     ai.actions.observation = obs
     result = ai._perform("press", ["a"], obs)

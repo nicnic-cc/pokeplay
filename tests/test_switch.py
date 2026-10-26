@@ -6,10 +6,8 @@ Live, on tests/states/battle_two_noodles (Mt Moon, NOODLE the Ivysaur out agains
 deploy/test-box.sh run tests/test_switch.py
 """
 
-import time
-
 import pytest
-from one_turn import loadState, newPlayer, player_ai
+from one_turn import gametime, loadState, newPlayer, player_ai
 
 
 def _active(ai) -> str:
@@ -25,10 +23,11 @@ def test_same_nickname_switches_to_the_named_species(name):
     result = ai._perform("switch", name.split(), obs)
     assert "party slot 2" in result, result
     assert "NOODLE (ZUBAT) (party slot 2) is out now" in result, result
-    for _ in range(40):  # the send-out animation
+    expired = gametime.deadline(ai.client, 20)  # the send-out animation
+    while not expired():
         if _active(ai).upper() == "ZUBAT":
             break
-        time.sleep(0.5)
+        gametime.sleep(ai.client, 0.5)
     assert _active(ai).upper() == "ZUBAT"
 
 
@@ -36,17 +35,20 @@ def test_switching_back_finds_the_first_one_where_the_menu_moved_it():
     ai = newPlayer()
     loadState(ai, "battle_two_noodles")
     for name, species in (("zubat", "ZUBAT"), ("ivysaur", "IVYSAUR")):
-        for _ in range(40):  # the previous switch's turn plays out first
+        result = ""
+        expired = gametime.deadline(ai.client, 20)  # the previous switch's turn plays out first
+        while not expired():
             obs = ai.observe()
             ai.actions.observation = obs
             result = ai._perform("switch", [name], obs)
             if "is out now" in result:
                 break
-            time.sleep(0.5)
-        for _ in range(40):
+            gametime.sleep(ai.client, 0.5)
+        expired = gametime.deadline(ai.client, 20)
+        while not expired():
             if _active(ai).upper() == species:
                 break
-            time.sleep(0.5)
+            gametime.sleep(ai.client, 0.5)
         assert _active(ai).upper() == species, result
         assert f"({species}) (party slot" in result, result
 
@@ -65,7 +67,7 @@ def test_a_switch_that_missed_never_quotes_the_move_menu():
     ai = newPlayer()
     loadState(ai, "battle_two_noodles")
     ai.actions._chooseAction(player_ai.ACTION_FIGHT)
-    time.sleep(player_ai.BAG_FADE)
+    gametime.sleep(ai.client, player_ai.BAG_FADE)
     assert player_ai.battleText(ai.client).startswith("TYPE/")
     result = ai.actions._switchMissed("NOODLE")
     assert "TYPE/" not in result, result
@@ -93,16 +95,17 @@ def test_a_command_backs_out_of_a_menu_left_open(menu, command, landed):
     ai = newPlayer()
     loadState(ai, "battle_two_noodles")
     ai.actions._chooseAction(menu)
-    time.sleep(player_ai.BAG_FADE)
+    gametime.sleep(ai.client, player_ai.BAG_FADE)
     before = {"pp": _pp(ai, "SLEEP POWDER"), "balls": _balls(ai)}
     obs = ai.observe()
     ai.actions.observation = obs
     verb, *words = command.split()
     result = ai._perform(verb, words, obs)
-    for _ in range(40):  # the send-out, the move or the throw plays out
+    expired = gametime.deadline(ai.client, 20)  # the send-out, the move or the throw plays out
+    while not expired():
         if landed(ai, before):
             break
-        time.sleep(0.5)
+        gametime.sleep(ai.client, 0.5)
     assert landed(ai, before), result
 
 
@@ -124,10 +127,11 @@ def test_a_command_presses_a_through_a_message_left_up():
     obs = ai.observe()
     ai.actions.observation = obs
     result = ai._perform("use", ["sleep", "powder"], obs)
-    for _ in range(40):  # the move plays out
+    expired = gametime.deadline(ai.client, 20)  # the move plays out
+    while not expired():
         if _pp(ai, "SLEEP POWDER") < before:
             break
-        time.sleep(0.5)
+        gametime.sleep(ai.client, 0.5)
     assert _pp(ai, "SLEEP POWDER") < before, result
 
 
