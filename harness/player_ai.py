@@ -562,8 +562,11 @@ def _tokens(text: str) -> tuple:
     to Route 2 - forty-three steps the wrong way, every time - because the
     characters "route 2" really are inside "rival route 22", and a substring
     test cannot see that it has stopped in the middle of a number.
+
+    A dot after a lone letter goes, so a model's 'S.S. Anne' meets the map's 'SS Anne'.
     """
-    return tuple(re.findall(r"[a-z]+|[0-9]+", str(text).lower()))
+    text = re.sub(r"\b([a-z])\.", r"\1", str(text).lower())
+    return tuple(re.findall(r"[a-z]+|[0-9]+", text))
 
 
 def _spans(haystack: tuple, needle: tuple) -> bool:
@@ -633,6 +636,7 @@ def friendlyMapName(mapName: str) -> str:
     name = re.sub(r"^\d+-\d+-", "", str(mapName))
     name = name.replace("_", " ")
     name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)      # PalletTown -> Pallet Town
+    name = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", name)  # SSAnne -> SS Anne
     name = re.sub(r"(?<=[A-Za-z])(?=\d)", " ", name)      # Route1 -> Route 1
     return " ".join(name.split())
 

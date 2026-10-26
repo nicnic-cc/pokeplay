@@ -3,6 +3,7 @@
 Reads only the ROM: deploy/test-box.sh run tests/test_places.py
 """
 
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -75,3 +76,18 @@ def test_busyMapsListWhatLeadsOn(planner):
 def test_vermilionListsTheShipAndTheGym(planner):
     keep = _mustKeep(planner, "3-5-VermilionCity")
     assert {"1-4-SSAnne_Exterior", "9-6-VermilionCity_Gym"} <= keep
+
+
+def test_mapNamesSplitGluedCapitals(planner):
+    glued = [n for n in map(player_ai.friendlyMapName, planner.connections) if re.search(r"[A-Z]{2}[a-z]", n)]
+    assert not glued
+
+
+@pytest.mark.parametrize("asked", ["S.S. Anne", "ss anne", "SS Anne"])
+def test_gotoNamesTheShip(planner, asked):
+    names = sorted({player_ai.friendlyMapName(c["toMap"]) for c in _exits(planner, "3-5-VermilionCity")})
+    assert player_ai._bestMatch(asked, [(n, n) for n in names]) == ("SS Anne Exterior", "SS Anne Exterior")
+
+
+def test_aNumberStillHasToMatch():
+    assert player_ai._bestMatch("Route 2", [("Route 22", "Route 22")]) is None
