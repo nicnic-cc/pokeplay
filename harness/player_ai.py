@@ -2552,6 +2552,7 @@ class Observation:
     pursuit: Pursuit | None = None    # the walking goal still outstanding
     foeSpecies: str = ""                # who is across from us, in battle
     trainerBattle: bool = False         # more than one enemy Pokemon: not wild
+    foeFainted: bool = False            # in battle, the foe across from us is at 0 HP
     sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
     balls: int = 0                      # Poke Balls in the bag, all kinds
     learn: object = None                # move_learn.Pending, if a prompt is up
@@ -2860,6 +2861,13 @@ class Observation:
                              "to back out to the battle menu.")
             elif self.battleMessage:
                 lines.append(f'  The battle\'s text box says: "{self.battleMessage}"')
+            if self.foeFainted:
+                # A model reads 0 HP as the battle being over and reaches for
+                # map commands while the EXP and prize text still has to play.
+                # Not "the battle is ending": a trainer may send out another.
+                lines.append("  The foe has fainted, but the battle is not over yet: "
+                             "the game still has text to show. Press A to move it on. "
+                             "This report will say when you are back on the map.")
         elif self.menuScreen:
             lines.append("  Map:   behind the screen above; you are back on it "
                          "once that closes.")
@@ -3729,6 +3737,7 @@ class PlayerAI:
             obs.battleMessage = "" if message.startswith("What will") else message
             enemy = (state.get("battle") or {}).get("enemy_active") or {}
             obs.foeSpecies = str(enemy.get("species") or "")
+            obs.foeFainted = bool(enemy) and int(enemy.get("hp") or 0) <= 0
             # Only ever used to *withhold* catching advice, so a one-Pokemon
             # trainer reading as wild is the harmless direction to be wrong in:
             # the ball fails once and the model learns what it is fighting.
