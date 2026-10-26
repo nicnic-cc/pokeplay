@@ -480,10 +480,11 @@ class ObjectiveBook:
             memory.index += 1
 
         nxt = self.current(memory)
+        # A finished walkthrough that gets new entries changes the id with nothing finished.
+        if finished or memory.data.get("objective_id") != (nxt.id if nxt else None):
+            memory.data["objective_started_turn"] = turn
         memory.data["objective_id"] = nxt.id if nxt else None
         memory.data["objective_title"] = nxt.title if nxt else "walkthrough finished"
-        if finished:
-            memory.data["objective_started_turn"] = turn
         return finished
 
 
