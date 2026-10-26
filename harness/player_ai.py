@@ -1187,8 +1187,9 @@ class Actions:
                 if after["text"].startswith("TYPE/"):
                     return (f" - the move menu is open; the cursor is on "
                             f"{self._moveName(after)}; A uses it")
-            if before.get("pressed") == "A" and after["text"]:
-                # the same text after an A: a new page, the fade out after the last one, or a message moving on by itself
+            if before.get("pressed") in ("A", "B") and after["text"]:
+                # the same text after an A or B (both move battle text): a new page, the fade out after the last one,
+                # or a message moving on by itself
                 if self._battleEnded(BATTLE_FADE):
                     return " - the battle is over"
                 pages, shown = battlePages(self.client)
@@ -2296,7 +2297,7 @@ class Actions:
         self._requireContext(verb)
         self.lastTarget, self.lastStatus, self.lastItem = "", "", None
         self.lastForget, self.battleSaid = None, []
-        before, page = self._battleText(), self._battlePage()
+        before, page, fought = self._battleText(), self._battlePage(), self._inBattle()
         try:
             out = method(args)
         except ActionError as exc:
@@ -2304,11 +2305,17 @@ class Actions:
                 raise ActionError(f"{exc}{self._battleSaidLine()}") from exc
             raise
         out = out + self._battleSaidLine() if self.battleSaid else out
-        return self._watchBattle(out, before, page)
+        return self._watchBattle(out, before, page, fought)
 
     def _battleSaidLine(self) -> str:
         said = " / ".join(f'"{t}"' for t in self.battleSaid)
         return f" (before that the battle said: {said})"
+
+    def _inBattle(self) -> bool:
+        try:
+            return bool(self.client.game_state().get("in_battle"))
+        except (MGBAError, ValueError, AttributeError):
+            return False
 
     def _battleText(self) -> str:
         try:
@@ -2323,21 +2330,23 @@ class Actions:
         pages, shown = battlePages(self.client)
         return pages[shown] if pages and shown is not None else ""
 
-    def _watchBattle(self, out: str, before: str, page: str = "") -> str:
+    def _watchBattle(self, out: str, before: str, page: str = "", fought: bool = False) -> str:
         """The messages that print after the command and move on by themselves, until the battle waits for input.
 
         Waits: "What will X do?", a menu over the battle, a page that waits for A (its buffer has a page break; one
         that moves on by itself has none), a question, the move menu, or the battle over. `before` is the battle
         text when the command began: a move menu the command started on is open, not the one A just left. `page` is the
         page on screen then: it stays in the buffer while a menu opens over it (YES opens the party menu over its
-        question), so it is not news until a different page has shown."""
+        question), so it is not news until a different page has shown. `fought`: the command began in a battle, so a
+        battle flag that drops by the end of the watch is that battle over."""
         if self.client is None:
             return out
         heard: list[str] = []
-        expired, quiet, last = self._gameDeadline(BATTLE_WATCH), None, None
+        expired, quiet, last, ended = self._gameDeadline(BATTLE_WATCH), None, None, False
         while not expired():
             try:
                 if not self.client.game_state().get("in_battle"):
+                    ended = True
                     break
                 menu = battleMenu(self.client.screen().get("callback2"))
                 text = battleText(self.client)
@@ -2365,9 +2374,11 @@ class Actions:
                     break
             last = text
             time.sleep(MENU_TAP_DELAY)
-        if not heard:
-            return out
-        return out + " - then the battle said: " + " / ".join(f'"{t}"' for t in heard)
+        if heard:
+            out += " - then the battle said: " + " / ".join(f'"{t}"' for t in heard)
+        if fought and ended and "battle is over" not in out:
+            out += " - the battle is over"
+        return out
 
     def _requireContext(self, verb: str):
         """Refuse a command the report did not offer this turn.

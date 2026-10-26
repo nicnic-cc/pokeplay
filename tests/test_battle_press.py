@@ -1,6 +1,6 @@
 """press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close. A trainer's "sent out" message is quoted without its pause code. A move's result names the foe's move, which moves on by itself while the model thinks.
 On the open map, a press nothing answers names the button pressed, in its result and the next report.
-A menu over a fainted foe is not told "press A", and `yes` to a trainer's "change POKéMON?" does not quote the question back.
+A menu over a fainted foe is not told "press A", B on the last page ends the battle as A does, and `yes` to a trainer's "change POKéMON?" does not quote the question back.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box and
 route3 (nothing ahead), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
@@ -236,3 +236,17 @@ def test_the_list_yes_opens_says_who_it_is_choosing_for():
     loadState(ai, "grunt_party_menu")
     text = report(ai)
     assert "choosing who faces DROWZEE" in text and "B keeps NOODLE (VENUSAUR) in" in text, text
+
+
+@pytest.mark.parametrize("button", ["a", "b"])
+def test_either_button_on_the_last_page_ends_the_battle(button):
+    """B moves battle text like A: on the EXP page it starts the fade, which read as the same page said again."""
+    ai = newPlayer()
+    loadState(ai, "wild_zubat_fainted")
+    results = []
+    for pressed in ("a", button):
+        obs = ai.observe()
+        ai.actions.observation = obs
+        results.append(ai._perform("press", [pressed], obs))
+    assert "battle is over" in results[-1] and "same thing" not in results[-1], results
+    assert " EXP. Points" not in results[-1], results
