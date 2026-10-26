@@ -204,7 +204,9 @@ def gridSvg() -> bytes:
     else:
         rows, caption = [], "no screen map in the last turns (a text box or a battle was up)"
     cell, colours = 32, {"@": "#e8a33d", "P": "#d9482f", "#": "#3a3a3a", ".": "#1b1b1b", "D": "#4f7bd6", "?": "#6f9b1e"}
-    width, height = max([len(r) for r in rows] + [15]) * cell, len(rows) * cell + 28
+    # The caption sets the width when there are few or no rows: 14px monospace is about 8.4px a character.
+    width = max(max([len(r) for r in rows] + [15]) * cell, int(len(caption) * 8.4) + 12)
+    height = len(rows) * cell + 28
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" font-family="monospace">',
              f'<rect width="{width}" height="{height}" fill="#111"/>']
     for y, row in enumerate(rows):
