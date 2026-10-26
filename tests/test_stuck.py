@@ -87,7 +87,8 @@ def test_stuck_run_names_the_ledge(command, args):
     """Route 1 under the ledge: a run stuck heading Up gains the ledge's words; the ROM path is ROM= in the box."""
     stuck = {"goal": "go to Viridian City", "status": "stuck", "steps": 3,
              "reason": "blocked 3x heading Up from 3-19-Route1 (14, 32)"}
-    nav = SimpleNamespace(pf=SimpleNamespace(getAvailableLandmarks=lambda: ["Viridian City"], objectIndex={}),
+    nav = SimpleNamespace(pf=SimpleNamespace(getAvailableLandmarks=lambda: ["Viridian City"], objectIndex={},
+                                             connections={}),
                           goTo=lambda target, maxSteps: stuck, goTrain=lambda maxSteps: stuck,
                           _ramPos=lambda: (3, 19, 14, 32), client=SimpleNamespace(read_range=lambda _a, n: bytes(n)))
     actions = player_ai.Actions.__new__(player_ai.Actions)  # no emulator: only what the command reads
