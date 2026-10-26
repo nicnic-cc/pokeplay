@@ -469,7 +469,6 @@ MAX_PRESSES = 8
 # keeps the survey to a handful of extra route plans per turn.
 EXIT_HOPS = 1
 EXIT_CATEGORY = "exit"
-OWN_EXITS = 4  # past this many, a map keeps only its edges, its doors that lead on and its gym on the list
 
 
 # --------------------------------------------------------------------------
@@ -592,7 +591,10 @@ def _numbersClash(want: tuple, key: tuple) -> bool:
     return bool(a) and bool(b) and a != b
 
 
-def _bestMatch(needle: str, candidates: list, cutoff: float = 0.55):
+LOOSE_MATCH = 0.55  # difflib cutoff for a name that is no exact place
+
+
+def _bestMatch(needle: str, candidates: list, cutoff: float = LOOSE_MATCH):
     """Fuzzy-pick one of `candidates` (list of (label, payload)).
 
     Tried in order of how much we trust it: exact, whole-word containment, then
@@ -1415,8 +1417,16 @@ class Actions:
         # The places listed in this turn's prompt come first: matching what the
         # model was actually shown beats matching the full index, where three
         # different maps own a "Pokemon Center".
+        # A map's own name is never a typo for another: off the list, a loose guess walked "SS Anne 3F Corridor"
+        # to the Deck. Matching stops at whole words, and naming the map you stand on says so.
+        maps = {friendlyMapName(m) for m in self.nav.pf.connections}
+        named = next((m for m in maps if _tokens(m) == _tokens(name)), None)
+        here = obs.fix["mapName"] if obs is not None and obs.fix else None
+        if named is not None and here is not None and named == friendlyMapName(here):
+            raise ActionError(f"you are already on {named}")
+        cutoff = 1.0 if named is not None else LOOSE_MATCH
         listed = [(e["name"], e) for e in (obs.destinations if obs else [])]
-        hit = _bestMatch(name, listed)
+        hit = _bestMatch(name, listed, cutoff=cutoff)
         if hit is not None:
             label, entry = hit
             if not entry["found"]:
@@ -1446,7 +1456,10 @@ class Actions:
         objects = [(entryName, entryName)
                    for entries in self.nav.pf.objectIndex.values()
                    for (_m, _c, _r, entryName) in entries]
-        hit = _bestMatch(name, landmarks + objects)
+        hit = _bestMatch(name, landmarks + objects, cutoff=cutoff)
+        if hit is None and named is not None:
+            raise ActionError(f"{named} is not one of the places listed this turn. Pick one of "
+                              f"the places listed in the report.")
         if hit is None:
             raise ActionError(f"I don't know a place called {name!r}. Pick one of "
                               f"the places listed in the report.")
@@ -4194,18 +4207,10 @@ class PlayerAI:
 
     def _keepOwnExits(self, found: list, curMap: str) -> list:
         """Put this map's own exits first and mark them "own", which _places lists past destinationLimit: nearer
-        houses pushed Route 4 off Route 3's list and the S.S. Anne off Vermilion's. Past OWN_EXITS, own exits are
-        the edges, the doors whose far map leads on, and the gym. Nothing is dropped."""
-        pf = self.nav.pf
-        conns = [c for c in pf.connections.get(curMap, [])
+        houses pushed Route 4 off Route 3's list and the S.S. Anne off Vermilion's. Every door counts, dead ends
+        too: keeping only the doors that lead on dropped the S.S. Anne captain's office. Nothing is dropped."""
+        conns = [c for c in self.nav.pf.connections.get(curMap, [])
                  if c.get("toTile") and c.get("toMap") not in (None, curMap, RETURN_TARGET)]
-
-        def leadsOn(far):
-            return far.endswith("_Gym") or any(d.get("toMap") not in (None, curMap, RETURN_TARGET)
-                                               for d in pf.connections.get(far, []))
-
-        if len({c["toMap"] for c in conns}) > OWN_EXITS:
-            conns = [c for c in conns if c.get("type") == "edge" or leadsOn(c["toMap"])]
         own = {c["toMap"] for c in conns}
         reach = [e for e in found if e["found"]]
         keep = [e for e in reach if e["category"] == EXIT_CATEGORY and e["map"] in own]

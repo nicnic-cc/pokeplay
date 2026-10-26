@@ -1,4 +1,4 @@
-"""PLACES YOU CAN WALK TO: a busy map keeps its edges, the doors that lead on and its gym on the list, however far.
+"""PLACES YOU CAN WALK TO: a map keeps every one of its own exits on the list, however far and however many.
 
 Reads only the ROM: deploy/test-box.sh run tests/test_places.py
 """
@@ -36,17 +36,6 @@ def _exits(pf, curMap):
             if c.get("toTile") and c.get("toMap") not in (None, curMap, RETURN_TARGET)]
 
 
-def _mustKeep(pf, curMap):
-    """The exits a player needs offered: edges, doors onward (the far map has its own way out) and gyms."""
-    keep = set()
-    for c in _exits(pf, curMap):
-        far = c["toMap"]
-        if (c.get("type") == "edge" or far.endswith("_Gym")
-                or any(d.get("toMap") not in (None, curMap, RETURN_TARGET) for d in pf.connections.get(far, []))):
-            keep.add(far)
-    return keep
-
-
 def _shown(pf, curMap):
     """The names _places lists when ten dead-end doors stand nearer than every exit of curMap."""
     limit = player_ai.Config().destinationLimit
@@ -61,21 +50,19 @@ def _shown(pf, curMap):
     return obs._places(limit)
 
 
-def test_busyMapsListWhatLeadsOn(planner):
-    busy = [m for m in planner.connections if len({c["toMap"] for c in _exits(planner, m)}) > player_ai.OWN_EXITS]
-    assert "3-5-VermilionCity" in busy
+def test_everyMapListsAllItsExits(planner):
     missing = {}
-    for curMap in busy:
+    for curMap in planner.connections:
         shown = _shown(planner, curMap)
-        lost = [m for m in _mustKeep(planner, curMap) if f"  {player_ai.friendlyMapName(m)}  " not in shown]
+        lost = [m for m in {c["toMap"] for c in _exits(planner, curMap)}
+                if f"  {player_ai.friendlyMapName(m)}  " not in shown]
         if lost:
             missing[curMap] = lost
     assert not missing
 
 
-def test_vermilionListsTheShipAndTheGym(planner):
-    keep = _mustKeep(planner, "3-5-VermilionCity")
-    assert {"1-4-SSAnne_Exterior", "9-6-VermilionCity_Gym"} <= keep
+def test_shipCorridorListsTheCaptainsOffice(planner):
+    assert "  SS Anne Captains Office  " in _shown(planner, "1-6-SSAnne_2F_Corridor")
 
 
 def test_mapNamesSplitGluedCapitals(planner):
@@ -91,3 +78,38 @@ def test_gotoNamesTheShip(planner, asked):
 
 def test_aNumberStillHasToMatch():
     assert player_ai._bestMatch("Route 2", [("Route 22", "Route 22")]) is None
+
+
+def _goto(pf, curMap, asked):
+    """Actions.goto on curMap whose list holds only curMap's exits: the reply it refuses with, or "go to <place>"."""
+    obs = player_ai.Observation(turn=1, state={}, fix={"mapName": curMap, "tile": (0, 0)})
+    obs.destinations = [{"category": player_ai.EXIT_CATEGORY, "name": player_ai.friendlyMapName(m), "map": m,
+                         "tile": (0, 0), "found": True, "steps": 1, "interact": False}
+                        for m in sorted({c["toMap"] for c in _exits(pf, curMap)})]
+    walked = SimpleNamespace(goToTile=lambda *a, **k: k["label"], goTo=lambda name, **k: f"go to {name}", pf=pf)
+    ai = cast(player_ai.Actions, SimpleNamespace(
+        observation=obs, nav=walked, cfg=SimpleNamespace(moveBudget=1), lastTarget=None,
+        _requireNoDialog=lambda: None, _onScreen=lambda: (None, []), _describeRun=lambda r: r))
+    try:
+        return player_ai.Actions.goto(ai, asked.split())
+    except player_ai.ActionError as e:
+        return str(e)
+
+
+def test_gotoAMapNameNeverWalksElsewhere(planner):
+    planner.objectIndex = {}
+    wrong = {}
+    for curMap in planner.connections:
+        here = player_ai.friendlyMapName(curMap)
+        if not _goto(planner, curMap, here).startswith("you are already on"):
+            wrong[curMap] = here
+        listed = {c["toMap"] for c in _exits(planner, curMap)}
+        far = {c["toMap"] for m in listed for c in _exits(planner, m)} - listed - {curMap}
+        for m in far:
+            name = player_ai.friendlyMapName(m)
+            reply = _goto(planner, curMap, name)
+            went = player_ai._tokens(reply.removeprefix("go to "))
+            asked = player_ai._tokens(name)
+            if reply.startswith("go to ") and not (player_ai._spans(went, asked) or player_ai._spans(asked, went)):
+                wrong[curMap] = f"{name} -> {reply}"
+    assert not wrong
