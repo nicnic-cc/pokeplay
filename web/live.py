@@ -197,13 +197,18 @@ def gridSvg() -> bytes:
         lines = (t.get("report") or "").split("\n")
         if any(line.startswith("THE SCREEN AS TEXT") for line in lines):
             start = next(i for i, line in enumerate(lines) if line.startswith("THE SCREEN AS TEXT")) + 1
-            rows = [line.split(" ") for line in lines[start:] if line and not line.startswith("@ you")]
-            rows = rows[:next((i for i, r in enumerate(rows) if not all(len(c) == 1 for c in r)), len(rows))]
+            # A blank (off-map) tile is itself a space and a row's end is stripped, so a split on " " loses tiles
+            # and whole rows. Tiles sit at the even positions. The legend is the first line that breaks that shape.
+            rows = []
+            for line in lines[start:]:
+                if (line and len(line) % 2 == 0) or any(c != " " for c in line[1::2]):
+                    break
+                rows.append(list(line[::2]))
             caption = f"turn {t.get('turn')} · {t.get('map', '')}"
             break
     else:
         rows, caption = [], "no screen map in the last turns (a text box or a battle was up)"
-    cell, colours = 32, {"@": "#e8a33d", "P": "#d9482f", "#": "#3a3a3a", ".": "#1b1b1b", "D": "#4f7bd6", "?": "#6f9b1e"}
+    cell, colours = 32, {"@": "#e8a33d", "P": "#d9482f", "#": "#3a3a3a", ".": "#1b1b1b", "D": "#4f7bd6", "?": "#6f9b1e", " ": "#111"}
     # The caption sets the width when there are few or no rows: 14px monospace is about 8.4px a character.
     width = max(max([len(r) for r in rows] + [15]) * cell, int(len(caption) * 8.4) + 12)
     height = len(rows) * cell + 28
@@ -212,7 +217,7 @@ def gridSvg() -> bytes:
     for y, row in enumerate(rows):
         for x, mark in enumerate(row):
             parts.append(f'<rect x="{x * cell}" y="{y * cell}" width="{cell - 1}" height="{cell - 1}" fill="{colours.get(mark, "#2c2c2c")}"/>')
-            if mark not in ".#":
+            if mark not in ".# ":
                 parts.append(f'<text x="{x * cell + cell / 2}" y="{y * cell + cell * 0.7}" font-size="18" fill="#eee" text-anchor="middle">{html.escape(mark)}</text>')
     parts.append(f'<text x="6" y="{height - 9}" font-size="14" fill="#aaa">{html.escape(caption)}</text></svg>')
     return "".join(parts).encode()
