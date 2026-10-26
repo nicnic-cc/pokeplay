@@ -919,6 +919,7 @@ class Actions:
         # defeat line goes by there and was never seen.
         self.battleSaid: list[str] = []
         self.met = npcs.Met()       # who the model has talked to
+        self.looked = npcs.Looked()  # what the model has looked at on this visit
         self.boxes = dialog.Conversation()  # what boxes said
         self.names = offmap.GivenNames()    # no name given twice
 
@@ -1388,7 +1389,9 @@ class Actions:
 
     def _boxEffect(self) -> str:
         ram = self.nav._ramPos()
-        self.met.check(self.client, self.memory, npcs.read(self.client, ram), ram, True)  # who opened it
+        people = npcs.read(self.client, ram)
+        self.met.check(self.client, self.memory, people, ram, True)  # who opened it
+        self.looked.check(self.client, people, follow.signs(ram), ram)
         menu = dialog.menuLine(self)
         if menu and self.boxes.fieldByte(self.client) == 0 and not dialog.drawn(self.client):
             return menu  # a menu with no message box (START): gStringVar4 holds no words of it
@@ -4025,7 +4028,8 @@ class PlayerAI:
             met.check(self.nav.client, self.memory, people, ram, obs.dialogOpen)
             if ram:
                 obs.people = npcs.report(people, ram, npcs.names(self.nav, people, ram, obs.fix),
-                                         met.ids(self.memory, ram), follow.signs(ram))
+                                         met.ids(self.memory, ram), follow.signs(ram),
+                                         self.actions.looked.ids(ram))
                 obs.screenMap = tiles.screenMap(ram, {p.tile for p in people})
 
         if objective is not None:

@@ -30,6 +30,8 @@ LAST_TALKED = 0x020370D2
 REACH = 2           # Manhattan tiles to someone just talked to: 2 across a counter
 NOT_YET = " (not talked to yet)"
 TALKED = " (talked to)"
+NOT_LOOKED = " (not looked at yet)"
+LOOKED = " (looked at)"
 NOT_NAMES = ("landmark", "pc")  # index categories that never name a person
 
 
@@ -202,17 +204,53 @@ class Met:
             memory.save()
 
 
-def report(people, ram, names=None, talked=None, signs=()) -> str:
+class Looked:
+    """The things a box opened on during this visit to a map: ("sign", RAM tile) or ("object", local id). Never in
+    Memory, and cleared on leaving the map and on a Load: Vermilion Gym re-shuffles its switches on every entry, so a
+    kept mark would steer the model off a can that may now hold one (decided 2026-10-26, user)."""
+
+    def __init__(self):
+        self.map, self.keys = None, set()
+
+    def reset(self) -> None:
+        self.map, self.keys = None, set()
+
+    def ids(self, ram) -> set:
+        if ram is None:
+            return set()
+        if ram[:2] != self.map:
+            self.map, self.keys = ram[:2], set()
+        return self.keys
+
+    def check(self, client, people, signs, ram) -> None:
+        """Mark the thing the player faces, one step ahead, while a box is up: an object thing, else a sign read
+        from that side (follow.signs)."""
+        if ram is None or (facing := playerFacing(client)) not in STEP:
+            return
+        dc, dr = STEP[facing]
+        tile = (ram[2] + dc, ram[3] + dr)
+        thing = next((p for p in people if isThing(p) and p.tile == tile), None)
+        if thing is not None:
+            self.ids(ram).add(("object", thing.localId))
+        elif any(t == tile and (faces is None or facing in faces) for _, t, faces in signs):
+            self.ids(ram).add(("sign", tile))
+
+
+def _lookedMark(looked, key) -> str:
+    return "" if looked is None else LOOKED if key in looked else NOT_LOOKED
+
+
+def report(people, ram, names=None, talked=None, signs=(), looked=None) -> str:
     """People within NEAR tiles of the player, nearest first, each by names[localId] and marked by whether in
-    talked (local ids), then things (item balls, signs) in a block of their own, since talk skips them; empty
-    when there are none. A beaten trainer was talked to. The things block's only hint is its header's examine
+    talked (local ids), then things (item balls, signs) in a block of their own, since talk skips them, each marked
+    by whether in looked (Looked keys); empty when there are none. A beaten trainer was talked to. The things block's only hint is its header's examine
     line: no line names a map or a fossil, or says a thing can be taken or opens a way (decided 2026-10-24, user)."""
     names = names or {}
     lines, things = [], []
     for label, tile, *_ in signs:  # follow.signs: map events, not objects
         dc, dr = tile[0] - ram[2], tile[1] - ram[3]
         if 0 < abs(dc) + abs(dr) <= NEAR:
-            things.append((abs(dc) + abs(dr), f"- {label}, {_offset(dc, dr)}"))
+            things.append((abs(dc) + abs(dr), f"- {label}{_lookedMark(looked, ('sign', tile))}, {_offset(dc, dr)}"))
     for p in people:
         dc, dr = p.tile[0] - ram[2], p.tile[1] - ram[3]
         dist = abs(dc) + abs(dr)
@@ -224,7 +262,7 @@ def report(people, ram, names=None, talked=None, signs=()) -> str:
         if talked is not None and not isThing(p) and not name.endswith("(beaten)"):
             name += TALKED if p.localId in talked else NOT_YET
         if isThing(p):
-            things.append((dist, f"- {name}, {_offset(dc, dr)}"))
+            things.append((dist, f"- {name}{_lookedMark(looked, ('object', p.localId))}, {_offset(dc, dr)}"))
         else:
             lines.append((dist, f"- {name}, {_offset(dc, dr)}, facing {'you' if faces else p.facing.lower()}"))
     blocks = []

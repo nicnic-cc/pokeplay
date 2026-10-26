@@ -386,3 +386,23 @@ def test_signs_on_screen_are_read_from_the_rom_and_listed_as_things():
     assert follow.signs((BANK, NUMBER, 5, 40)) == []  # off screen
     block = npcs.report([], ram, signs=found)
     assert block.startswith("THINGS NEAR YOU  (to look at one: examine <thing>)") and block.count("- a sign,") == 3
+
+
+def test_things_a_box_opened_on_are_marked_for_this_visit_only():
+    lab = (4, 3, 7, 4)  # one left of the item ball 2 right of where the lab state stands
+    people, said = names(LAB, lab, LAB_MAP)
+    ball = next(p for p in people if npcs.isThing(p) and p.tile == (8, 4))
+    signs = [("a trash can", (7, 5), None), ("a sign", (6, 4), ("Up",))]  # the sign reads only from below
+    looked = npcs.Looked()
+    looked.check(Game(facing(LAB, "Right"), 4), people, signs, lab)
+    looked.check(Game(facing(LAB, "Down"), 4), people, signs, lab)
+    looked.check(Game(facing(LAB, "Left"), 4), people, signs, lab)  # beside the sign, not below it
+    assert looked.ids(lab) == {("object", ball.localId), ("sign", (7, 5))}
+    report = npcs.report(people, lab, said, signs=signs, looked=looked.ids(lab))
+    assert "- an item ball (looked at), 1 right\n" in report and "- a trash can (looked at), 1 down" in report, report
+    assert "- a sign (not looked at yet), 1 left" in report and report.count("(not looked at yet)") == 4, report
+    out = (4, 4, 7, 4)
+    assert looked.ids(out) == set() and looked.ids(lab) == set()  # left and came back
+    looked.check(Game(facing(LAB, "Down"), 4), people, signs, lab)
+    looked.reset()  # a Load
+    assert looked.ids(lab) == set()
