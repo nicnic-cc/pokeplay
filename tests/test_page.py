@@ -6,13 +6,15 @@ No /pause here: a pause during the hold reads as the user's, and the runner woul
 
 import json
 import sys
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 import pytest
 from conftest import runnerStatus
+
+sys.path.insert(0, "/app")
+import gametime
 
 PAGE = "http://127.0.0.1:8090"
 STATES = Path(__file__).parent / "states"
@@ -55,18 +57,18 @@ def test_save_then_load_returns_to_the_same_tile(pageUnlocked):
     from mgba_client import MGBAClient
     assert page("/load", {"name": "test_bedroom"})[0] == 200
     with MGBAClient() as client:
-        time.sleep(0.3)
+        gametime.sleep(client, 0.3)
         before = client.position()
         assert page("/save", {"name": "test_page"})[0] == 200
         assert "test_page" in page("/states")[1]["states"]
         for _ in range(3):
             client.tap("DOWN")
-            time.sleep(0.4)
+            gametime.sleep(client, 0.4)
         assert client.position() != before, "the walk should have moved the player"
         code, status = page("/load", {"name": "test_page"})
         assert code == 200 and status["paused"] and status["held"], "a load inside the run's hold leaves it held"
         assert "test_page" in status["notice"], "the model's next report should say a save was loaded"
-        time.sleep(0.3)
+        gametime.sleep(client, 0.3)
         assert client.position() == before
 
 
