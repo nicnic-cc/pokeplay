@@ -37,6 +37,8 @@ game state, numbers mean "at least", and dicts combine with all/any/not:
     {"map": "4-3-PalletTown_ProfessorOaksLab"}    by name, or [bank, num]
     {"flag": "rival_route22"}              a named story flag out of the save
     {"flag": "visited_mt_moon"}            a fly-map flag: lasting proof of a visit
+    {"flag": "FLAG_GOT_HM01"}              any flag by its decomp name (flag_ids.json), also a
+                                           trainer's: "TRAINER_LEADER_BROCK" is set once he is beaten
     {"ready_for": "brock"}                 the damage calculator says you'd win
     {"all": [...]}  {"any": [...]}  {"not": {...}}
 
@@ -70,6 +72,7 @@ from __future__ import annotations
 
 import copy
 import difflib
+import functools
 import json
 import sys
 from dataclasses import dataclass
@@ -84,6 +87,7 @@ from notes import squash as _squash
 
 HERE = Path(__file__).resolve().parent
 OBJECTIVES_FILE = HERE / "objectives.json"
+FLAG_IDS_FILE = HERE / "flag_ids.json"
 MEMORIES_FILE = HERE / "memories.json"
 
 # Bag item names come out of the ROM's own character set, where the accented
@@ -140,6 +144,41 @@ def _itemsMatch(wanted: str, owned: str) -> bool:
 
 
 # --------------------------------------------------------------------------
+# Story flags by name
+# --------------------------------------------------------------------------
+
+
+@functools.cache
+def _flagTable() -> dict:
+    return json.loads(FLAG_IDS_FILE.read_text())
+
+
+def flagIds(name: str) -> list[int] | None:
+    """The flag ids behind a name, or None when the name is not one.
+
+    A name is a decomp name (FLAG_GOT_HM01, or a trainer's: TRAINER_LEADER_BROCK) with one id, or
+    one of the short names NAMED_FLAGS has in mGBA/mgba_server.lua, with the ids any one of which counts.
+    Reads flag_ids.json only, so it needs no running game. Rebuilt by flag_ids.py.
+    """
+    table = _flagTable()
+    if name in table["short"]:
+        return list(table["short"][name])
+    if name in table["flags"]:
+        return [table["flags"][name]]
+    return None
+
+
+def readSetFlags(host="127.0.0.1", port=54321) -> set[int]:
+    """Every flag id set in the live game, 0x000-0x8FF: story, trainer and system flags."""
+    mgba = str(HERE / "mGBA")
+    if mgba not in sys.path:
+        sys.path.insert(0, mgba)
+    from mgba_client import MGBAClient
+    with MGBAClient(host=host, port=port) as client:
+        return {int(f, 16) for f in client.flags()["set"]}
+
+
+# --------------------------------------------------------------------------
 # Evaluation context
 # --------------------------------------------------------------------------
 
@@ -147,12 +186,26 @@ def _itemsMatch(wanted: str, owned: str) -> bool:
 class Context:
     """Everything a condition is allowed to look at."""
 
-    def __init__(self, state: dict, trainerReady=None):
+    def __init__(self, state: dict, trainerReady=None, setFlags=None):
+        """setFlags: the set flag ids, or a function that reads them. Without it the state's own
+        "set_flags" list, and without that a read of the live game, made the first time a name needs it."""
         self.state = state or {}
         self.player = self.state.get("player", {}) or {}
         self.party = self.state.get("party", []) or []
         self.flags = self.state.get("flags", {}) or {}
         self._trainerReady = trainerReady
+        self._setFlags = setFlags if setFlags is not None else self.state.get("set_flags", readSetFlags)
+
+    def _setIds(self) -> set | None:
+        """The set flag ids, read once per context. None when the game can't be read."""
+        if callable(self._setFlags):
+            try:
+                self._setFlags = self._setFlags()
+            except (RuntimeError, OSError) as exc:  # MGBAError is a RuntimeError
+                print(f"objectives: could not read the game's flags ({exc}) - "
+                      f"a condition on a flag name the state does not carry reads false.")
+                self._setFlags = None
+        return None if self._setFlags is None else {int(i) for i in self._setFlags}
 
     @staticmethod
     def _mapIds() -> dict:
@@ -213,23 +266,28 @@ class Context:
         return False
 
     def flagSet(self, name: str) -> bool:
-        """One of the save's own story flags, by name (see NAMED_FLAGS in
-        mGBA/mgba_server.lua).
+        """A story flag by name: a short name (NAMED_FLAGS in mGBA/mgba_server.lua) or a decomp name (flag_ids.json).
 
         This is the only way to ask about an event that leaves no other trace:
         an optional trainer you have already beaten is not visible in the party,
         the bag or the map, but the game sets a bit for it and never clears it.
 
+        A short name the state carries is the game's own answer. Every other name is
+        looked up in flag_ids.json and read against the set flags.
+
         An unknown name reads false and says so, because the alternative is an
         objective that quietly can never complete.
         """
-        if name not in self.flags:
-            known = ", ".join(sorted(self.flags)) or "(none - is the mGBA " \
-                                                    "server up to date?)"
-            print(f"objectives: no flag called {name!r} in the game state - "
-                  f"that condition can never be true. Known flags: {known}")
+        if name in self.flags:
+            return bool(self.flags[name])
+        ids = flagIds(name)
+        if ids is None:
+            print(f"objectives: no flag called {name!r}: it is no short name in the game state "
+                  f"({', '.join(sorted(self.flags)) or 'none'}) and no FLAG_ or TRAINER_ name in "
+                  f"{FLAG_IDS_FILE.name} - that condition can never be true.")
             return False
-        return bool(self.flags[name])
+        setIds = self._setIds()
+        return setIds is not None and any(i in setIds for i in ids)
 
     def readyFor(self, trainerId: str) -> bool:
         if self._trainerReady is None:
