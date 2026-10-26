@@ -14,6 +14,7 @@ TRACKING = Path(__file__).resolve().parent / "locationTracking"
 if str(TRACKING) not in sys.path:
     sys.path.append(str(TRACKING))
 
+import boulders
 import pathfinder as pf
 import tiles
 from encounterExtractor import RomReader
@@ -31,7 +32,9 @@ SHOW_MON, GIVE_MON, WILD_BATTLE = 0x75, 0x79, 0xB6  # showmonpic, givemon, setwi
 # setworldmapflag, and a walk that stops there never reads the policeman's setobjectxyperm.
 SCRIPT_LEN = {**_FIXED_LEN, GIVE_MON: 15, 0xC8: 5, 0xC9: 1, 0xCA: 1, 0xCB: 1, 0xCD: 3, 0xCE: 3, 0xCF: 1, 0xD0: 3,
               0xD2: 4, 0xD3: 5}
-OBSTACLES = {95: pf.CUTTABLE, 96: pf.SMASHABLE_ROCK, 97: pf.STRENGTH_BOULDER, 109: pf.BLOCKED}  # Snorlax
+BOULDER = 97  # OBJ_EVENT_GFX_PUSHABLE_BOULDER
+OBSTACLES = {95: pf.CUTTABLE, 96: pf.SMASHABLE_ROCK, BOULDER: pf.STRENGTH_BOULDER, 109: pf.BLOCKED}  # Snorlax
+SWITCH, HOLE = 0x20, 0x66  # MB_STRENGTH_BUTTON, MB_FALL_WARP
 PEOPLE = {64: ("Nurse", "pokemon_center"), 88: ("Mom", "pokemon_center"), 68: ("Clerk", "mart"),
           71: ("Professor Oak", "npc"), 76: ("Daisy", "npc"), 72: ("Rival", "npc")}  # by OBJ_EVENT_GFX id
 SPRITES = json.loads(Path(__file__).with_name("sprites.json").read_text())
@@ -165,6 +168,33 @@ def scriptTiles(rom: bytes, bank: int, number: int) -> list:
             for tile, metatile, solid, when in found if tile in blocks]
 
 
+def _scriptMetatiles(rom: bytes, script: int) -> dict:
+    """(x, y) -> (metatile, solid) for each setmetatile with constant arguments on any path through script."""
+    base, out = tiles.ROM_BASE, {}
+    u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
+    u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
+    queue, seen = [script], set()
+    while queue and len(seen) < _MAX_SCRIPT_STEPS:
+        pc = queue.pop()
+        while base <= pc < base + len(rom) and pc not in seen and len(seen) < _MAX_SCRIPT_STEPS:
+            seen.add(pc)
+            op = rom[pc - base]
+            if op == SET_METATILE and max(x := u16(pc + 1), y := u16(pc + 3), m := u16(pc + 5), c := u16(pc + 7)) < 0x4000:
+                out[x, y] = m, c
+            if op in _END:
+                break
+            if op in (_CALL, _GOTO, _GOTO_IF, _CALL_IF):
+                queue.append(u32(pc + 1 + (op in (_GOTO_IF, _CALL_IF))))
+                if op == _GOTO:
+                    break
+                pc += 5 + (op in (_GOTO_IF, _CALL_IF))
+            elif op in SCRIPT_LEN:
+                pc += SCRIPT_LEN[op]
+            else:
+                break
+    return out
+
+
 def holds(when, hidden: set, vars: dict) -> bool:
     """Whether every branch of a placements() when holds, with the set flags hidden and the save's vars. A var
     not read (vars empty) never holds: the person is left to live, never guessed."""
@@ -296,6 +326,11 @@ class RomMaps:
         self.scripted = []  # (when, (bank, number), tile, block): a load script's setmetatile, see show()
         self.fixed = set()  # (map, x, y) the grid paints other than its ROM tile (an object, a warp)
         self.warpTiles = set()  # (map, x, y) of each warp _map paints by its behaviour: show() paints it the same way
+        # map -> (local id, ROM tile, hide flag, ground, flag its fall through a hole clears) of each pushable boulder
+        self.boulders = defaultdict(list)
+        self.switches = defaultdict(dict)  # map -> {floor switch tile: {tile: block} its script sets}
+        self.holes = defaultdict(set)  # map -> tiles a boulder falls through
+        self.switchTiles = set()  # (map, x, y) a floor switch opens: planned through with Strength while shut
         self.maps = {name: (b, n) for (b, n), name in self.names.items()}
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
@@ -306,6 +341,16 @@ class RomMaps:
     def _size(self, bank, number):
         layout = tiles._layout(self.rom, bank, number)
         return max(x for x, _ in layout) + 1, max(y for _, y in layout) + 1
+
+    def _revealFlag(self, bank, number, localId) -> int:
+        """The flag a boulder clears when it falls through a hole, showing its twin on the floor below: kept in
+        its template's trainer type field (pokefirered GetBoulderRevealFlagByLocalIdAndMap)."""
+        events = int.from_bytes(self.rom[tiles._header(self.rom, bank, number) + 4 - tiles.ROM_BASE:][:4], "little")
+        count, objs = self.rom[events - tiles.ROM_BASE], int.from_bytes(self.rom[events + 4 - tiles.ROM_BASE:][:4], "little")
+        for at in range(objs - tiles.ROM_BASE, objs - tiles.ROM_BASE + 24 * count, 24):
+            if self.rom[at] == localId:
+                return int.from_bytes(self.rom[at + 12:at + 14], "little")
+        return 0
 
     def _itemName(self, item: int) -> str:
         return _decode(self.rom, ITEMS + ITEM_SIZE * item - tiles.ROM_BASE, 14) or f"item {item}"
@@ -374,6 +419,8 @@ class RomMaps:
             if (kind := _warpType(layout[(x, y)][1])) is not None:
                 grid[y][x] = kind
                 self.warpTiles.add((name, x, y))
+            if layout[(x, y)][1] == HOLE:
+                self.holes[name].add((x, y))
         data = {"mapName": name, "widthTiles": w, "heightTiles": h, "tiles": grid,
                 "blockedSteps": self._blockedSteps(bank, number),
                 "items": {}, "objects": {}, "objectCategories": {}, "objectTrainers": {}}
@@ -413,6 +460,9 @@ class RomMaps:
                 label = SPRITES["things"].get(str(obj["graphics"])) or SPRITES["people"][str(obj["graphics"])]
                 self.walls.append((name, (x, y), ground, label))
                 painted[obj["id"]] = obj, ground, label
+                if obj["graphics"] == BOULDER:
+                    self.boulders[name].append((obj["id"], (x, y), obj["flag"], ground,
+                                                self._revealFlag(bank, number, obj["id"])))
                 if obj["flag"]:
                     self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], None))
                 continue
@@ -470,8 +520,15 @@ class RomMaps:
         # the same goto could be tried again. Route 23's badge checks, Pewter's gym guide, Seafoam's current.
         events, (*_, written) = tiles.mapEvents(self.rom, bank, number), _loadWalk(self.rom, bank, number)
         objs, spots, movers = {o["id"]: o for o in events["objects"]}, defaultdict(list), {}
+        blocks = tiles.romBlocks(self.rom, bank, number)
         for trigger in events["triggers"]:
             x, y = trigger["tile"]
+            if layout.get((x, y), (0, 0))[1] == SWITCH:  # run by a boulder landing on it, whatever its var says
+                sets = _scriptMetatiles(self.rom, trigger["script"])
+                self.switches[name][x, y] = {t: blocks[t] & 0xF000 | m & 0x3FF | (0xC00 if c else 0)
+                                             for t, (m, c) in sets.items() if t in blocks}
+                self.switchTiles |= {(name, *t) for t in self.switches[name][x, y]}
+                continue
             if not (0 <= x < w and 0 <= y < h) or grid[y][x] == pf.BLOCKED:
                 continue
             for when, mover in turnBacks(self.rom, trigger["script"], trigger["var"], trigger["value"], written):
@@ -520,7 +577,10 @@ class RomMaps:
                 kind = _warpType(tiles.attrOf(self.rom, *self.maps[name], block & 0x3FF) & 0x1FF)
                 planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if kind is None else kind
             elif (name, x, y) not in self.fixed:
-                planner.tileData[name]["tiles"][y][x] = self._typeOf(*self.maps[name], block)
+                kind = self._typeOf(*self.maps[name], block)
+                # shut by a floor switch: the walk pushes a boulder onto it on the way (boulders.route)
+                planner.tileData[name]["tiles"][y][x] = (pf.STRENGTH_BOULDER if kind == pf.BLOCKED
+                                                         and (name, x, y) in self.switchTiles else kind)
         for name in {name for name, _ in floor.keys() | was}:
             planner.tileData[name]["blockedSteps"] = self._blockedSteps(*self.maps[name])
         planner._romChanged = set(floor)
@@ -561,6 +621,22 @@ class RomMaps:
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})
         planner._romShown = shown
         planner._reachCache.clear()  # reach was flooded on the old grids
+
+    def puzzle(self, planner, name) -> boulders.Puzzle:
+        """The map's Strength puzzle as planner shows it now: its boulders lifted to their ground, and each floor
+        switch's tiles as its script leaves them, those still shut listed under the switch."""
+        at, grid = self.maps[name], [row[:] for row in planner.tileData[name]["tiles"]]
+        for _, (x, y), _, ground, _ in self.boulders[name]:
+            if grid[y][x] == pf.STRENGTH_BOULDER:
+                grid[y][x] = ground
+        changes, shut = dict(tiles.changed(*at)), {}
+        for switch, sets in self.switches[name].items():
+            if closed := frozenset(t for t in sets if grid[t[1]][t[0]] in (pf.BLOCKED, pf.STRENGTH_BOULDER)):
+                shut[switch] = closed
+            for (x, y), block in sets.items():
+                grid[y][x], changes[x, y] = self._typeOf(*at, block), block
+        refused = frozenset(tiles._refused(self.rom, *at, frozenset(changes.items())))
+        return boulders.Puzzle(tuple(map(tuple, grid)), refused, tuple(shut.items()), frozenset(self.holes[name]))
 
     def blockers(self, planner, fromMap, fromTile, toMap, toTile, **kwargs) -> list:
         """(map, tile, label) of each object wall standing on a way to toTile, when only object walls shut it:

@@ -18,7 +18,7 @@ import gametime
 import player_ai
 import rommaps
 import tiles
-from pathfinder import BLOCKED, WALKABLE_TYPES, WARP, Pathfinder
+from pathfinder import BLOCKED, STRENGTH_BOULDER, WALKABLE_TYPES, WARP, Pathfinder
 
 STATES, BOX_STATES = Path(__file__).parent / "states", Path("/data/states")
 GYM, BOTH_SWITCHES = (9, 6), 0x264  # FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES
@@ -64,7 +64,10 @@ def _check(maps, planner, at, hidden, vars, why):
         x, y = tile
         assert layout[tile][0] == (block >> 10) & 3, (name, tile, why)
         if (name, x, y) not in maps.fixed:
-            assert planner.tileData[name]["tiles"][y][x] == maps._typeOf(*at, block), (name, tile, why)
+            kind = maps._typeOf(*at, block)
+            if kind == BLOCKED and (name, x, y) in maps.switchTiles:
+                kind = STRENGTH_BOULDER  # a floor switch opens it: planned through, the walk pushes a boulder on it
+            assert planner.tileData[name]["tiles"][y][x] == kind, (name, tile, why)
         elif (name, x, y) in maps.warpTiles:
             assert (planner.tileData[name]["tiles"][y][x] == WARP) == (layout[tile][1] in rommaps.PRESS_ON), (name, tile, why)
 

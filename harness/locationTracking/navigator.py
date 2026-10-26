@@ -37,6 +37,7 @@ import struct
 import sys
 import time
 
+import boulders
 from locationTracker import LocationTracker
 from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
 
@@ -45,6 +46,7 @@ import dialog
 import gametime
 import menus
 import npcs
+import rommaps
 import tiles
 
 # Reuse the existing mGBA client for the wire protocol.
@@ -63,11 +65,15 @@ OPPOSITE = {'Up': 'Down', 'Down': 'Up', 'Left': 'Right', 'Right': 'Left'}
 # Field capability -> (move a party member must know, badge flag the game checks): pokefirered party_menu.c checks
 # FLAG_BADGE01_GET + its FIELD_MOVE_ id. Only moves the walk performs are here: a plan through a boulder with no
 # one to push it walks into it and stops.
-FIELD_MOVES = {'cut': ('CUT', 0x821), 'surf': ('SURF', 0x824)}
+FIELD_MOVES = {'cut': ('CUT', 0x821), 'surf': ('SURF', 0x824), 'strength': ('STRENGTH', 0x823)}
 CUT_TREE = 95  # OBJ_EVENT_GFX_CUT_TREE
 YES_NO = ["YES", "NO"]
 CUT_TIME = 8.0  # game seconds from A at a tree to its removeobject: two pages, YES, "used CUT!", the animation
 SURF_TIME = 8.0  # game seconds from A at the shore to standing on the water: the question, YES, "used SURF!", the hop
+STRENGTH_ON = 0x805  # FLAG_SYS_USE_STRENGTH: set by A at a boulder and YES, cleared by every warp
+STRENGTH_TIME = 8.0  # game seconds from A at a boulder to Strength on: the question, YES, the cry
+PUSH_TIME = 3.0  # game seconds for a pushed boulder to move, and a floor switch's script to let go after
+PUSH_TRIES = 3  # pushes that move nothing before the walk stops
 
 # Consecutive blocked steps before we stop rather than burn the step budget.
 BLOCKED_LIMIT = 4
@@ -181,6 +187,7 @@ class Navigator:
         self._warpEntry = {(name, tuple(c["fromTile"])): c["press"]
                            for name, conns in self.pf.connections.items() for c in conns if "press" in c}
         self._learned = (None, [])   # (mapName, [[col, row, direction]]) refused steps added to its blockedSteps
+        self._legs = {}  # (map, boulder tiles, target) -> (pushes left, (next map, tile) or None): see _boulderPlan
         # Cleared if the server predates POSITION, or the injected client
         # doesn't implement it; either way we fall back to GAME_STATE.
         self._hasPosition = hasattr(self.client, 'position')
@@ -789,6 +796,7 @@ class Navigator:
     def _walk(self, planFn, description, maxSteps, onArrive):
         steps = 0
         blocked = 0
+        pushFails = 0
         # Field-move capabilities come from the bag, which POSITION doesn't
         # carry and which can't change while we're walking, so pay for the full
         # GAME_STATE once here instead of on every step.
@@ -811,7 +819,24 @@ class Navigator:
                 trees = {p.tile for p in npcs.read(self.client, ram) if p.gfx == CUT_TREE} if 'cut' in caps else set()
                 crowd = {(x + shift[0], y + shift[1]) for x, y in self.occupied(ram) - trees}
             self.pf.avoid = {curMap: crowd}
-            plan = planFn(curMap, curTile, caps)
+            plan = None
+            if 'strength' in caps and ram:
+                outcome = self._boulderPlan(planFn, curMap, curTile, ram, caps, crowd)
+                if outcome == 'pushed':
+                    steps += 1
+                    pushFails = blocked = 0
+                    continue
+                if outcome == 'unmoved':
+                    pushFails += 1
+                    if pushFails >= PUSH_TRIES:
+                        return self._result("stuck", description, steps, f"a boulder on {curMap} did not move when pushed")
+                    continue
+                if outcome == 'no_route':
+                    return self._result("no_route", description, steps,
+                                        f"no order of boulder pushes on {curMap} opens a way there")
+                plan = outcome
+            if plan is None:
+                plan = planFn(curMap, curTile, caps)
             if not plan['found'] and crowd:
                 # No way round them: if the bare map has one, they are the wall.
                 self.pf.avoid = {}
@@ -914,6 +939,84 @@ class Navigator:
                 continue
             blocked = 0
         return self._result("gave_up", description, steps, "exceeded step budget")
+
+    def _boulderPlan(self, planFn, curMap, curTile, ram, caps, crowd):
+        """On a map with Strength boulders: 'pushed' after one push, 'unmoved' when the boulder stayed put,
+        'no_route', a plan to the next push or to the next map of boulders.route's first leg, or None to plan as
+        usual. Boulders and shut switch tiles are added to the avoided tiles either way."""
+        maps = rommaps.load()
+        if maps is None or curMap not in maps.boulders or self.client is None:
+            return None
+        shift = (curTile[0] - ram[2], curTile[1] - ram[3])
+        try:
+            raw = self.client.read_range(npcs.ADDR, npcs.SLOT * npcs.COUNT)
+            flags = [f for e in maps.boulders.values() for _, _, hide, _, reveal in e for f in (hide, reveal) if f]
+            hidden = {int(f, 16) for f in self.client.flags(min(flags), max(flags))['set']}
+        except (MGBAError, ValueError, OSError):
+            return None
+        # a boulder off screen is not in the object table: it stands where it started, as far as can be read
+        live = {p.localId: (p.tile[0] + shift[0], p.tile[1] + shift[1])
+                for p in npcs.parse(raw, ram[0], ram[1]) if p.gfx == rommaps.BOULDER}
+        stones = tuple(live.get(localId) or (None if hide in hidden else tile)
+                       for localId, tile, hide, _, _ in maps.boulders[curMap])
+        puzzle = maps.puzzle(self.pf, curMap)
+        walls = {t for t in stones if t} | {t for _, shut in puzzle.shut for t in shut}
+        self.pf.avoid = {curMap: crowd - walls}
+        whole = planFn(curMap, curTile, caps)
+        self.pf.avoid = {curMap: crowd | walls}
+        if not whole['found']:
+            return None
+        target = (whole['path'][-1][0], tuple(whole['path'][-1][1:]))
+        if (curMap, stones, target) not in self._legs:
+            legs = boulders.route(maps, self.pf, (curMap, curTile), stones, target, hidden, caps)
+            if legs is None:
+                return 'no_route'
+            _, pushes, _, after = legs[0]
+            self._legs, now = {}, list(stones)
+            for k, (stand, direction, i) in enumerate(pushes):
+                self._legs[curMap, tuple(now), target] = pushes[k:], after
+                dx, dy = STEP_DELTA[direction]
+                to = (now[i][0] + dx, now[i][1] + dy)
+                now[i] = None if to in puzzle.holes else to
+            self._legs[curMap, tuple(now), target] = [], after
+        pushes, after = self._legs[curMap, stones, target]
+        if pushes:
+            stand, direction, i = pushes[0]
+            if curTile == stand:
+                return 'pushed' if self._push(direction, maps.boulders[curMap][i][0], ram) else 'unmoved'
+            return self.pf.planToTile(curMap, curTile, curMap, stand, capabilities=caps)
+        if after:
+            return self.pf.planToTile(curMap, curTile, after[0], after[1], capabilities=caps, warpStack=self.warpStack)
+        return None
+
+    def _push(self, direction, localId, ram):
+        """Push the boulder one step toward direction (pokefirered EventScript_StrengthBoulder, TryPushBoulder):
+        Strength first if a warp has turned it off (A, YES, and its page), then a walk into the boulder, which moves
+        it while the player stays. True once it has moved or fallen through a hole."""
+        client = self.client
+        if client is None or not self._face(direction):
+            return False
+        expired = gametime.deadline(client, STRENGTH_TIME)
+        if not client.flags(STRENGTH_ON, STRENGTH_ON)['set']:
+            self._tap('A')
+            while not expired() and not client.flags(STRENGTH_ON, STRENGTH_ON)['set']:
+                menu = self._menu()
+                if menu and menu['lines'] == YES_NO and menu['cursor'] != 0:
+                    self._tap('Up')
+                elif self._boxNow():
+                    self._tap('A')  # the cursor opens on YES, and every page here is the boulder's
+                gametime.sleep(self.client, CONVERSE_SETTLE)
+            self._converse()  # "...made it possible to move boulders around!", or "may be able to push it" alone
+        where = lambda: next((p.tile for p in npcs.read(self.client, ram) if p.localId == localId), None)
+        before = where()
+        self._tap(direction)
+        expired = gametime.deadline(self.client, PUSH_TIME)
+        while not expired() and where() == before:
+            gametime.sleep(self.client, SETTLE_DELAY)
+        moved = where() != before
+        while not expired() and self.controlsLocked():  # a floor switch's script holds the player a moment
+            gametime.sleep(self.client, SETTLE_DELAY)
+        return moved
 
     def _cutAhead(self, direction):
         """Cut the tree one step toward direction, if one stands there (pokefirered EventScript_CutTree): A
