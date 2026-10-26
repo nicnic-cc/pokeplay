@@ -2717,6 +2717,8 @@ class Observation:
     foeSpecies: str = ""                # who is across from us, in battle
     trainerBattle: bool = False         # more than one enemy Pokemon: not wild
     foeFainted: bool = False            # in battle, the foe across from us is at 0 HP
+    foeCount: int = 0                   # a trainer's Pokemon, the balls the game shows
+    foeLeft: int = 0                    # ...of those, how many can still fight
     sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
     changeOffer: str = ""               # a trainer's offer to change Pokemon: "question", "list" (changeOffer) or ""
     nextFoe: str = ""                   # the Pokemon that trainer sends out next (nextFoe)
@@ -2781,6 +2783,11 @@ class Observation:
             pass
         elif self.inBattle:
             blocks.append(self.battleReport)
+            if self.trainerBattle:
+                # Without it the model reads the first foe's faint as the
+                # battle's end. The game shows these as balls, so a player knows.
+                blocks.append(f"TRAINER BATTLE: the trainer has {self.foeCount} Pokemon, "
+                              f"{self.foeLeft} still able to fight. You cannot run.")
             # A fainted foe leaves only text to press through, and a pick
             # below that line invites a move that cannot land.
             if self.recommendation and not self.foeFainted:
@@ -3051,9 +3058,13 @@ class Observation:
                 # A model reads 0 HP as the battle being over and reaches for
                 # map commands while the EXP and prize text still has to play.
                 # Not "the battle is ending": a trainer may send out another.
-                lines.append("  The foe has fainted, but the battle is not over yet: "
-                             "the game still has text to show. Press A to move it on. "
-                             "This report will say when you are back on the map.")
+                if self.trainerBattle and self.foeLeft:
+                    lines.append(f"  The foe has fainted, but the trainer has {self.foeLeft} more "
+                                 "Pokemon to send out. Press A to move the text on.")
+                else:
+                    lines.append("  The foe has fainted, but the battle is not over yet: "
+                                 "the game still has text to show. Press A to move it on. "
+                                 "This report will say when you are back on the map.")
         elif self.menuScreen:
             lines.append("  Map:   behind the screen above; you are back on it "
                          "once that closes.")
@@ -3954,6 +3965,9 @@ class PlayerAI:
             # trainer reading as wild is the harmless direction to be wrong in:
             # the ball fails once and the model learns what it is fighting.
             obs.trainerBattle = int(state.get("enemy_party_count") or 0) > 1
+            foes = state.get("enemy_party") or []
+            obs.foeCount = len(foes)
+            obs.foeLeft = sum(1 for pk in foes if int(pk.get("hp") or 0) > 0)
         else:
             # observe() is the navigator's own fix, from RAM alone: None on a
             # map the tracker doesn't know.

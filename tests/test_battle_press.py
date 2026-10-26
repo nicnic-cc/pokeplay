@@ -1,10 +1,11 @@
 """press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close. A trainer's "sent out" message is quoted without its pause code. A move's result names the foe's move, which moves on by itself while the model thinks.
 On the open map, a press nothing answers names the button pressed, in its result and the next report.
 A menu over a fainted foe is not told "press A", B on the last page ends the battle as A does, and `yes` to a trainer's "change POKéMON?" does not quote the question back.
+A trainer battle counts the trainer's Pokemon still able to fight, and a trainer's foe fainting says another is coming.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box and
 route3 (nothing ahead), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
-grunt_change_question and grunt_party_menu (Route 5 Grunt's Machop fainted, the question, then the party menu YES opens):
+grunt_route5_start, grunt_change_question and grunt_party_menu (the Route 5 Grunt's battle, its Machop fainted, the question, then the party menu YES opens):
 deploy/test-box.sh run tests/test_battle_press.py
 """
 
@@ -250,3 +251,27 @@ def test_either_button_on_the_last_page_ends_the_battle(button):
         results.append(ai._perform("press", [pressed], obs))
     assert "battle is over" in results[-1] and "same thing" not in results[-1], results
     assert " EXP. Points" not in results[-1], results
+
+
+def test_a_trainer_battle_says_how_many_foes_are_left():
+    """The rival's first faint read as the battle's end: the report now counts the trainer's Pokemon, as the game's balls do."""
+    ai = newPlayer()
+    loadState(ai, "grunt_change_question")
+    text = report(ai)
+    assert "TRAINER BATTLE: the trainer has 2 Pokemon, 1 still able to fight" in text, text
+    ai = newPlayer()
+    loadState(ai, "wild_zubat_fainted")
+    text = report(ai)
+    assert "TRAINER BATTLE" not in text and "back on the map" in text, text
+
+
+def test_a_trainer_foe_fainting_says_another_is_coming():
+    ai = newPlayer()
+    loadState(ai, "grunt_route5_start")
+    for _ in range(12):
+        obs = ai.observe()
+        if obs.foeFainted:
+            break
+        play(ai, ["press", "a"] if obs.battleMessage else ["use", "razor", "leaf"])
+    text = report(ai)
+    assert "the trainer has 1 more Pokemon to send out" in text and "back on the map" not in text, text
