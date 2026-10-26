@@ -5,6 +5,7 @@ Runs against a test box's emulator: deploy/test-box.sh run tests
 
 import shutil
 import socket
+import struct
 import sys
 from pathlib import Path
 
@@ -455,6 +456,56 @@ def test_teach_reaches_the_tm_case_and_the_party_member_named(ai):
     assert [i["name"] for i in state["bag"]["items"]] == items
     obs = ai.observe()
     assert obs.context == "overworld" and obs.menu is None and not obs.teachBlock
+
+
+PARTY, SAVE_BLOCK1, FLAGS_AT = 0x02024284, 0x03005008, 0x0EE0  # gPlayerParty, gSaveBlock1Ptr, SaveBlock1.flags
+ATTACKS = {i: "GAEMGAMEGEAMGEMAGMAEGMEAAGEMAGMEAEGMAEMGAMGEAMEGEGAMEGMAEAGMEAMGEMGAEMAGMGAEMGEAMAGEMAEGMEGAMEAG"[4 * i:4 * i + 4].index("A")
+           for i in range(24)}  # the Attacks substruct's place in the 48 secure bytes, by personality % 24
+
+
+def teach(client, move: int, slot: int = 3):
+    """Write move into the first party member's moves (RAM only): the secure data is XORed with personality ^ OT id
+    and checksummed over its 24 halfwords, so both are redone."""
+    personality, ot = struct.unpack("<II", client.peek(PARTY, 8))
+    key = personality ^ ot
+    words = [w ^ key for w in struct.unpack("<12I", client.read_range(PARTY + 32, 48))]
+    plain = bytearray(struct.pack("<12I", *words))
+    at = 12 * ATTACKS[personality % 24]
+    struct.pack_into("<H", plain, at + 2 * slot, move)
+    plain[at + 8 + slot] = 15
+    checksum = sum(struct.unpack("<24H", plain)) & 0xFFFF
+    secure = struct.pack("<12I", *(w ^ key for w in struct.unpack("<12I", plain)))
+    client.send(f"POKE|{PARTY + 28:08X}|{struct.pack('<H', checksum).hex()}{client.peek(PARTY + 30, 2).hex()}{secure.hex()}")
+
+
+def setFlag(client, flag: int):
+    at = struct.unpack("<I", client.peek(SAVE_BLOCK1, 4))[0] + FLAGS_AT + flag // 8
+    client.send(f"POKE|{at:08X}|{client.peek(at, 1)[0] | 1 << flag % 8:02x}")
+
+
+def test_a_walk_surfs_across_water(ai):
+    """With SURF known and the Soul Badge, a walk gets on the water at the shore (A, YES), crosses it and steps
+    off: onto Vermilion's pond, then to its east bank. Set by POKE: no state has Surf."""
+    load("vermilion_city_gym")
+    teach(ai.client, 57)  # MOVE_SURF
+    setFlag(ai.client, 0x824)  # FLAG_BADGE05_GET
+    ai.observe()
+    assert "surf" in ai.nav.inferCapabilities(ai.client.game_state())
+    for tile in ((21, 26), (24, 25)):
+        for _ in range(6):  # wild TENTACOOL swim here: flee and walk on
+            result = ai.nav.goToTile("3-5-VermilionCity", tile, maxSteps=80)
+            if result.get("reason") != "in battle":
+                break
+            while ai.client.in_battle():
+                ai.actions.observation = ai.observe()
+                if "run" in ai.actions.observation.legalVerbs():
+                    ai.actions.execute("run", [])
+                else:
+                    ai.client.tap("A")
+                    gametime.sleep(ai.client, 0.5)
+        assert result["status"] == "arrived", result
+        pos = ai.client.position()
+        assert (pos["map_bank"], pos["map_number"], pos["x"], pos["y"]) == (3, 5, *tile), pos
 
 
 def test_a_battles_yes_no_is_read_from_ram(ai):

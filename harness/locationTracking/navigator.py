@@ -61,12 +61,13 @@ STEP_DELTA = {'Up': (0, -1), 'Down': (0, 1), 'Left': (-1, 0), 'Right': (1, 0)}
 OPPOSITE = {'Up': 'Down', 'Down': 'Up', 'Left': 'Right', 'Right': 'Left'}
 
 # Field capability -> (move a party member must know, badge flag the game checks): pokefirered party_menu.c checks
-# FLAG_BADGE01_GET + its FIELD_MOVE_ id. Only moves the walk performs are here: a plan across water with no one to
-# surf it walks into the shore and stops.
-FIELD_MOVES = {'cut': ('CUT', 0x821)}
+# FLAG_BADGE01_GET + its FIELD_MOVE_ id. Only moves the walk performs are here: a plan through a boulder with no
+# one to push it walks into it and stops.
+FIELD_MOVES = {'cut': ('CUT', 0x821), 'surf': ('SURF', 0x824)}
 CUT_TREE = 95  # OBJ_EVENT_GFX_CUT_TREE
 YES_NO = ["YES", "NO"]
 CUT_TIME = 8.0  # game seconds from A at a tree to its removeobject: two pages, YES, "used CUT!", the animation
+SURF_TIME = 8.0  # game seconds from A at the shore to standing on the water: the question, YES, "used SURF!", the hop
 
 # Consecutive blocked steps before we stop rather than burn the step budget.
 BLOCKED_LIMIT = 4
@@ -887,6 +888,10 @@ class Navigator:
                 if 'cut' in caps and self._cutAhead(plan['directions'][0]):
                     blocked = 0
                     continue
+                # walking off the water onto land needs nothing: the game drops the player off on the step
+                if 'surf' in caps and self._surfAhead(plan['directions'][0]):
+                    blocked = 0
+                    continue
                 blocked += 1
                 if self._boxUp():
                     return self._result("interrupted", description, steps,
@@ -929,6 +934,28 @@ class Navigator:
                 self._tap('A')  # the cursor opens on YES, and every page here is the tree's
             gametime.sleep(self.client, CONVERSE_SETTLE)
         self._converse()  # "This tree looks like it can be CUT down!" alone: nobody here can
+        return False
+
+    def _surfAhead(self, direction):
+        """Get on the water one step toward direction, if water is there (pokefirered EventScript_UseSurf): A, YES
+        to "Would you like to SURF?", "used SURF!", and the player hops onto it. True once they stand on it."""
+        ram = self._ramPos()
+        if not ram or tiles.kindAhead(ram, direction) != tiles.WATER:
+            return False
+        dx, dy = STEP_DELTA[direction]
+        water = (ram[0], ram[1], ram[2] + dx, ram[3] + dy)
+        self._tap('A')
+        expired = gametime.deadline(self.client, SURF_TIME)
+        while not expired():
+            if self._ramPos() == water:
+                return True
+            menu = self._menu()
+            if menu and menu['lines'] == YES_NO and menu['cursor'] != 0:
+                self._tap('Up')
+            elif self._boxNow():
+                self._tap('A')  # the cursor opens on YES, and every page here is Surf's
+            gametime.sleep(self.client, CONVERSE_SETTLE)
+        self._converse()
         return False
 
     def _menu(self):

@@ -54,10 +54,10 @@ def _tileType(collision: int, attr: int) -> int:
     if behaviour in tiles.LEDGES:
         return LEDGE_TYPE.get(tiles.LEDGES[behaviour], pf.BLOCKED)
     kind = tiles.KINDS.get(behaviour, ("", tiles.PLAIN))[1]
+    if collision or kind == tiles.WATERFALL:
+        return pf.BLOCKED  # water too: a sea's solid border is painted water, and the game refuses it surfing
     if kind == tiles.WATER:
         return pf.WATER
-    if collision or kind == tiles.WATERFALL:
-        return pf.BLOCKED
     return pf.TALL_GRASS if (attr >> 24) & 7 == 1 else pf.WALKABLE  # land encounters, caves included
 
 

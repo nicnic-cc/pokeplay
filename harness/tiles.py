@@ -360,6 +360,15 @@ def _trusted(ram: tuple, rom: bytes | None) -> dict | None:
     return layout
 
 
+def kindAhead(ram: tuple, direction: str, rom: bytes | None = None) -> str | None:
+    """What walking does to the tile one step from the RAM position (WATER, LEDGE, ...), or None if the position
+    can't be trusted or the step leaves the map."""
+    layout = _trusted(ram, rom)
+    dx, dy = STEP[direction]
+    ahead = layout and layout.get((ram[2] + dx, ram[3] + dy))
+    return ahead and KINDS.get(ahead[1], ("", PLAIN))[1]
+
+
 def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | None:
     """What stops a step from the RAM position: "hit ..." words, or None if the position can't be trusted
     or the tile ahead looks open. The side checks follow IsMetatileDirectionallyImpassable (pokefirered)."""

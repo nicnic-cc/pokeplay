@@ -318,6 +318,28 @@ def test_everyCutTreeIsCrossedOnlyWithCut(planner, maps):
         maps.show(planner, set())
 
 
+def test_waterIsCrossedOnlyWithSurf(planner, maps):
+    """No step of any plan enters water without 'surf', on any map: every plan's steps come from
+    _walkableNeighbors. With it, Pallet Town reaches Cinnabar Island, which only water leads to (Route 21). Water
+    the game marks solid, a sea's border, is a wall even surfing: over 11000 such tiles were planned as open."""
+    solid = [(name, (x, y)) for (bank, number), name in maps.names.items()
+             for (x, y), (collision, _) in tiles.layoutNow(maps.rom, bank, number).items()
+             if collision and planner.tileData[name]["tiles"][y][x] == WATER]
+    assert not solid, f"{len(solid)} solid tiles planned as water, first: {solid[:5]}"
+    wrong = []
+    for name, info in planner.tileData.items():
+        grid, rows = planner._mapGrid(name), info["tiles"]
+        for y, row in enumerate(rows):
+            for x, kind in enumerate(row):
+                if kind != WATER and any(t == WATER for _, t in planner._walkableNeighbors(grid, (x, y), set())):
+                    wrong.append((name, (x, y)))
+    assert not wrong, f"{len(wrong)} tiles step onto water without surf, first: {wrong[:5]}"
+    pallet, cinnabar = ("3-0-PalletTown", (12, 10)), ("3-8-CinnabarIsland", (14, 12))
+    assert not planner.findPath(*pallet, *cinnabar)
+    path = planner.findPath(*pallet, *cinnabar, capabilities={"surf"})
+    assert path and path[-1] == (*cinnabar[:1], *cinnabar[1])
+
+
 def test_everyItemBallIsAPlace(planner, maps):
     """A ball whose script is not finditem (a starter, a gift, the Silph Scope) is still a place named for what
     it holds: the objective's hint says `goto bulbasaur`, and a wall there knew no such place."""
