@@ -382,12 +382,18 @@ def print_matchup(session: Session, snap: Snapshot):
         return
 
     you, foe = snap.you, snap.foe
+    assert you is not None and foe is not None
     print()
     print("=" * 78)
     print(f"YOU  {describe(you, snap.you_raw)}")
     print(f"     {hp_line(you)}")
     print(f"FOE  {describe(foe, snap.foe_raw)}")
     print(f"     {hp_line(foe)}")
+    # Only text is left to play once the foe is down: a damage table would
+    # invite a move that cannot land. A trainer's next send-out has HP again.
+    if foe.current_hp <= 0:
+        print("=" * 78)
+        return
 
     ys, fs = effective_speed(you), effective_speed(foe)
     order = "you move first" if ys > fs else ("foe moves first" if fs > ys else "speed tie")

@@ -188,6 +188,19 @@ def test_a_live_foe_still_gets_the_pick():
     assert "CALCULATOR'S PICK" in report and "The foe has fainted" not in report, report
 
 
+@pytest.mark.parametrize("state, table", [
+    ("wild_zubat_fainted", False),
+    ("battle_action_menu", True),
+    ("battle_send_out", True),
+])
+def test_the_damage_table_is_only_shown_against_a_live_foe(state, table):
+    ai = newPlayer()
+    loadState(ai, state)
+    report = ai.observe().render(ai.cfg, ai.history)
+    assert "FOE " in report, report
+    assert ("% OF HP" in report) is table, report
+
+
 @pytest.mark.parametrize("button", ["a", "b"])
 def test_nothing_responded_names_the_button_pressed(button):
     """On the open map with nothing ahead, the press result and the next report's "no text box" block name that button."""
