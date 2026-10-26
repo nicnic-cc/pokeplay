@@ -18,11 +18,12 @@ import gametime
 import player_ai
 import rommaps
 import tiles
-from pathfinder import BLOCKED, WALKABLE_TYPES, Pathfinder
+from pathfinder import BLOCKED, WALKABLE_TYPES, WARP, Pathfinder
 
 STATES, BOX_STATES = Path(__file__).parent / "states", Path("/data/states")
 GYM, BOTH_SWITCHES = (9, 6), 0x264  # FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES
 DOOR = [(x, y) for x in (4, 5, 6) for y in (6, 7)]
+GAME_CORNER, HIDEOUT, OPENED_HIDEOUT = (10, 14), (1, 42), 0x26D  # FLAG_OPENED_ROCKET_HIDEOUT
 # Maps whose load scripts set tiles on something not read, each with its reason: the live map covers them there.
 LEFT_TO_LIVE = {
     "RocketHideout_B4F": "counts the beaten door grunts in a temp var",
@@ -64,6 +65,8 @@ def _check(maps, planner, at, hidden, vars, why):
         assert layout[tile][0] == (block >> 10) & 3, (name, tile, why)
         if (name, x, y) not in maps.fixed:
             assert planner.tileData[name]["tiles"][y][x] == maps._typeOf(*at, block), (name, tile, why)
+        elif (name, x, y) in maps.warpTiles:
+            assert (planner.tileData[name]["tiles"][y][x] == WARP) == (layout[tile][1] in rommaps.PRESS_ON), (name, tile, why)
 
 
 @pytest.mark.noemu
@@ -89,6 +92,15 @@ def test_everyScriptedTileFollowsItsFlagsAndVars(maps, planner):
         assert all(planner.tileData[gym]["tiles"][y][x] in WALKABLE_TYPES for x, y in DOOR)
         maps.show(planner, set())
         assert all(planner.tileData[gym]["tiles"][y][x] == BLOCKED for x, y in DOOR)
+        # The Game Corner's stairs are floor until the poster's switch: a warp tile, so one _map paints itself.
+        corner, hideout = maps.names[GAME_CORNER], maps.names[HIDEOUT]
+        door = next(c for c in planner.connections[corner] if c["toMap"] != hideout)
+        stairs = next(c for c in planner.connections[corner] if c["toMap"] == hideout)
+        plan = lambda: planner.planToTile(corner, tuple(door["fromTile"]), hideout, tuple(stairs["toTile"]))["found"]
+        maps.show(planner, set())
+        assert not plan()
+        maps.show(planner, {OPENED_HIDEOUT})
+        assert plan()
     finally:
         maps.show(planner, set())
         tiles.setChanged({})

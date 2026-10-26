@@ -61,6 +61,14 @@ def _tileType(collision: int, attr: int) -> int:
     return pf.TALL_GRASS if (attr >> 24) & 7 == 1 else pf.WALKABLE  # land encounters, caves included
 
 
+def _warpType(behaviour: int) -> int | None:
+    """The planner's type for a warp event's tile, or None when its behaviour never fires a warp by walking."""
+    if behaviour in PRESS_ON:
+        return pf.WARP
+    # entered only on purpose: a route never walks across a hole or ladder
+    return pf.BLOCKED if behaviour in STEP_ON else None
+
+
 CHECK_FLAG, COMPARE_VAR, SET_OBJECT_XY_PERM, SET_METATILE = 0x2B, 0x21, 0x63, 0xA2
 CHECK_TRAINER_FLAG, TRAINER_FLAGS = 0x60, 0x500  # a beaten trainer's flag is TRAINER_FLAGS + its id
 VAR_WRITES = {0x16, 0x17, 0x18, 0x19, 0x1A, 0x26}  # setvar addvar subvar copyvar setorcopyvar specialvar: var first
@@ -287,6 +295,7 @@ class RomMaps:
         self.triggers = []  # (whens, map, grid tile, ground): a step-on trigger that turns the player back
         self.scripted = []  # (when, (bank, number), tile, block): a load script's setmetatile, see show()
         self.fixed = set()  # (map, x, y) the grid paints other than its ROM tile (an object, a warp)
+        self.warpTiles = set()  # (map, x, y) of each warp _map paints by its behaviour: show() paints it the same way
         self.maps = {name: (b, n) for (b, n), name in self.names.items()}
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
@@ -362,11 +371,9 @@ class RomMaps:
         layout = tiles._layout(self.rom, bank, number)
         for warp in tiles.mapEvents(self.rom, bank, number)["warps"]:
             x, y = warp["tile"]
-            behaviour = layout[(x, y)][1]
-            if behaviour in PRESS_ON:
-                grid[y][x] = pf.WARP
-            elif behaviour in STEP_ON:
-                grid[y][x] = pf.BLOCKED  # entered only on purpose: a route never walks across a hole or ladder
+            if (kind := _warpType(layout[(x, y)][1])) is not None:
+                grid[y][x] = kind
+                self.warpTiles.add((name, x, y))
         data = {"mapName": name, "widthTiles": w, "heightTiles": h, "tiles": grid,
                 "blockedSteps": self._blockedSteps(bank, number),
                 "items": {}, "objects": {}, "objectCategories": {}, "objectTrainers": {}}
@@ -503,13 +510,17 @@ class RomMaps:
         if live:
             changes[live[0]] = live[1]
         tiles.setChanged(changes)
-        floor = {(self.names[bank, number], tile): self._typeOf(bank, number, block)
-                 for (bank, number), tiles_ in changes.items() for tile, block in tiles_.items()}
+        blocks = {(self.names[at], tile): block for at, tiles_ in changes.items() for tile, block in tiles_.items()}
+        floor = {(name, tile): self._typeOf(*self.maps[name], block) for (name, tile), block in blocks.items()}
         was = getattr(planner, "_romChanged", set())
         for name, (x, y) in floor.keys() | was:
-            if (name, x, y) not in self.fixed:
-                rom = self._typeOf(*self.maps[name], tiles.romBlocks(self.rom, *self.maps[name])[x, y])
-                planner.tileData[name]["tiles"][y][x] = floor.get((name, (x, y)), rom)
+            block = blocks.get((name, (x, y)), tiles.romBlocks(self.rom, *self.maps[name])[x, y])
+            if (name, x, y) in self.warpTiles:
+                # a warp a script turned into floor no longer fires: the Game Corner's stairs before the poster
+                kind = _warpType(tiles.attrOf(self.rom, *self.maps[name], block & 0x3FF) & 0x1FF)
+                planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if kind is None else kind
+            elif (name, x, y) not in self.fixed:
+                planner.tileData[name]["tiles"][y][x] = self._typeOf(*self.maps[name], block)
         for name in {name for name, _ in floor.keys() | was}:
             planner.tileData[name]["blockedSteps"] = self._blockedSteps(*self.maps[name])
         planner._romChanged = set(floor)
