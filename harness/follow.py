@@ -113,19 +113,23 @@ class Thing:
 
 def signs(ram) -> list[tuple[str, tuple[int, int], tuple | None]]:
     """(label, RAM tile, faces) for each of the map's signs on screen: map events A reads (signs, bookshelves, a
-    PC), named by their tile, hidden items left out."""
+    PC), named by tiles.signWords, hidden items left out."""
     maps = rommaps.load()
     if maps is None or ram is None:
         return []
-    layout, out = tiles._layout(maps.rom, ram[0], ram[1]), []
+    words, out = tiles.signWords(maps.rom, ram[0], ram[1]), []
     for sign in tiles.mapEvents(maps.rom, ram[0], ram[1])["signs"]:
         x, y = sign["tile"]
         if not (abs(x - ram[2]) <= npcs.SEEN_X and -npcs.SEEN_UP <= y - ram[3] <= npcs.SEEN_DOWN):
             continue
-        name, kind = tiles.KINDS.get(layout.get((x, y), (0, 0))[1], ("", tiles.PLAIN))
-        out.append((f"a {name}" if kind == tiles.CHECK else "something to check", (x, y),
-                    (sign["facing"],) if sign["facing"] else None))
+        out.append((_withArticle(words[x, y]), (x, y), (sign["facing"],) if sign["facing"] else None))
     return out
+
+
+def _withArticle(word: str) -> str:
+    if word == "something to check" or word.endswith(("binoculars", "papers")):
+        return word
+    return f"{'an' if word[0] in 'aeiou' else 'a'} {word}"
 
 
 def things(nav) -> list[Thing]:

@@ -4,8 +4,10 @@ Positions are the player's RAM ones, never planner tiles or the +7 live map.
 """
 
 import functools
+import json
 import os
 import struct
+from pathlib import Path
 
 from npcs import SEEN_DOWN, SEEN_UP, SEEN_X  # what the screen shows
 
@@ -215,6 +217,25 @@ def mapEvents(rom: bytes, bank: int, number: int) -> dict:
     return out
 
 
+_MAP_NAMES = json.loads(Path(__file__).with_name("mapnames.json").read_text())
+_SIGN_WORDS = json.loads(Path(__file__).with_name("sign_words.json").read_text())  # built by sign_words.py
+
+
+@_romCache
+def signWords(rom: bytes, bank: int, number: int) -> dict:
+    """RAM tile -> a word for each of the map's sign events: sign_words.json's, else a CHECK metatile's word,
+    else "something to check". The table wins, since metatiles mislead: Vermilion Gym's trash cans sit on plain
+    ground, and gym statues on a sign metatile."""
+    layout = _layout(rom, bank, number)
+    mapName = _MAP_NAMES[bank][number] if bank < len(_MAP_NAMES) and number < len(_MAP_NAMES[bank]) else ""
+    table, out = _SIGN_WORDS.get(mapName, {}), {}
+    for sign in mapEvents(rom, bank, number)["signs"]:
+        x, y = sign["tile"]
+        name, kind = KINDS.get(layout.get((x, y), (0, 0))[1], ("", PLAIN))
+        out[x, y] = table.get(f"{x},{y}") or (name if kind == CHECK else "something to check")
+    return out
+
+
 STEP = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
 # A barrier type blocks one side of its tile: leaving through it, or entering from the other side.
 BARRIER_SIDE = {0x30: "Right", 0x31: "Left", 0x32: "Up", 0x33: "Down"}
@@ -283,8 +304,10 @@ def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | Non
         return "hit water: you can't cross it without Surf"
     if kind == WATERFALL:
         return "hit a waterfall: you can't climb it without Waterfall"
-    if collision and kind == CHECK:
-        return f"hit something to check with A ({name}): it is solid, but A while facing it reads it"
+    # A sign event can sit on a tile the layout leaves open: Silph Co's doors are drawn shut when the map loads.
+    sign = signWords(rom, ram[0], ram[1]).get((x + dx, y + dy))
+    if sign or (collision and kind == CHECK):
+        return f"hit something to check with A ({sign or name}): it is solid, but A while facing it reads it"
     if collision:
         return "hit something solid"
     if refused == "height":
@@ -299,13 +322,16 @@ MARKS = {"@": "you", "P": "person", ".": "open", "#": "solid", "v ^ < >": "ledge
 JUMP_MARK = {"Down": "v", "Up": "^", "Left": "<", "Right": ">"}
 
 
-def _mark(collision: int, behaviour: int) -> str:
+def _mark(collision: int, behaviour: int, sign: bool = False) -> str:
+    """sign: a sign event is on the tile. A door one stays D: Viridian's locked gym door is a door too."""
     kind = KINDS.get(behaviour, ("", PLAIN))[1]
     if behaviour in LEDGES:
         return JUMP_MARK[LEDGES[behaviour]]
     for mark, group in (("~", WATER), ("~", WATERFALL), ("D", WARP), ("?", CHECK)):
         if kind == group:
             return mark
+    if sign:
+        return "?"
     if collision:
         return "#"
     return "=" if behaviour in BARRIER_SIDE else '"' if behaviour in GRASS else "."
@@ -317,14 +343,15 @@ def screenMap(ram: tuple, people=(), rom: bytes | None = None) -> str:
     layout = _trusted(ram, rom)
     if not layout:
         return ""
-    _, _, px, py = ram
+    bank, number, px, py = ram
+    signs = signWords(_rom() if rom is None else rom, bank, number)
     rows = []
     for y in range(py - SEEN_UP, py + SEEN_DOWN + 1):
         row = []
         for x in range(px - SEEN_X, px + SEEN_X + 1):
             tile = layout.get((x, y))
             row.append("@" if (x, y) == (px, py) else "P" if (x, y) in people else
-                       " " if tile is None else _mark(*tile))
+                       " " if tile is None else _mark(tile[0], tile[1], (x, y) in signs))
         rows.append(" ".join(row).rstrip())
     used = set("".join(rows))
     legend = "  ".join(f"{m} {what}" for m, what in MARKS.items() if used & set(m.split()))

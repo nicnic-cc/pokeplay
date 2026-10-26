@@ -1,0 +1,807 @@
+{
+ "CeladonCity": {
+  "16,31": "sign",
+  "18,14": "sign",
+  "22,18": "sign",
+  "26,11": "sign",
+  "33,16": "sign",
+  "33,23": "sign",
+  "38,23": "sign",
+  "45,23": "sign"
+ },
+ "CeladonCity_Condominiums_1F": {
+  "7,12": "sign",
+  "8,12": "sign"
+ },
+ "CeladonCity_Condominiums_2F": {
+  "7,12": "sign",
+  "8,12": "sign"
+ },
+ "CeladonCity_Condominiums_3F": {
+  "0,12": "computer",
+  "0,9": "computer",
+  "1,12": "computer",
+  "1,9": "computer",
+  "4,9": "computer",
+  "5,9": "computer",
+  "7,12": "sign",
+  "8,12": "sign"
+ },
+ "CeladonCity_Condominiums_Roof": {
+  "3,12": "sign",
+  "4,12": "sign"
+ },
+ "CeladonCity_Condominiums_RoofRoom": {
+  "4,1": "blackboard",
+  "4,4": "pamphlet",
+  "5,1": "blackboard"
+ },
+ "CeladonCity_DepartmentStore_1F": {
+  "8,1": "sign",
+  "9,11": "sign"
+ },
+ "CeladonCity_DepartmentStore_2F": {
+  "4,1": "sign"
+ },
+ "CeladonCity_DepartmentStore_3F": {
+  "0,4": "poster",
+  "1,11": "game console",
+  "1,8": "game console",
+  "2,11": "TV",
+  "2,4": "poster",
+  "2,8": "TV",
+  "4,11": "game console",
+  "4,8": "game console",
+  "5,11": "TV",
+  "5,8": "TV",
+  "8,1": "sign"
+ },
+ "CeladonCity_DepartmentStore_4F": {
+  "4,1": "sign"
+ },
+ "CeladonCity_DepartmentStore_5F": {
+  "8,1": "sign"
+ },
+ "CeladonCity_DepartmentStore_Elevator": {
+  "0,2": "panel",
+  "4,1": "panel"
+ },
+ "CeladonCity_DepartmentStore_Roof": {
+  "10,3": "vending machine",
+  "11,3": "vending machine",
+  "12,3": "vending machine",
+  "14,3": "sign"
+ },
+ "CeladonCity_GameCorner": {
+  "0,10": "slot machine",
+  "0,7": "slot machine",
+  "0,9": "slot machine",
+  "11,1": "poster",
+  "11,10": "slot machine",
+  "11,6": "slot machine",
+  "11,7": "slot machine",
+  "11,8": "slot machine",
+  "12,10": "slot machine",
+  "12,6": "slot machine",
+  "12,8": "slot machine",
+  "12,9": "slot machine",
+  "17,13": "machine",
+  "17,6": "slot machine",
+  "17,7": "slot machine",
+  "17,8": "slot machine",
+  "17,9": "slot machine",
+  "5,10": "slot machine",
+  "5,6": "slot machine",
+  "5,8": "slot machine",
+  "5,9": "slot machine",
+  "6,6": "slot machine",
+  "6,7": "slot machine",
+  "6,9": "slot machine"
+ },
+ "CeladonCity_Gym": {
+  "4,16": "statue",
+  "8,16": "statue"
+ },
+ "CeruleanCity": {
+  "11,25": "bicycle",
+  "11,26": "bicycle",
+  "11,27": "bicycle",
+  "11,28": "sign",
+  "19,32": "sign",
+  "20,25": "sign",
+  "27,21": "sign"
+ },
+ "CeruleanCity_BikeShop": {
+  "1,4": "bicycle",
+  "2,3": "bicycle",
+  "2,5": "bicycle",
+  "2,7": "bicycle",
+  "2,8": "bicycle",
+  "4,3": "bicycle",
+  "4,4": "bicycle",
+  "4,5": "bicycle"
+ },
+ "CeruleanCity_Gym": {
+  "10,17": "statue",
+  "6,17": "statue"
+ },
+ "CeruleanCity_House2": {
+  "4,1": "hole in the wall"
+ },
+ "CeruleanCity_House5": {
+  "3,1": "board"
+ },
+ "CinnabarIsland": {
+  "10,9": "sign",
+  "12,3": "sign",
+  "22,5": "sign",
+  "9,9": "sign"
+ },
+ "CinnabarIsland_Gym": {
+  "1,10": "machine",
+  "1,18": "machine",
+  "13,10": "machine",
+  "13,17": "machine",
+  "14,10": "machine",
+  "14,17": "machine",
+  "15,2": "machine",
+  "16,2": "machine",
+  "2,10": "machine",
+  "2,18": "machine",
+  "22,10": "machine",
+  "23,10": "machine",
+  "23,20": "statue",
+  "27,20": "statue",
+  "3,1": "photo"
+ },
+ "CinnabarIsland_PokemonLab_Entrance": {
+  "12,5": "sign",
+  "18,5": "sign",
+  "24,5": "sign",
+  "4,1": "photo"
+ },
+ "CinnabarIsland_PokemonLab_ResearchRoom": {
+  "3,1": "computer",
+  "6,1": "pipe"
+ },
+ "FiveIsland": {
+  "20,8": "sign"
+ },
+ "FiveIsland_Meadow": {
+  "12,21": "door"
+ },
+ "FiveIsland_MemorialPillar": {
+  "9,43": "memorial stone"
+ },
+ "FiveIsland_ResortGorgeous": {
+  "42,9": "sign"
+ },
+ "FiveIsland_ResortGorgeous_House": {
+  "8,1": "magazine",
+  "9,1": "magazine"
+ },
+ "FiveIsland_RocketWarehouse": {
+  "10,2": "cage",
+  "10,4": "cage",
+  "10,5": "cage",
+  "11,2": "cage",
+  "11,4": "cage",
+  "11,5": "cage",
+  "12,2": "cage",
+  "2,4": "cage",
+  "2,5": "cage",
+  "26,11": "computer",
+  "3,4": "cage",
+  "3,5": "cage",
+  "4,3": "cage",
+  "4,4": "cage",
+  "5,3": "cage",
+  "5,4": "cage",
+  "7,2": "cage",
+  "7,4": "cage",
+  "7,5": "cage",
+  "8,2": "cage",
+  "8,4": "cage",
+  "8,5": "cage",
+  "9,2": "cage"
+ },
+ "FourIsland": {
+  "13,19": "sign",
+  "31,23": "sign"
+ },
+ "FourIsland_PokemonCenter_1F": {
+  "2,1": "magazine",
+  "3,1": "magazine"
+ },
+ "FuchsiaCity": {
+  "11,10": "sign",
+  "17,10": "sign",
+  "17,18": "sign",
+  "22,7": "sign",
+  "26,18": "sign",
+  "31,18": "sign",
+  "31,31": "sign",
+  "35,10": "sign",
+  "38,16": "sign",
+  "41,10": "sign",
+  "5,32": "sign"
+ },
+ "FuchsiaCity_Gym": {
+  "10,19": "statue",
+  "4,19": "statue"
+ },
+ "FuchsiaCity_WardensHouse": {
+  "4,4": "display",
+  "5,4": "display",
+  "6,4": "display",
+  "7,4": "display"
+ },
+ "LavenderTown": {
+  "12,4": "sign",
+  "15,11": "sign",
+  "21,7": "sign",
+  "7,11": "sign"
+ },
+ "LavenderTown_VolunteerPokemonHouse": {
+  "3,1": "bookshelf",
+  "4,1": "bookshelf",
+  "5,4": "magazine"
+ },
+ "MtEmber_RubyPath_B4F": {
+  "11,7": "inscription",
+  "11,9": "inscription",
+  "3,11": "inscription",
+  "3,13": "inscription",
+  "3,7": "inscription",
+  "3,9": "inscription",
+  "4,11": "inscription",
+  "4,13": "inscription",
+  "4,7": "inscription",
+  "4,9": "inscription",
+  "5,11": "inscription",
+  "5,13": "inscription",
+  "5,7": "inscription",
+  "5,9": "inscription",
+  "7,11": "inscription",
+  "7,13": "inscription",
+  "7,7": "inscription",
+  "7,9": "inscription",
+  "8,11": "inscription",
+  "8,13": "inscription",
+  "8,7": "inscription",
+  "8,9": "inscription",
+  "9,11": "inscription",
+  "9,13": "inscription",
+  "9,7": "inscription",
+  "9,9": "inscription"
+ },
+ "MtEmber_RubyPath_B5F": {
+  "7,2": "inscription"
+ },
+ "MtMoon_1F": {
+  "19,26": "sign"
+ },
+ "OneIsland": {
+  "14,13": "sign",
+  "15,6": "sign"
+ },
+ "OneIsland_KindleRoad": {
+  "13,59": "sign",
+  "8,115": "sign"
+ },
+ "OneIsland_PokemonCenter_1F": {
+  "12,2": "machine",
+  "12,3": "machine",
+  "12,4": "machine",
+  "12,5": "machine",
+  "13,5": "machine",
+  "14,5": "machine",
+  "15,5": "machine",
+  "16,5": "machine",
+  "17,5": "machine"
+ },
+ "PalletTown": {
+  "13,7": "sign",
+  "16,16": "sign",
+  "4,7": "sign",
+  "5,14": "sign",
+  "9,11": "sign"
+ },
+ "PalletTown_PlayersHouse_1F": {
+  "6,1": "TV"
+ },
+ "PalletTown_PlayersHouse_2F": {
+  "1,1": "PC",
+  "11,1": "sign",
+  "6,5": "game console"
+ },
+ "PalletTown_ProfessorOaksLab": {
+  "2,1": "computer",
+  "3,1": "computer",
+  "6,1": "sign",
+  "7,1": "sign"
+ },
+ "PalletTown_RivalsHouse": {
+  "11,1": "bookshelf",
+  "12,1": "bookshelf",
+  "9,1": "painting"
+ },
+ "PewterCity": {
+  "11,16": "sign",
+  "19,7": "sign",
+  "20,30": "sign",
+  "31,25": "sign",
+  "39,19": "sign"
+ },
+ "PewterCity_Gym": {
+  "4,12": "statue",
+  "8,12": "statue"
+ },
+ "PewterCity_Museum_1F": {
+  "26,1": "magazine",
+  "27,1": "magazine",
+  "4,4": "fossil display",
+  "4,7": "fossil display"
+ },
+ "PewterCity_Museum_2F": {
+  "14,4": "space shuttle model",
+  "14,5": "space shuttle model",
+  "15,4": "space shuttle model",
+  "15,5": "space shuttle model",
+  "16,4": "space shuttle model",
+  "16,5": "space shuttle model",
+  "3,5": "display",
+  "3,6": "display"
+ },
+ "PokemonMansion_1F": {
+  "5,5": "statue"
+ },
+ "PokemonMansion_2F": {
+  "2,16": "statue",
+  "25,4": "book",
+  "6,31": "book"
+ },
+ "PokemonMansion_3F": {
+  "12,5": "statue",
+  "8,16": "book"
+ },
+ "PokemonMansion_B1F": {
+  "21,27": "book",
+  "24,29": "statue",
+  "27,5": "statue"
+ },
+ "RockTunnel_1F": {
+  "14,33": "sign"
+ },
+ "RocketHideout_Elevator": {
+  "0,2": "panel"
+ },
+ "Route1": {
+  "9,31": "sign"
+ },
+ "Route10": {
+  "15,59": "sign",
+  "6,42": "sign",
+  "7,21": "sign"
+ },
+ "Route11": {
+  "3,7": "sign"
+ },
+ "Route11_EastEntrance_2F": {
+  "4,1": "binoculars",
+  "8,1": "binoculars"
+ },
+ "Route12": {
+  "15,69": "sign",
+  "17,13": "sign"
+ },
+ "Route12_FishingHouse": {
+  "9,1": "sign"
+ },
+ "Route12_NorthEntrance_2F": {
+  "4,1": "binoculars",
+  "8,1": "binoculars"
+ },
+ "Route13": {
+  "21,14": "sign",
+  "37,6": "sign",
+  "41,12": "sign"
+ },
+ "Route14": {
+  "17,12": "sign"
+ },
+ "Route15": {
+  "41,11": "sign"
+ },
+ "Route15_WestEntrance_2F": {
+  "4,1": "binoculars",
+  "8,1": "binoculars"
+ },
+ "Route16": {
+  "33,11": "sign",
+  "6,17": "sign"
+ },
+ "Route16_NorthEntrance_2F": {
+  "4,1": "binoculars",
+  "8,1": "binoculars"
+ },
+ "Route17": {
+  "11,157": "sign",
+  "12,125": "sign",
+  "12,53": "sign",
+  "12,68": "sign",
+  "12,83": "sign",
+  "12,97": "sign"
+ },
+ "Route18": {
+  "37,7": "sign",
+  "52,7": "sign"
+ },
+ "Route18_EastEntrance_2F": {
+  "4,1": "binoculars",
+  "8,1": "binoculars"
+ },
+ "Route19": {
+  "13,12": "sign"
+ },
+ "Route2": {
+  "14,12": "sign",
+  "7,73": "sign"
+ },
+ "Route20": {
+  "64,8": "sign",
+  "68,14": "sign"
+ },
+ "Route22": {
+  "7,12": "sign"
+ },
+ "Route23": {
+  "3,31": "sign"
+ },
+ "Route25": {
+  "48,4": "sign"
+ },
+ "Route25_SeaCottage": {
+  "4,5": "computer"
+ },
+ "Route3": {
+  "72,11": "sign"
+ },
+ "Route4": {
+  "18,7": "sign",
+  "34,7": "sign"
+ },
+ "Route5": {
+  "32,32": "sign"
+ },
+ "Route6": {
+  "21,15": "sign"
+ },
+ "Route7": {
+  "5,14": "sign"
+ },
+ "Route8": {
+  "16,5": "sign"
+ },
+ "Route9": {
+  "29,7": "sign"
+ },
+ "SSAnne_CaptainsOffice": {
+  "2,3": "book",
+  "2,4": "book",
+  "5,3": "trash can"
+ },
+ "SafariZone_Center": {
+  "25,27": "sign",
+  "30,26": "sign",
+  "33,20": "sign"
+ },
+ "SafariZone_East": {
+  "17,8": "sign",
+  "18,27": "sign",
+  "43,15": "sign"
+ },
+ "SafariZone_North": {
+  "13,27": "sign",
+  "23,31": "sign",
+  "29,32": "sign",
+  "34,28": "sign",
+  "44,9": "sign"
+ },
+ "SafariZone_West": {
+  "22,19": "sign",
+  "27,9": "sign",
+  "35,26": "sign",
+  "36,10": "sign"
+ },
+ "SaffronCity": {
+  "13,25": "sign",
+  "18,30": "sign",
+  "29,14": "sign",
+  "29,31": "sign",
+  "40,38": "sign",
+  "42,14": "sign",
+  "49,22": "sign",
+  "50,14": "sign",
+  "54,25": "sign"
+ },
+ "SaffronCity_CopycatsHouse_2F": {
+  "1,1": "computer",
+  "3,5": "game console"
+ },
+ "SaffronCity_Dojo": {
+  "3,13": "statue",
+  "5,2": "scroll",
+  "7,2": "scroll",
+  "9,13": "statue"
+ },
+ "SaffronCity_Gym": {
+  "12,20": "statue",
+  "16,20": "statue"
+ },
+ "SaffronCity_House": {
+  "5,4": "letter"
+ },
+ "SeafoamIslands_B4F": {
+  "14,18": "sign",
+  "30,2": "sign"
+ },
+ "SevenIsland": {
+  "17,9": "sign"
+ },
+ "SevenIsland_House_Room1": {
+  "4,1": "box"
+ },
+ "SevenIsland_SevaultCanyon": {
+  "16,71": "sign"
+ },
+ "SevenIsland_SevaultCanyon_Entrance": {
+  "14,26": "sign"
+ },
+ "SevenIsland_TrainerTower": {
+  "50,30": "sign",
+  "56,8": "sign"
+ },
+ "SilphCo_10F": {
+  "12,11": "door",
+  "12,12": "door",
+  "13,11": "door",
+  "13,12": "door",
+  "7,1": "sign"
+ },
+ "SilphCo_11F": {
+  "5,16": "door",
+  "5,17": "door",
+  "6,16": "door",
+  "6,17": "door",
+  "8,1": "sign"
+ },
+ "SilphCo_1F": {
+  "30,1": "sign"
+ },
+ "SilphCo_2F": {
+  "29,1": "sign",
+  "5,15": "door",
+  "5,16": "door",
+  "5,8": "door",
+  "5,9": "door",
+  "6,15": "door",
+  "6,16": "door",
+  "6,8": "door",
+  "6,9": "door"
+ },
+ "SilphCo_3F": {
+  "10,12": "door",
+  "10,13": "door",
+  "20,12": "door",
+  "20,13": "door",
+  "21,12": "door",
+  "21,13": "door",
+  "29,1": "sign",
+  "9,12": "door",
+  "9,13": "door"
+ },
+ "SilphCo_4F": {
+  "14,11": "door",
+  "14,12": "door",
+  "15,11": "door",
+  "15,12": "door",
+  "29,1": "sign",
+  "3,16": "door",
+  "3,17": "door",
+  "4,16": "door",
+  "4,17": "door"
+ },
+ "SilphCo_5F": {
+  "18,13": "door",
+  "18,14": "door",
+  "19,13": "door",
+  "19,14": "door",
+  "25,15": "papers",
+  "28,11": "papers",
+  "29,1": "sign",
+  "30,13": "papers",
+  "7,10": "door",
+  "7,18": "door",
+  "7,19": "door",
+  "7,9": "door",
+  "8,10": "door",
+  "8,18": "door",
+  "8,19": "door",
+  "8,9": "door"
+ },
+ "SilphCo_6F": {
+  "25,1": "sign",
+  "5,15": "door",
+  "5,16": "door",
+  "6,15": "door",
+  "6,16": "door"
+ },
+ "SilphCo_7F": {
+  "11,8": "door",
+  "11,9": "door",
+  "12,8": "door",
+  "12,9": "door",
+  "20,1": "sign",
+  "24,7": "door",
+  "24,8": "door",
+  "25,13": "door",
+  "25,14": "door",
+  "25,7": "door",
+  "25,8": "door",
+  "26,13": "door",
+  "26,14": "door"
+ },
+ "SilphCo_8F": {
+  "27,1": "sign",
+  "5,10": "door",
+  "5,11": "door",
+  "6,10": "door",
+  "6,11": "door"
+ },
+ "SilphCo_9F": {
+  "12,16": "door",
+  "12,17": "door",
+  "13,16": "door",
+  "13,17": "door",
+  "17,1": "sign",
+  "2,10": "door",
+  "2,11": "door",
+  "21,12": "door",
+  "21,13": "door",
+  "21,6": "door",
+  "21,7": "door",
+  "22,12": "door",
+  "22,13": "door",
+  "22,6": "door",
+  "22,7": "door",
+  "3,10": "door",
+  "3,11": "door"
+ },
+ "SilphCo_Elevator": {
+  "0,2": "panel"
+ },
+ "SixIsland": {
+  "9,17": "sign"
+ },
+ "SixIsland_DottedHole_B1F": {
+  "6,5": "inscription"
+ },
+ "SixIsland_DottedHole_B2F": {
+  "6,5": "inscription"
+ },
+ "SixIsland_DottedHole_B3F": {
+  "6,5": "inscription"
+ },
+ "SixIsland_DottedHole_B4F": {
+  "6,5": "inscription"
+ },
+ "SixIsland_DottedHole_SapphireRoom": {
+  "7,2": "inscription"
+ },
+ "SixIsland_GreenPath": {
+  "40,10": "sign",
+  "69,10": "sign"
+ },
+ "SixIsland_RuinValley": {
+  "24,24": "door"
+ },
+ "SixIsland_WaterPath": {
+  "12,54": "sign",
+  "8,14": "sign"
+ },
+ "SixIsland_WaterPath_House1": {
+  "9,1": "chart"
+ },
+ "ThreeIsland": {
+  "12,31": "sign"
+ },
+ "ThreeIsland_BerryForest": {
+  "39,35": "sign",
+  "7,27": "sign"
+ },
+ "ThreeIsland_BondBridge": {
+  "14,7": "sign",
+  "91,9": "sign"
+ },
+ "ThreeIsland_House1": {
+  "2,1": "display case"
+ },
+ "TrainerTower_Elevator": {
+  "0,2": "panel"
+ },
+ "TrainerTower_Lobby": {
+  "8,10": "board"
+ },
+ "TwoIsland": {
+  "29,8": "sign",
+  "40,10": "sign",
+  "8,3": "sign"
+ },
+ "TwoIsland_JoyfulGameCorner": {
+  "0,1": "board",
+  "1,1": "board"
+ },
+ "VermilionCity": {
+  "10,17": "sign",
+  "10,24": "sign",
+  "33,6": "sign",
+  "34,18": "sign",
+  "45,17": "sign"
+ },
+ "VermilionCity_Gym": {
+  "1,10": "trash can",
+  "1,12": "trash can",
+  "1,14": "trash can",
+  "3,10": "trash can",
+  "3,12": "trash can",
+  "3,14": "trash can",
+  "3,17": "statue",
+  "5,10": "trash can",
+  "5,12": "trash can",
+  "5,14": "trash can",
+  "7,10": "trash can",
+  "7,12": "trash can",
+  "7,14": "trash can",
+  "7,17": "statue",
+  "9,10": "trash can",
+  "9,12": "trash can",
+  "9,14": "trash can"
+ },
+ "VermilionCity_House3": {
+  "6,4": "letter"
+ },
+ "VermilionCity_PokemonFanClub": {
+  "2,1": "sign",
+  "9,1": "sign"
+ },
+ "ViridianCity": {
+  "20,16": "sign",
+  "20,31": "sign",
+  "23,1": "sign",
+  "32,10": "sign",
+  "36,10": "door"
+ },
+ "ViridianCity_Gym": {
+  "15,20": "statue",
+  "19,20": "statue"
+ },
+ "ViridianCity_House": {
+  "7,1": "sign"
+ },
+ "ViridianCity_School": {
+  "4,1": "blackboard",
+  "4,4": "notebook",
+  "5,1": "blackboard",
+  "8,2": "magazine",
+  "9,2": "magazine"
+ },
+ "ViridianForest": {
+  "28,44": "sign",
+  "31,60": "sign",
+  "39,59": "sign",
+  "43,26": "sign",
+  "6,12": "sign",
+  "9,29": "sign"
+ }
+}

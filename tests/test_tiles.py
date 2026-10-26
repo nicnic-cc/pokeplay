@@ -17,11 +17,14 @@ TRACKING = REPO / "harness/locationTracking"
 sys.path.insert(0, str(REPO / "harness"))
 from tiles import (
     KINDS,
+    _layout,
+    _mark,
     allMaps,
     blockedBy,
     mapEvents,
     romTiles,
     screenMap,
+    signWords,
 )
 
 
@@ -120,3 +123,39 @@ def test_mapEventsAtKnownSpots(rom):
     assert {"tile": (6, 7), "toMap": (4, 0), "warpId": 1} in mapEvents(rom, 3, 0)["warps"]
     assert any(o["graphics"] == PROF_OAK for o in mapEvents(rom, 4, 3)["objects"])
     assert [s["tile"] for s in mapEvents(rom, 3, 19)["signs"]] == [(9, 31)]
+
+
+# Signs left without a word of their own, each with its reason. None: pokefirered labels every one.
+NO_WORD = {}
+# Signs not marked ?, each with its reason.
+NOT_MARKED = {
+    (3, 1, 36, 10): "Viridian's gym door: a door the player walks through once it opens, so it stays D",
+    (7, 1, 4, 1): "Cerulean's robbed house: the hole in the wall is a way out, so it stays D",
+}
+
+
+def test_everySignHasAWordAndIsMarked(rom):
+    """Every sign event in the ROM gets a word from sign_words.json and the screen's ?, as the walk into it says."""
+    unnamed, unmarked = {}, {}
+    for bank, number in allMaps(rom):
+        layout = _layout(rom, bank, number)
+        for (x, y), word in signWords(rom, bank, number).items():
+            if word == "something to check":
+                unnamed[bank, number, x, y] = word
+            collision, behaviour = layout.get((x, y), (1, 0))
+            if (mark := _mark(collision, behaviour, True)) != "?":
+                unmarked[bank, number, x, y] = mark
+    assert unnamed.keys() == NO_WORD.keys(), unnamed
+    assert unmarked.keys() == NOT_MARKED.keys(), unmarked
+
+
+def test_vermilionGymCansAndStatues(rom):
+    """The cans sit on plain ground and the statues on a sign metatile: the table names both, the screen marks
+    them ?, and a walk into a can names it."""
+    words = signWords(rom, 9, 6)
+    assert words[1, 10] == "trash can" and words[3, 17] == "statue"
+    _, *rows, _ = screenMap((9, 6, 5, 16), (), rom).split("\n")
+    marks = [row.split(" ") for row in rows]
+    me = next((r, c) for r, row in enumerate(marks) for c, m in enumerate(row) if m == "@")
+    assert marks[me[0] + 1][me[1] - 2] == "?" and marks[me[0] - 2][me[1] - 2] == "?"  # (3, 17) and (3, 14)
+    assert (blockedBy((9, 6, 1, 11), "Up", rom) or "").startswith("hit something to check with A (trash can)")
