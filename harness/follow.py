@@ -105,6 +105,7 @@ def talkTo(actions, person, label: str) -> str:
 class Thing:
     label: str
     tile: tuple[int, int]    # RAM tile
+    offset: tuple[int, int]  # from the player, as THINGS NEAR YOU words it
     distance: int
     localId: int | None      # an object's slot id; None for a sign
     faces: tuple | None      # the turns that read it, None for any
@@ -134,22 +135,23 @@ def things(nav) -> list[Thing]:
         return []
     found = [(npcs.THINGS[p.gfx], p.tile, p.localId, None) for p in npcs.read(nav.client, ram) if npcs.isThing(p)]
     found += [(label, tile, None, faces) for label, tile, faces in signs(ram)]
-    out = [Thing(label, tile, abs(tile[0] - ram[2]) + abs(tile[1] - ram[3]), localId, faces)
-           for label, tile, localId, faces in found]
+    out = [Thing(label, tile, (tile[0] - ram[2], tile[1] - ram[3]), abs(tile[0] - ram[2]) + abs(tile[1] - ram[3]),
+                 localId, faces) for label, tile, localId, faces in found]
     return sorted(out, key=lambda t: t.distance)
 
 
-def examine(actions, thing: Thing) -> str:
-    """Walk beside thing, face it and press A; the box's words like press gives them."""
-    nav = actions.nav
+def examine(actions, thing: Thing, label: str | None = None) -> str:
+    """Walk beside thing, face it and press A; the box's words like press gives them. label: what the result
+    calls it, thing.label by default."""
+    nav, label = actions.nav, label or thing.label
     if thing.localId is None:
-        plan = planBeside(nav, lambda _ram: thing.tile, thing.faces, them=thing.label)
+        plan = planBeside(nav, lambda _ram: thing.tile, thing.faces, them=label)
     else:
-        plan = planTo(nav, thing.localId, gone=f"{thing.label} is no longer on screen", them=thing.label)
-    result = nav._run(plan, f"examine {thing.label}", actions.cfg.moveBudget)
+        plan = planTo(nav, thing.localId, gone=f"{label} is no longer on screen", them=label)
+    result = nav._run(plan, f"examine {label}", actions.cfg.moveBudget)
     if result["status"] != "arrived":
         return actions._describeRun(result)
     actions.lastStatus = "arrived"
     if nav._boxUp():
-        return f"walked {result['steps']} step(s) to {thing.label} and pressed A{actions._boxEffect()}"
-    return f"walked {result['steps']} step(s) to {thing.label}, faced it and pressed A: no text box opened"
+        return f"walked {result['steps']} step(s) to {label} and pressed A{actions._boxEffect()}"
+    return f"walked {result['steps']} step(s) to {label}, faced it and pressed A: no text box opened"

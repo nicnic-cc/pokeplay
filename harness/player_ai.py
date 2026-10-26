@@ -633,6 +633,34 @@ def _bestMatch(needle: str, candidates: list, cutoff: float = LOOSE_MATCH):
     return None
 
 
+_OFFSET = re.compile(r"(\d+)\s+(up|down|left|right)\b", re.IGNORECASE)
+
+
+def _fromPlayer(tile: tuple, ram: tuple) -> tuple:
+    return tile[0] - ram[2], tile[1] - ram[3]
+
+
+def _pickNear(words: str, near: list, cutoff: float = LOOSE_MATCH, needName: bool = False):
+    """One of `near` ((label, (dc, dr) from the player, payload), nearest first) as (label, payload), by name and
+    by the offset its report line prints ('1 down, 2 right'). Things and people on screen share names: by name
+    alone, Vermilion Gym's 15 trash cans all meant the nearest. A shared name's label carries its offset, so the
+    result shows which one was picked. None when the name matches nothing, or with needName when there is none."""
+    want = [(int(n), tiles.STEP[way.capitalize()]) for n, way in _OFFSET.findall(words)]
+    dc, dr = sum(n * sx for n, (sx, _) in want), sum(n * sy for n, (_, sy) in want)
+    name = _OFFSET.sub(" ", words).replace(",", " ").strip()
+    pool = near
+    if name:
+        hit = _bestMatch(name, [(label, label) for label, _, _ in near], cutoff)
+        if hit is None:
+            return None
+        pool = [n for n in near if n[0] == hit[0]]
+    elif needName or not near:
+        return None
+    label, (x, y), payload = min(pool, key=lambda n: abs(n[1][0] - dc) + abs(n[1][1] - dr)) if want else pool[0]
+    shared = sum(n[0] == label for n in near) > 1
+    return (f"{label} ({npcs._offset(x, y)})" if shared else label), payload
+
+
 def friendlyMapName(mapName: str) -> str:
     """'3-19-Route1' -> 'Route 1'. Map ids are for the tools, not the player."""
     name = re.sub(r"^\d+-\d+-", "", str(mapName))
@@ -703,11 +731,13 @@ COMMANDS = (
             aliases=("travel", "goto_place", "navigate"), context="overworld"),
     Command("talk", "talk [person]",
             "Walk up to someone on screen and talk to them, even while they move: `talk` picks the nearest, "
-            "`talk <name>` the one named in PEOPLE NEAR YOU, e.g. `talk scientist`.",
+            "`talk <name>` the one named in PEOPLE NEAR YOU, e.g. `talk scientist`. When several share a name, add "
+            "where its line says they stand, e.g. `talk youngster 2 up, 1 left`.",
             aliases=("speak",), context="overworld"),
     Command("examine", "examine [thing]",
             "Walk up to a thing on screen, face it and press A: `examine` picks the nearest, `examine <thing>` "
-            "the one named in THINGS NEAR YOU, e.g. `examine sign`.",
+            "the one named in THINGS NEAR YOU, e.g. `examine sign`. When several share a name, add where its line "
+            "says it is, e.g. `examine sign 1 down, 2 right`.",
             aliases=("inspect", "look"), context="overworld"),
     Command("heal", "heal",
             "Walk to the nearest Pokemon Center and step up to the nurse. "
@@ -1408,11 +1438,12 @@ class Actions:
 
         # Someone on screen: walk to where they stand now. Near-exact only, so a
         # place's name never walks to a person.
-        _, near = self._onScreen()
-        hit = _bestMatch(name, [(label, (p, label)) for p, label, _ in near], cutoff=0.9)
+        ram, near = self._onScreen()
+        hit = _pickNear(name, [(label, _fromPlayer(p.tile, ram), (p, label)) for p, label, _ in near],
+                        cutoff=0.9, needName=True)
         if hit is not None:
-            self.lastTarget = hit[1][1]
-            return follow.talkTo(self, *hit[1])
+            shown, (person, self.lastTarget) = hit
+            return follow.talkTo(self, person, shown)
 
         # The places listed in this turn's prompt come first: matching what the
         # model was actually shown beats matching the full index, where three
@@ -1502,20 +1533,21 @@ class Actions:
     def talk(self, args: list) -> str:
         """Walk to the nearest person on screen, or the one named, and press A (follow.py)."""
         self._requireNoDialog()
-        _, near = self._onScreen()
+        ram, near = self._onScreen()
         if not near:
             raise ActionError("nobody is on screen to talk to")
         words = " ".join(args)
         if not words or _isPlaceholder("talk", words):
             person, label, _ = near[0]
+            shown = label
         else:
-            hit = _bestMatch(words, [(label, (p, label)) for p, label, _ in near])
+            hit = _pickNear(words, [(label, _fromPlayer(p.tile, ram), (p, label)) for p, label, _ in near])
             if hit is None:
                 raise ActionError(f"nobody on screen is called {words!r}; on screen: "
                                   + ", ".join(dict.fromkeys(label for _, label, _ in near)))
-            person, label = hit[1]
+            shown, (person, label) = hit
         self.lastTarget = label
-        return follow.talkTo(self, person, label)
+        return follow.talkTo(self, person, shown)
 
     def examine(self, args: list) -> str:
         """Walk beside the nearest thing on screen, or the one named, face it and press A (follow.py)."""
@@ -1524,14 +1556,15 @@ class Actions:
         if not near:
             raise ActionError("nothing on screen to examine")
         thing, words = near[0], " ".join(args)
+        shown = thing.label
         if words and not _isPlaceholder("examine", words):
-            hit = _bestMatch(words, [(t.label, t) for t in near])
+            hit = _pickNear(words, [(t.label, t.offset, t) for t in near])
             if hit is None:
                 raise ActionError(f"nothing on screen is called {words!r}; on screen: "
                                   + ", ".join(dict.fromkeys(t.label for t in near)))
-            thing = hit[1]
+            shown, thing = hit
         self.lastTarget = thing.label
-        return follow.examine(self, thing)
+        return follow.examine(self, thing, shown)
 
     def heal(self, args: list) -> str:
         self._requireNoDialog()

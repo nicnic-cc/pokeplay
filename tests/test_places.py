@@ -1,4 +1,5 @@
 """PLACES YOU CAN WALK TO: a map keeps every one of its own exits on the list, however far and however many.
+And talk, examine and goto to someone on screen pick the one named by its offset when several share a name.
 
 Reads only the ROM: deploy/test-box.sh run tests/test_places.py
 """
@@ -113,3 +114,25 @@ def test_gotoAMapNameNeverWalksElsewhere(planner):
             if reply.startswith("go to ") and not (player_ai._spans(went, asked) or player_ai._spans(asked, went)):
                 wrong[curMap] = f"{name} -> {reply}"
     assert not wrong
+
+
+# THINGS NEAR YOU in Vermilion Gym from tests/states/vermilion_city_gym.ss0, nearest first, as (label, (dc, dr)).
+GYM = [("something to check", o) for o in ((0, 1), (0, -1), (-2, 1), (2, 1), (-2, -1), (2, -1), (0, -3))] + [
+    ("a sign", (0, 4))] + [("something to check", o) for o in ((4, 1), (4, -1), (-2, -3), (2, -3))]
+
+
+@pytest.mark.parametrize("asked, picked", [
+    ("something check 1 down 2 right", (2, 1)),   # the model's own words, turn 9206
+    ("something to check, 1 up, 2 left", (-2, -1)),
+    ("something to check", (0, 1)),                 # no place: the nearest
+    ("sign", (0, 4)),
+    ("1 up 4 right", (4, -1)),
+])
+def test_anOffsetPicksAmongThingsThatShareAName(asked, picked):
+    assert player_ai._pickNear(asked, [(label, o, o) for label, o in GYM])[1] == picked
+
+
+def test_anOffsetPicksAmongPeopleThatShareAName():
+    near = [("a youngster", (3, 0), "east"), ("a nurse", (0, -4), "nurse"), ("a youngster", (-1, 3), "south")]
+    assert player_ai._pickNear("youngster 3 down 1 left", near) == ("a youngster (3 down, 1 left)", "south")
+    assert player_ai._pickNear("nurse", near) == ("a nurse", "nurse")
