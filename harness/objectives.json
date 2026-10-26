@@ -134,7 +134,8 @@
       "detail": "Your rival is waiting at the north edge of Cerulean City, on the way to Route 24. Beat him.",
       "hint": "`heal` first. In the fight, the calculator's pick is usually right.",
       "completion": "the game records that you have beaten your rival in Cerulean City",
-      "done": { "flag": "rival_cerulean" }
+      "done": { "flag": "rival_cerulean" },
+      "skip_if": { "flag": "got_ss_ticket" }
     },
     {
       "id": "cross-nugget-bridge",
@@ -142,7 +143,8 @@
       "detail": "Route 24 runs north from Cerulean City over Nugget Bridge. A line of trainers waits on the bridge, and one more stands at the far end. Get to the other side.",
       "hint": "Heal before you set off, and again between fights if your team is low.",
       "completion": "the game records that you have beaten the trainer at the end of Nugget Bridge",
-      "done": { "flag": "nugget_bridge" }
+      "done": { "flag": "nugget_bridge" },
+      "skip_if": { "flag": "got_ss_ticket" }
     },
     {
       "id": "reach-bill",
@@ -182,15 +184,359 @@
       "skip_if": { "badges": 3 }
     },
     {
+      "id": "teach-cut",
+      "title": "Teach Cut to one of your Pokemon",
+      "detail": "HM01 holds the move Cut, and the Vermilion City gym is behind a small tree that only Cut clears. Teach it to a Pokemon in your party: the TEACH block says who should carry it. An HM move can't be forgotten later without help, so a Pokemon with a free move slot is best.",
+      "hint": "`teach cut <party number or name>`, as the TEACH block suggests.",
+      "completion": "a Pokemon in your party knows CUT",
+      "done": { "knows": "CUT" },
+      "skip_if": { "badges": 3 }
+    },
+    {
       "id": "beat-lt-surge",
       "title": "Beat Lt. Surge and win the Thunder Badge",
       "detail": [
-        "The Vermilion City gym is behind a small tree that only Cut can clear. Teach Cut to a Pokemon with `teach`: the TEACH block says who should carry it. Once one knows it, `goto` cuts the tree on the way. Lt. Surge uses Electric Pokemon: Ground moves hit them hard, a Ground Pokemon takes no damage from Electric moves, and a Grass Pokemon takes little.",
+        "The Vermilion City gym is behind a small tree, and `goto` cuts it on the way now that a Pokemon knows Cut. Lt. Surge uses Electric Pokemon: Ground moves hit them hard, a Ground Pokemon takes no damage from Electric moves, and a Grass Pokemon takes little.",
         { "text": "Inside the gym, the lock on his door opens when you find two switches hidden in the trash cans, one after the other.", "until": { "flag": "vermilion_gym_switches" } }
       ],
       "hint": "Heal at the Pokemon Center first with `heal`. If his team is too strong, `train` in the grass on Route 6 or Route 11 first.",
       "completion": "you have 3 gym badges",
-      "done": { "badges": 3 }
+      "done": { "badges": 3 },
+      "trainer": "lt-surge",
+      "skip_if": { "flag": "TRAINER_LEADER_LT_SURGE" }
+    },
+    {
+      "id": "reach-rock-tunnel",
+      "title": "Go east from Cerulean City to Rock Tunnel",
+      "detail": "Lavender Town is east of Cerulean City, through Rock Tunnel. Go back north to Cerulean City through the Underground Path, then east along Route 9. A small tree blocks its west end, and `goto` cuts it. Route 9 leads to Route 10, where a Pokemon Center stands outside the tunnel's mouth.",
+      "hint": "`heal` first. `goto Route 9`, then `goto Rock Tunnel 1F`. Heal again at the Route 10 Pokemon Center before going in.",
+      "completion": "you are inside Rock Tunnel",
+      "done": { "map": ["1-81-RockTunnel_1F", "1-82-RockTunnel_B1F"] },
+      "skip_if": { "any": [{ "flag": "FLAG_WORLD_MAP_ROCK_TUNNEL_1F" }, { "flag": "FLAG_WORLD_MAP_LAVENDER_TOWN" }] }
+    },
+    {
+      "id": "cross-rock-tunnel",
+      "title": "Cross Rock Tunnel to Lavender Town",
+      "detail": "Rock Tunnel is a dark cave on two floors, full of trainers. Without the move Flash the screen stays dark, but the way through can still be walked. It comes out on the south part of Route 10, which leads to Lavender Town.",
+      "hint": "`goto Lavender Town` plans the way through the tunnel.",
+      "completion": "you are in Lavender Town",
+      "done": { "map": "3-4-LavenderTown" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_LAVENDER_TOWN" }
+    },
+    {
+      "id": "reach-celadon",
+      "title": "Go west to Celadon City",
+      "detail": "Celadon City is west of Saffron City, but Saffron's four gates are closed: each guard is thirsty and turns you back. Go west from Lavender Town onto Route 8, take the Underground Path in the small building there under Saffron to Route 7, and Route 7 leads west into Celadon City.",
+      "hint": "`goto Route 8`, then `goto Underground Path East Entrance`, and keep going west through the tunnel and Route 7.",
+      "completion": "you are in Celadon City",
+      "done": { "map": "3-6-CeladonCity" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_CELADON_CITY" }
+    },
+    {
+      "id": "beat-erika",
+      "title": "Beat Erika and win the Rainbow Badge",
+      "detail": "Erika's gym is in the south-west of Celadon City, behind a small tree that `goto` cuts. She uses Grass Pokemon: Fire, Flying, Ice and Poison moves hit them hard, and Water, Ground and Rock moves barely scratch them.",
+      "hint": "Heal at the Pokemon Center first with `heal`, then `goto` the gym.",
+      "trainer": "erika",
+      "completion": "you have the Rainbow Badge",
+      "done": { "flag": "FLAG_BADGE04_GET" },
+      "skip_if": { "flag": "TRAINER_LEADER_ERIKA" }
+    },
+    {
+      "id": "get-tea",
+      "title": "Get the Tea in Celadon City",
+      "detail": "The guards at Saffron City's gates are thirsty. An old woman on the first floor of the Celadon Condominiums, the tall building in the north of Celadon City, gives you Tea. Talk to her.",
+      "hint": "`goto Celadon City Condominiums 1F`, then `talk` to the old woman.",
+      "completion": "the old woman has given you the Tea",
+      "done": { "flag": "FLAG_GOT_TEA" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_SAFFRON_CITY" }
+    },
+    {
+      "id": "open-rocket-hideout",
+      "title": "Find the switch behind the poster in the Game Corner",
+      "detail": "Team Rocket hides under the Celadon Game Corner. A Rocket stands by a poster at the back of the Game Corner: beat him, then examine the poster. A switch behind it opens a staircase down to the hideout.",
+      "hint": "`goto Celadon City Game Corner`, beat the Rocket by the poster, then `examine` the poster.",
+      "completion": "the stairs behind the poster are open",
+      "done": { "flag": "FLAG_OPENED_ROCKET_HIDEOUT" },
+      "skip_if": { "has": "SILPH SCOPE" }
+    },
+    {
+      "id": "get-lift-key",
+      "title": "Get the Lift Key in the Rocket Hideout",
+      "detail": "The hideout's lift needs a key. Go down the stairs through floors B1F, B2F and B3F to B4F. Arrow tiles on B2F and B3F slide you along until you hit something, so watch where they carry you. On B4F a Rocket drops the Lift Key after you beat him: pick it up.",
+      "hint": "Heal before you go down. `goto Rocket Hideout B4F` plans the stairs.",
+      "completion": "you are carrying the LIFT KEY",
+      "done": { "has": "LIFT KEY" },
+      "skip_if": { "has": "SILPH SCOPE" }
+    },
+    {
+      "id": "beat-giovanni-hideout",
+      "title": "Beat Giovanni in the Rocket Hideout",
+      "detail": "Giovanni, Team Rocket's boss, waits in a room on B4F that the lift reaches. Take the lift down to B4F and beat him. He leaves the Silph Scope behind, which shows what the ghosts in Lavender Town's Pokemon Tower really are.",
+      "hint": "Heal first. In the fight, the calculator's pick is usually right.",
+      "trainer": "giovanni-hideout",
+      "completion": "you are carrying the SILPH SCOPE",
+      "done": { "has": "SILPH SCOPE" },
+      "skip_if": { "flag": "TRAINER_BOSS_GIOVANNI" }
+    },
+    {
+      "id": "beat-rival-pokemon-tower",
+      "title": "Fight your rival in the Pokemon Tower",
+      "detail": "Go back east to Lavender Town, by the Underground Path and Route 8, and into the Pokemon Tower. Your rival stops you on the second floor and battles you.",
+      "hint": "`heal` in Lavender Town first, then `goto Pokemon Tower 2F`.",
+      "trainer": "rival-pokemon-tower",
+      "completion": "the game records that you have beaten your rival in the Pokemon Tower",
+      "done": { "any": [{ "flag": "TRAINER_RIVAL_POKEMON_TOWER_SQUIRTLE" }, { "flag": "TRAINER_RIVAL_POKEMON_TOWER_BULBASAUR" }, { "flag": "TRAINER_RIVAL_POKEMON_TOWER_CHARMANDER" }] },
+      "skip_if": { "flag": "FLAG_RESCUED_MR_FUJI" }
+    },
+    {
+      "id": "rescue-mr-fuji",
+      "title": "Rescue Mr. Fuji at the top of the Pokemon Tower",
+      "detail": "Mr. Fuji is held by Team Rocket on the tower's top floor. Climb the tower: on the sixth floor a ghost blocks the stairs, and with the Silph Scope in your bag it shows itself as a MAROWAK. Beat it to calm it. On the seventh floor beat the three Rockets, then talk to Mr. Fuji.",
+      "hint": "Heal before the climb. `goto Pokemon Tower 7F` plans the stairs.",
+      "completion": "the game records that you rescued Mr. Fuji",
+      "done": { "flag": "FLAG_RESCUED_MR_FUJI" },
+      "skip_if": { "has": "POKE FLUTE" }
+    },
+    {
+      "id": "get-poke-flute",
+      "title": "Get the Poke Flute from Mr. Fuji",
+      "detail": "Mr. Fuji goes home to the Volunteer Pokemon House in Lavender Town. Talk to him there and he gives you the Poke Flute, which wakes a sleeping Pokemon.",
+      "hint": "`goto Lavender Town Volunteer Pokemon House`, then `talk` to Mr. Fuji.",
+      "completion": "you are carrying the POKE FLUTE",
+      "done": { "has": "POKE FLUTE" },
+      "skip_if": { "flag": "FLAG_GOT_POKE_FLUTE" }
+    },
+    {
+      "id": "wake-snorlax-route12",
+      "title": "Wake the Snorlax on Route 12",
+      "detail": "Fuchsia City is south of Lavender Town along Routes 12 to 15, and a sleeping SNORLAX lies across Route 12. Walk up to it, face it and press A: answer YES to play the Poke Flute. It wakes up and battles you: beat it, catch it or run, and the road is open.",
+      "hint": "`heal` first. `goto Route 12`, walk south to the Snorlax and `press a` while facing it.",
+      "completion": "the game records that the Route 12 Snorlax woke up",
+      "done": { "flag": "FLAG_WOKE_UP_ROUTE_12_SNORLAX" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_FUCHSIA_CITY" }
+    },
+    {
+      "id": "reach-fuchsia",
+      "title": "Go south along Routes 12 to 15 to Fuchsia City",
+      "detail": "Follow Route 12 south past the Snorlax, then Routes 13, 14 and 15 west to Fuchsia City. Many trainers line the way.",
+      "hint": "`goto Fuchsia City`. Heal when your team is low: there is no Pokemon Center on the way.",
+      "completion": "you are in Fuchsia City",
+      "done": { "map": "3-7-FuchsiaCity" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_FUCHSIA_CITY" }
+    },
+    {
+      "id": "beat-koga",
+      "title": "Beat Koga and win the Soul Badge",
+      "detail": "Koga's gym is in Fuchsia City. Walls you can't see split the gym into a maze. He uses Poison Pokemon: Ground and Psychic moves hit them hard, and Grass and Poison moves barely scratch them. The Soul Badge lets you use Surf outside battle.",
+      "hint": "Heal at the Pokemon Center first with `heal`, then `goto` the gym.",
+      "trainer": "koga",
+      "completion": "you have the Soul Badge",
+      "done": { "flag": "FLAG_BADGE05_GET" },
+      "skip_if": { "flag": "TRAINER_LEADER_KOGA" }
+    },
+    {
+      "id": "get-hm03-surf",
+      "title": "Get HM03 Surf in the Safari Zone",
+      "detail": "The Safari Zone is in the north of Fuchsia City. Pay at the entrance: you get Safari Balls and a limit of steps, and when the steps run out you are sent back to the gate. The Secret House in the far west area gives HM03, which holds Surf. Go there directly through the center, east, north and west areas.",
+      "hint": "`goto Safari Zone Secret House`, then `talk` to the man inside.",
+      "completion": "you are carrying HM03",
+      "done": { "has": "HM03" },
+      "skip_if": { "flag": "FLAG_GOT_HM03" }
+    },
+    {
+      "id": "get-gold-teeth",
+      "title": "Find the Gold Teeth in the Safari Zone",
+      "detail": "The Safari Zone warden lost his gold teeth, and he gives HM04 Strength for them. They lie on the ground in the west area of the Safari Zone. Pick them up.",
+      "hint": "`collect gold teeth` walks to them.",
+      "completion": "you have the GOLD TEETH, or the warden already has them",
+      "done": { "any": [{ "has": "GOLD TEETH" }, { "has": "HM04" }] },
+      "skip_if": { "flag": "FLAG_GOT_HM04" }
+    },
+    {
+      "id": "get-hm04-strength",
+      "title": "Give the Gold Teeth to the warden for HM04",
+      "detail": "The warden's house is in Fuchsia City. Talk to him: he takes the Gold Teeth and gives you HM04, which holds Strength. Strength pushes boulders, and you need it to get through Victory Road at the end.",
+      "hint": "`goto Fuchsia City Wardens House`, then `talk` to the warden.",
+      "completion": "you are carrying HM04",
+      "done": { "has": "HM04" },
+      "skip_if": { "flag": "FLAG_GOT_HM04" }
+    },
+    {
+      "id": "teach-surf",
+      "title": "Teach Surf to one of your Pokemon",
+      "detail": "Surf carries you across water, and Cinnabar Island can only be reached across the sea. Teach it to a Water Pokemon in your party if you have one: the TEACH block says who should carry it.",
+      "hint": "`teach surf <party number or name>`, as the TEACH block suggests.",
+      "completion": "a Pokemon in your party knows SURF",
+      "done": { "knows": "SURF" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_CINNABAR_ISLAND" }
+    },
+    {
+      "id": "reach-saffron",
+      "title": "Give the Tea to a guard and enter Saffron City",
+      "detail": "Saffron City is in the middle of the map, and each of its four gates has a thirsty guard. Walk into any gate with the Tea in your bag: the guard drinks it and lets you through, and from then on every gate is open.",
+      "hint": "`goto Saffron City` from Celadon City walks east along Route 7 into the gate.",
+      "completion": "you are in Saffron City",
+      "done": { "map": "3-10-SaffronCity" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_SAFFRON_CITY" }
+    },
+    {
+      "id": "get-card-key",
+      "title": "Find the Card Key in Silph Co.",
+      "detail": "Team Rocket has taken over Silph Co., the tall building in the middle of Saffron City. Locked doors on its floors open only with the Card Key, which lies on the fifth floor. Some floors have warp tiles that carry you elsewhere in the building.",
+      "hint": "Heal first. `goto Silph Co 5F`, then `collect card key`.",
+      "completion": "you are carrying the CARD KEY",
+      "done": { "has": "CARD KEY" },
+      "skip_if": { "flag": "TRAINER_BOSS_GIOVANNI_2" }
+    },
+    {
+      "id": "beat-giovanni-silph",
+      "title": "Beat Giovanni at the top of Silph Co.",
+      "detail": [
+        "Giovanni is with Silph's president on the eleventh floor. Open the locked doors with the Card Key on your way up.",
+        { "text": "Your rival waits on the seventh floor and battles you if you pass him.", "until": { "any": [{ "flag": "TRAINER_RIVAL_SILPH_SQUIRTLE" }, { "flag": "TRAINER_RIVAL_SILPH_BULBASAUR" }, { "flag": "TRAINER_RIVAL_SILPH_CHARMANDER" }] } },
+        "Beat Giovanni, and Team Rocket leaves Saffron City."
+      ],
+      "hint": "Heal first: there is a bed on the ninth floor where a woman heals your team. In the fight, the calculator's pick is usually right.",
+      "trainer": "giovanni-silph",
+      "completion": "the game records that you beat Giovanni in Silph Co.",
+      "done": { "flag": "TRAINER_BOSS_GIOVANNI_2" },
+      "skip_if": { "flag": "FLAG_HIDE_SAFFRON_ROCKETS" }
+    },
+    {
+      "id": "beat-sabrina",
+      "title": "Beat Sabrina and win the Marsh Badge",
+      "detail": "Sabrina's gym is in the north-east of Saffron City. A Rocket blocked its door until Team Rocket left. Inside, warp tiles carry you from room to room. She uses Psychic Pokemon: Bug moves hit them hard, and Fighting and Poison moves barely scratch them.",
+      "hint": "Heal at the Pokemon Center first with `heal`, then `goto` the gym.",
+      "trainer": "sabrina",
+      "completion": "you have the Marsh Badge",
+      "done": { "flag": "FLAG_BADGE06_GET" },
+      "skip_if": { "flag": "TRAINER_LEADER_SABRINA" }
+    },
+    {
+      "id": "reach-cinnabar",
+      "title": "Surf to Cinnabar Island",
+      "detail": "Cinnabar Island is in the sea south of Pallet Town. Go to Pallet Town and surf south down Route 21: the walk gets on the water at the shore by itself.",
+      "hint": "`heal` first. `goto Cinnabar Island` plans the way across the water.",
+      "completion": "you are on Cinnabar Island",
+      "done": { "map": "3-8-CinnabarIsland" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_CINNABAR_ISLAND" }
+    },
+    {
+      "id": "get-secret-key",
+      "title": "Find the Secret Key in the Pokemon Mansion",
+      "detail": "Cinnabar's gym door is locked, and its key is in the burned-out Pokemon Mansion on the island. Statues inside hold switches that open some doors and close others: examine one to flip them. The Secret Key lies in the basement.",
+      "hint": "Heal first. `goto Pokemon Mansion B1F`, then `collect secret key`. `examine` a statue when a door is in the way.",
+      "completion": "you are carrying the SECRET KEY",
+      "done": { "has": "SECRET KEY" },
+      "skip_if": { "flag": "FLAG_HIDE_POKEMON_MANSION_B1F_SECRET_KEY" }
+    },
+    {
+      "id": "beat-blaine",
+      "title": "Beat Blaine and win the Volcano Badge",
+      "detail": "The Secret Key opens the Cinnabar Island gym. Quiz machines inside open doors when you answer right, and a trainer battles you when you answer wrong. Blaine uses Fire Pokemon: Water, Ground and Rock moves hit them hard, and Grass, Bug and Ice moves barely scratch them.",
+      "hint": "Heal at the Pokemon Center first with `heal`, then `goto` the gym.",
+      "trainer": "blaine",
+      "completion": "you have the Volcano Badge",
+      "done": { "flag": "FLAG_BADGE07_GET" },
+      "skip_if": { "flag": "TRAINER_LEADER_BLAINE" }
+    },
+    {
+      "id": "beat-giovanni-gym",
+      "title": "Beat Giovanni in the Viridian City gym",
+      "detail": "The Viridian City gym was locked all game. It opens once you hold seven badges and walk back into Viridian City. Surf back north to Pallet Town and walk up Route 1. Its leader is Giovanni. Arrow tiles inside slide you along. He uses Ground Pokemon: Water, Grass and Ice moves hit them hard, a Flying Pokemon takes no damage from Ground moves, and Electric moves do nothing to them.",
+      "hint": "Heal at the Pokemon Center first with `heal`, then `goto` the gym.",
+      "trainer": "giovanni-gym",
+      "completion": "you have the Earth Badge",
+      "done": { "flag": "FLAG_BADGE08_GET" },
+      "skip_if": { "flag": "TRAINER_LEADER_GIOVANNI" }
+    },
+    {
+      "id": "beat-rival-route22-late",
+      "title": "Fight your rival on Route 22",
+      "detail": "With eight badges, the road to the Pokemon League runs west from Viridian City along Route 22 to the gate at its north end. Your rival is waiting on Route 22 and stops you for a battle.",
+      "hint": "`heal` first, then `goto Route 22 North Entrance`.",
+      "trainer": "rival-route22-late",
+      "completion": "the game records that you have beaten your rival on Route 22 again",
+      "done": { "any": [{ "flag": "TRAINER_RIVAL_ROUTE22_LATE_SQUIRTLE" }, { "flag": "TRAINER_RIVAL_ROUTE22_LATE_BULBASAUR" }, { "flag": "TRAINER_RIVAL_ROUTE22_LATE_CHARMANDER" }] },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_VICTORY_ROAD_1F" }
+    },
+    {
+      "id": "teach-strength",
+      "title": "Teach Strength to one of your Pokemon",
+      "detail": "Strength pushes boulders, and Victory Road can't be crossed without pushing them. Teach it to a Pokemon in your party: the TEACH block says who should carry it.",
+      "hint": "`teach strength <party number or name>`, as the TEACH block suggests.",
+      "completion": "a Pokemon in your party knows STRENGTH",
+      "done": { "knows": "STRENGTH" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR" }
+    },
+    {
+      "id": "cross-victory-road",
+      "title": "Cross Route 23 and Victory Road to the Indigo Plateau",
+      "detail": "Past the gate, guards along Route 23 each check for one of your badges, and you surf over some water on the way. Victory Road is a cave whose way is shut by rock barriers. Each opens when a boulder is pushed onto a switch on the floor: face a boulder and press A to use Strength, then walk into it to push it. The cave comes out at the Indigo Plateau.",
+      "hint": "`heal` at the Viridian Pokemon Center first. `goto Victory Road 1F`.",
+      "completion": "you are at the Indigo Plateau",
+      "done": { "map": "3-9-IndigoPlateau_Exterior" },
+      "skip_if": { "flag": "FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR" }
+    },
+    {
+      "id": "beat-lorelei",
+      "title": "Beat Lorelei of the Elite Four",
+      "detail": "Heal and stock up on potions in the Indigo Plateau Pokemon Center and Mart, then walk in. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei. Lorelei uses Ice and Water Pokemon: Electric, Fighting, Rock and Grass moves hit them hard.",
+      "hint": "In the fight, the calculator's pick is usually right. Use potions from the bag between battles.",
+      "trainer": "lorelei",
+      "completion": "the game records that you beat Lorelei",
+      "done": { "flag": "FLAG_DEFEATED_LORELEI" },
+      "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
+    },
+    {
+      "id": "beat-bruno",
+      "title": "Beat Bruno of the Elite Four",
+      "detail": "Walk on into the next room. Bruno uses Fighting and Rock Pokemon: Psychic, Flying, Water and Grass moves hit them hard. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
+      "hint": "In the fight, the calculator's pick is usually right. Use potions from the bag between battles.",
+      "trainer": "bruno",
+      "completion": "the game records that you beat Bruno",
+      "done": { "flag": "FLAG_DEFEATED_BRUNO" },
+      "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
+    },
+    {
+      "id": "beat-agatha",
+      "title": "Beat Agatha of the Elite Four",
+      "detail": "Walk on into the next room. Agatha uses Ghost and Poison Pokemon: Psychic, Ground and Ghost moves hit them hard, and Normal and Fighting moves do nothing to a Ghost. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
+      "hint": "In the fight, the calculator's pick is usually right. Use potions from the bag between battles.",
+      "trainer": "agatha",
+      "completion": "the game records that you beat Agatha",
+      "done": { "flag": "FLAG_DEFEATED_AGATHA" },
+      "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
+    },
+    {
+      "id": "beat-lance",
+      "title": "Beat Lance of the Elite Four",
+      "detail": "Walk on into the next room. Lance uses Dragon and Flying Pokemon: Ice moves hit them hardest, and Electric and Rock moves hit the Flying ones hard. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
+      "hint": "In the fight, the calculator's pick is usually right. Use potions from the bag between battles.",
+      "trainer": "lance",
+      "completion": "the game records that you beat Lance",
+      "done": { "flag": "FLAG_DEFEATED_LANCE" },
+      "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
+    },
+    {
+      "id": "beat-champion",
+      "title": "Beat your rival, the Champion",
+      "detail": "Your rival became the Champion just before you. He waits in the last room with a team of six. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
+      "hint": "In the fight, the calculator's pick is usually right. Use potions from the bag when you need them.",
+      "trainer": "champion",
+      "completion": "the game records that you beat the Champion",
+      "done": { "any": [{ "flag": "FLAG_DEFEATED_CHAMP" }, { "map": "1-80-PokemonLeague_HallOfFame" }] },
+      "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
+    },
+    {
+      "id": "enter-hall-of-fame",
+      "title": "Enter the Hall of Fame",
+      "detail": "After the Champion, Professor Oak walks you into the Hall of Fame, where your team is recorded. Follow him and clear the text.",
+      "hint": "`press a` through the text.",
+      "completion": "you are in the Hall of Fame",
+      "done": { "any": [{ "map": "1-80-PokemonLeague_HallOfFame" }, { "flag": "FLAG_SYS_GAME_CLEAR" }] },
+      "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
     }
   ]
 }

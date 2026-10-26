@@ -34,6 +34,7 @@ game state, numbers mean "at least", and dicts combine with all/any/not:
     {"has": "OAK'S PARCEL"}                anywhere in the bag
     {"lacks": "OAK'S PARCEL"}
     {"species": "IVYSAUR"}                 in the party
+    {"knows": "CUT"}                       a party member knows the move
     {"map": "4-3-PalletTown_ProfessorOaksLab"}    by name, or [bank, num]
     {"flag": "rival_route22"}              a named story flag out of the save
     {"flag": "visited_mt_moon"}            a fly-map flag: lasting proof of a visit
@@ -236,6 +237,9 @@ class Context:
                     return True
         return False
 
+    def knowsMove(self, name: str) -> bool:
+        return any(_squash(name) == _squash(m.get("name")) for p in self.party for m in p.get("moves") or [])
+
     def hasSpecies(self, name: str) -> bool:
         return any(_squash(name) in (_squash(p.get("species")),
                                      _squash(p.get("nickname")))
@@ -338,6 +342,8 @@ def isSatisfied(condition, ctx: Context) -> bool:
             checks.append(not any(ctx.hasItem(v) for v in _asList(value)))
         elif key == "species":
             checks.append(any(ctx.hasSpecies(v) for v in _asList(value)))
+        elif key == "knows":
+            checks.append(all(ctx.knowsMove(v) for v in _asList(value)))
         elif key == "map":
             checks.append(ctx.onMap(value))
         elif key == "flag":
@@ -384,6 +390,8 @@ def describeCondition(condition) -> str:
             parts.append("you are no longer carrying " + " or ".join(_asList(value)))
         elif key == "species":
             parts.append("your party includes " + " or ".join(_asList(value)))
+        elif key == "knows":
+            parts.append("a Pokemon in your party knows " + " and ".join(_asList(value)))
         elif key == "map":
             names = [v if isinstance(v, str) else str(v) for v in _asList(value)]
             parts.append("you are on " + " or ".join(names))

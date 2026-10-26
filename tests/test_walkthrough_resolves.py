@@ -18,11 +18,13 @@ import pytest
 pytestmark = pytest.mark.noemu
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking")]
+sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/battle")]
 import player_ai
 import rommaps
+import tiles
 from notes import squash
 from objectives import OBJECTIVES_FILE, Objective, flagIds
+from trainer_dump import MOVE_NAMES
 
 TRAINERS_FILE = REPO / "harness/battle/trainers.json"
 MAP_NAMES_FILE = REPO / "harness/mapnames.json"
@@ -30,7 +32,7 @@ OBJECTIVE_KEYS = {"id", "title", "detail", "hint", "completion", "done", "skip_i
 PLACES_KEYS = {"hide", "reason"}
 DETAIL_PART_KEYS = {"text", "until"}
 NUMBER_KEYS = {"badges", "party", "level", "money"}
-NAME_KEYS = {"has", "lacks", "species", "flag"}
+NAME_KEYS = {"has", "lacks", "species", "knows", "flag"}
 NESTED_KEYS = {"all", "any", "not"}
 CONDITION_KEYS = NUMBER_KEYS | NAME_KEYS | NESTED_KEYS | {"map", "ready_for"}
 
@@ -48,6 +50,7 @@ class Known:
         self.mapNames = {f"{b}-{n}-{name}" for b, names in enumerate(groups) for n, name in enumerate(names)}
         self.items = {squash(maps._itemName(i)) for i in range(400)}
         self.species = {squash(maps.species.speciesName(i)) for i in range(1, 440)}
+        self.moves = {squash(rommaps._decode(maps.rom, MOVE_NAMES - tiles.ROM_BASE + 13 * i, 13) or "") for i in range(1, 355)}
         self.trainers = set(json.loads(TRAINERS_FILE.read_text()))
         self.places = [(name, category) for data in maps.tileData.values()
                        for key, name in data["objects"].items() for category in [data["objectCategories"][key]]]
@@ -111,7 +114,7 @@ def nameProblems(key: str, names: list, known: Known, where: str) -> list[str]:
     if key == "flag":
         return [f"{where}: no flag {n!r} in flag_ids.json" for n in names if flagIds(n) is None]
     # Exact on letters and digits: the bag match at play is fuzzy, which would let a misspelling through here.
-    table, what = (known.species, "species") if key == "species" else (known.items, "item")
+    table, what = {"species": (known.species, "species"), "knows": (known.moves, "move")}.get(key, (known.items, "item"))
     return [f"{where}: no {what} {n!r} in the ROM" for n in names if squash(n) not in table]
 
 
@@ -156,6 +159,7 @@ MUTATIONS = {
     "a misspelled flag": ("skip_if", {"flag": "FLAG_GOT_HM011"}, "FLAG_GOT_HM011"),
     "a misspelled item": ("done", {"has": "OAKS PARCLE"}, "OAKS PARCLE"),
     "a species that is not there": ("done", {"all": [{"not": {"species": "BULBASOUR"}}]}, "BULBASOUR"),
+    "a move that is not there": ("done", {"knows": "SURFF"}, "SURFF"),
     "a trainer that is not in the roster": ("done", {"ready_for": "brok"}, "brok"),
     "a trainer field that is not in the roster": ("trainer", "brok", "brok"),
     "a misspelled hide": ("places", {"hide": ["Oaks Labb"]}, "Oaks Labb"),
