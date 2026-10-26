@@ -140,6 +140,7 @@ def make(monkeypatch):
         nav.observe, nav._step, nav._boxUp = world.observe, world.step, lambda: world.box
         monkeypatch.setattr(nav, "inferCapabilities", lambda _s: set())
         monkeypatch.setattr(nav, "_gameState", dict)
+        monkeypatch.setattr(nav, "_battleStarting", lambda: False)  # these worlds never hold a battle
         return nav
     yield build
     for nav in built:  # PF is shared: a learned step must not reach the next test
