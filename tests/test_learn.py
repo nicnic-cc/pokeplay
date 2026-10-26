@@ -8,12 +8,12 @@ deploy/test-box.sh run tests/test_learn.py
 import shutil
 import socket
 import sys
-import time
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, "/app")
+import gametime
 import player_ai  # noqa: F401  (puts locationTracking on sys.path for navigator)
 from navigator import Navigator
 
@@ -37,8 +37,8 @@ def nav():
     BOX_STATES.mkdir(parents=True, exist_ok=True)
     shutil.copy(STATES / "bedroom.ss0", BOX_STATES / "test_bedroom.ss0")
     assert stateCommand("LOAD test_bedroom") == "OK"
-    time.sleep(0.5)
     n = Navigator()
+    gametime.sleep(n.client, 0.5)
     steps = n.pf.tileData[BEDROOM]["blockedSteps"]
     kept = list(steps)
     try:

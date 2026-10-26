@@ -19,7 +19,7 @@ import numpy as np
 import offmap
 import player_ai
 import rommaps
-from mgba_client import GEN3_DECODE
+from mgba_client import GEN3_DECODE, MGBAClient
 
 STATES = Path(__file__).parent / "states"
 BOX_STATES = Path("/data/states")
@@ -39,7 +39,8 @@ def load(name: str):
     BOX_STATES.mkdir(parents=True, exist_ok=True)
     shutil.copy(STATES / f"{name}.ss0", BOX_STATES / f"test_{name}.ss0")
     assert stateCommand(f"LOAD test_{name}") == "OK"
-    time.sleep(0.5)
+    with MGBAClient() as client:
+        gametime.sleep(client, 0.5)
 
 
 @pytest.fixture(scope="module")

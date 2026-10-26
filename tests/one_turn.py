@@ -13,11 +13,11 @@ import argparse
 import shutil
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path[:0] = ["/app", "/app/locationTracking", str(HERE)]
+import gametime
 import player_ai
 from conftest import api, emulatorLock, runnerStatus, stateCommand, waitFor
 
@@ -66,7 +66,7 @@ def loadState(ai: player_ai.PlayerAI, state: str):
     # test_ names: the runner's boot skips them when it picks the newest state
     shutil.copy(STATES / f"{state}.ss0", BOX_STATES / f"test_{state}.ss0")
     assert stateCommand(f"LOAD test_{state}") == "OK"
-    time.sleep(0.5)
+    gametime.sleep(ai.client, 0.5)
 
 
 def play(ai: player_ai.PlayerAI, command: list[str]) -> str:
@@ -81,7 +81,7 @@ def play(ai: player_ai.PlayerAI, command: list[str]) -> str:
     ai._setPursuit(verb, words, result, obs.state)
     ai.history.append({"turn": ai.turn, "action": f"{verb} {' '.join(words)}".strip(), "result": result,
                        "think": "", "inBattle": obs.inBattle})
-    time.sleep(DELAY)
+    gametime.sleep(ai.client, DELAY)
     return f"RESULT: {result}"
 
 

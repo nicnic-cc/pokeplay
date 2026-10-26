@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
+import gametime
 import player_ai  # noqa: F401  (puts locationTracking on sys.path for navigator)
 from navigator import Navigator
 
@@ -36,10 +37,10 @@ def nav():
     BOX_STATES.mkdir(parents=True, exist_ok=True)
     shutil.copy(STATES / "pallet_out.ss0", BOX_STATES / "test_pallet_out.ss0")
     assert stateCommand("LOAD test_pallet_out") == "OK"
-    time.sleep(0.5)
     n = Navigator()
     client = n.client
     assert client is not None
+    gametime.sleep(client, 0.5)
     for _ in range(4):
         client.tap("Left", 16)
         time.sleep(REST)
