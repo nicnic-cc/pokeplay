@@ -401,9 +401,10 @@ class RomMaps:
 
     def _blockedSteps(self, bank, number) -> list:
         """The steps the game refuses between open tiles, from the rule the "hit ..." words use, so the two agree,
-        and the ways a current does not let a surfer steer."""
+        the ways a current does not let a surfer steer, and Surf starts onto fast water."""
         layout = tiles.layoutNow(self.rom, bank, number)
-        steps = {*tiles.refusedSteps(self.rom, bank, number), *tiles.currentSteps(self.rom, bank, number)}
+        steps = {*tiles.refusedSteps(self.rom, bank, number), *tiles.currentSteps(self.rom, bank, number),
+                 *tiles.fastWaterSteps(self.rom, bank, number)}
         return [[x, y, way] for x, y, way in sorted(steps)
                 if not layout[x, y][0] and not layout.get((x + tiles.STEP[way][0], y + tiles.STEP[way][1]), (1,))[0]]
 

@@ -364,6 +364,28 @@ def _currents(rom: bytes, bank: int, number: int, changes: frozenset) -> frozens
     return frozenset(out)
 
 
+FAST_WATER = 0x11
+
+
+def fastWaterSteps(rom: bytes, bank: int, number: int) -> frozenset:
+    """(x, y, direction) for each step from land onto fast water: A there says the current is much too fast and Surf
+    never starts (pokefirered GetInteractedWaterScript). A surfer already on the water may go onto it."""
+    return _fastWater(rom, bank, number, changed(bank, number))
+
+
+@_romCache
+def _fastWater(rom: bytes, bank: int, number: int, changes: frozenset) -> frozenset:
+    layout, out = _layoutWith(rom, bank, number, changes), set()
+    for (x, y), (_, behaviour) in layout.items():
+        if behaviour != FAST_WATER:
+            continue
+        for way, (dx, dy) in STEP.items():
+            land = layout.get((x - dx, y - dy))
+            if land and KINDS.get(land[1], ("", PLAIN))[1] != WATER:
+                out.add((x - dx, y - dy, way))
+    return frozenset(out)
+
+
 def _trusted(ram: tuple, rom: bytes | None) -> dict | None:
     """The layout of ram's map as the game has it now, or None if there is no ROM or ram stands on a wall in it."""
     rom = _rom() if rom is None else rom
