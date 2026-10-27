@@ -37,16 +37,19 @@ def planner(maps) -> Pathfinder:
 
 
 def test_everyCrossingPressesIntoItsWarp(maps):
-    """A door or step-on warp's fromTile plus its press is the warp tile; arrows and stairs press from on the warp."""
+    """A door or step-on warp's fromTile plus its press is the warp tile; arrows and stairs press from on the warp.
+    fromTile is walkable, or an object stands on walkable ground there (Mt Ember's grunts, a boulder)."""
     for (bank, number), name in maps.names.items():
         warpTiles = {w["tile"] for w in tiles.mapEvents(maps.rom, bank, number)["warps"]}
+        rom = tiles.romBlocks(maps.rom, bank, number)
         for conn in maps.connections[name]:
             if conn["type"] == "edge":
                 continue
             dx, dy = tiles.STEP[conn["press"]]
             x, y = conn["fromTile"]
             assert (x + dx, y + dy) in warpTiles or (x, y) in warpTiles, (name, conn)
-            assert maps.tileData[name]["tiles"][y][x] in WALKABLE_TYPES, (name, conn)
+            underObject = (name, x, y) in maps.fixed - maps.warpTiles and maps._typeOf(bank, number, rom[x, y]) in WALKABLE_TYPES
+            assert maps.tileData[name]["tiles"][y][x] in WALKABLE_TYPES or underObject, (name, conn)
 
 
 @pytest.mark.parametrize("fromMap, fromTile, toMap, toTile", [

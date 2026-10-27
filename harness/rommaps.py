@@ -72,6 +72,10 @@ def _warpType(behaviour: int) -> int | None:
     return pf.BLOCKED if behaviour in STEP_ON else None
 
 
+def _isWarp(behaviour: int) -> bool:
+    return behaviour == DOOR or behaviour in PRESS_ON or behaviour in STEP_ON
+
+
 CHECK_FLAG, COMPARE_VAR, SET_OBJECT_XY_PERM, SET_METATILE = 0x2B, 0x21, 0x63, 0xA2
 CHECK_TRAINER_FLAG, TRAINER_FLAGS = 0x60, 0x500  # a beaten trainer's flag is TRAINER_FLAGS + its id
 VAR_WRITES = {0x16, 0x17, 0x18, 0x19, 0x1A, 0x26}  # setvar addvar subvar copyvar setorcopyvar specialvar: var first
@@ -387,6 +391,9 @@ class RomMaps:
         self.scripted = []  # (when, (bank, number), tile, block): a load script's setmetatile, see show()
         self.fixed = set()  # (map, x, y) the grid paints other than its ROM tile (an object, a warp)
         self.warpTiles = set()  # (map, x, y) of each warp _map paints by its behaviour: show() paints it the same way
+        # (map, tile) -> [(behaviour, crossing)] of each warp a load script changes: show() keeps a crossing in
+        # planner.connections only while the tile's shown block has the behaviour it was built from
+        self.warpCrossings = defaultdict(list)
         self.landings = set()  # (map, x, y) a warp leaves the player on, a wall in the grid or not (a ladder)
         # map -> (local id, ROM tile, hide flag, ground, flag its fall through a hole clears) of each pushable boulder
         self.boulders = defaultdict(list)
@@ -460,6 +467,15 @@ class RomMaps:
                     break
         return ""
 
+    def _behaviour(self, bank, number, block) -> int:
+        return tiles.attrOf(self.rom, bank, number, block & 0x3FF) & 0x1FF
+
+    def _warpBehaviours(self, bank, number, tile) -> list:
+        """The warp behaviours a warp event's tile has, in the ROM or under any of its load script's blocks."""
+        blocks = [tiles.romBlocks(self.rom, bank, number)[tile]]
+        blocks += [block for _, at, t, block in self.scripted if at == (bank, number) and t == tile]
+        return [b for b in dict.fromkeys(self._behaviour(bank, number, block) for block in blocks) if _isWarp(b)]
+
     def _typeOf(self, bank, number, block) -> int:
         """The planner's tile type for a layout block on this map."""
         return _tileType((block >> 10) & 3, tiles.attrOf(self.rom, bank, number, block & 0x3FF))
@@ -492,6 +508,8 @@ class RomMaps:
                 self.landings.add((name, *land))
             if (kind := _warpType(layout[(x, y)][1])) is not None:
                 grid[y][x] = kind
+                self.warpTiles.add((name, x, y))
+            elif self._warpBehaviours(bank, number, (x, y)):  # opened by a script: a wall until show() opens it
                 self.warpTiles.add((name, x, y))
             if layout[(x, y)][1] == HOLE:
                 self.holes[name].add((x, y))
@@ -648,8 +666,11 @@ class RomMaps:
             block = blocks.get((name, (x, y)), tiles.romBlocks(self.rom, *self.maps[name])[x, y])
             if (name, x, y) in self.warpTiles:
                 # a warp a script turned into floor no longer fires: the Game Corner's stairs before the poster
-                kind = _warpType(tiles.attrOf(self.rom, *self.maps[name], block & 0x3FF) & 0x1FF)
-                planner.tileData[name]["tiles"][y][x] = pf.BLOCKED if kind is None else kind
+                behaviour = self._behaviour(*self.maps[name], block)
+                kind = _warpType(behaviour)
+                if kind is None:
+                    kind = self._typeOf(*self.maps[name], block) if behaviour == DOOR else pf.BLOCKED
+                planner.tileData[name]["tiles"][y][x] = kind
             elif (name, x, y) not in self.fixed:
                 kind = self._typeOf(*self.maps[name], block)
                 # shut by a floor switch: the walk pushes a boulder onto it on the way (boulders.route)
@@ -659,6 +680,15 @@ class RomMaps:
             planner.tileData[name]["blockedSteps"] = self._blockedSteps(*self.maps[name])
             planner.tileData[name]["forced"] = self._forced(*self.maps[name])
         planner._romChanged = set(floor)
+        shut = frozenset(id(crossing) for (name, tile), built in self.warpCrossings.items() for behaviour, crossing in built
+                         if behaviour != self._behaviour(*self.maps[name], blocks.get(
+                             (name, tile), tiles.romBlocks(self.rom, *self.maps[name])[tile])))
+        if getattr(planner, "_warpsShut", None) != shut:
+            # a copy: RomMaps keeps every crossing, so a warp shut now can open again
+            planner.connections = {name: [c for c in conns if id(c) not in shut] for name, conns in self.connections.items()}
+            planner.mapGraph.clear()
+            planner._buildMapGraph()
+            planner._warpsShut = shut
 
         def on(name, tile, ground):
             """ground, or the changed tile's type when the game has changed the tile under it."""
@@ -758,10 +788,14 @@ class RomMaps:
     def _connections(self, bank, number) -> list:
         """Warps and edges as upstream's connections. fromTile is where the walk ends; "press" is the
         direction that then crosses (the navigator otherwise guesses it, see Navigator._enterWarp)."""
-        layout, grid = tiles._layout(self.rom, bank, number), self.tileData[self.names[bank, number]]["tiles"]
+        name, rom = self.names[bank, number], tiles.romBlocks(self.rom, bank, number)
+        grid = self.tileData[name]["tiles"]
         # a doorstep a load script opens leads somewhere once it does; show() keeps it shut until then
         opened = {tile for _, at, tile, block in self.scripted
                   if at == (bank, number) and self._typeOf(bank, number, block) in pf.WALKABLE_TYPES}
+        # and one an object stands on (Mt Ember's grunts, a boulder) once it goes; show() paints it while it stands
+        opened |= {(x, y) for n, x, y in self.fixed - self.warpTiles
+                   if n == name and self._typeOf(bank, number, rom[x, y]) in pf.WALKABLE_TYPES}
         out = []
         for direction, to, ours, theirs, width in tiles.romSeams(self.rom, bank, number):
             if to in self.names:
@@ -776,21 +810,23 @@ class RomMaps:
                            for line, to, tile, when, panels in rides]
             else:
                 targets = [((toBank, toNumber), self._landing(toBank, toNumber, warp["warpId"]), {})]
-            behaviour = layout[(x, y)][1]
-            if behaviour == DOOR:
-                starts = [((x, y + 1), "Up")]
-            elif behaviour in PRESS_ON:
-                starts = [((x, y), PRESS_ON[behaviour])]
-            elif behaviour in STEP_ON:
-                starts = [((x - dx, y - dy), way) for (dx, dy), way in TOWARD.items()]
-            else:
-                continue
-            for (fx, fy), press in starts:
-                if 0 <= fy < len(grid) and 0 <= fx < len(grid[0]) and (
-                        grid[fy][fx] in pf.WALKABLE_TYPES or (fx, fy) in opened):
-                    out += [{"type": "stairs" if behaviour in STAIRS else "door", "fromTile": [fx, fy],
-                             "toMap": self.names[to], "toTile": list(landing), "press": press, **lift}
-                            for to, landing, lift in targets if to in self.names and landing is not None]
+            scripted = any(at == (bank, number) and tile == (x, y) for _, at, tile, _ in self.scripted)
+            for behaviour in self._warpBehaviours(bank, number, (x, y)):
+                if behaviour == DOOR:
+                    starts = [((x, y + 1), "Up")]
+                elif behaviour in PRESS_ON:
+                    starts = [((x, y), PRESS_ON[behaviour])]
+                else:
+                    starts = [((x - dx, y - dy), way) for (dx, dy), way in TOWARD.items()]
+                for (fx, fy), press in starts:
+                    if 0 <= fy < len(grid) and 0 <= fx < len(grid[0]) and (
+                            grid[fy][fx] in pf.WALKABLE_TYPES or (fx, fy) in opened):
+                        built = [{"type": "stairs" if behaviour in STAIRS else "door", "fromTile": [fx, fy],
+                                  "toMap": self.names[to], "toTile": list(landing), "press": press, **lift}
+                                 for to, landing, lift in targets if to in self.names and landing is not None]
+                        if scripted:
+                            self.warpCrossings[name, (x, y)] += [(behaviour, c) for c in built]
+                        out += built
         return out
 
 

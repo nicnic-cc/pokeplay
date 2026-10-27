@@ -4,6 +4,7 @@ and the live map on the map the player is on. Vermilion Gym's door, opened by it
 The sweep reads only the ROM; the rest load Vermilion Gym states: deploy/test-box.sh run tests/test_changed_tiles.py
 """
 
+import itertools
 import shutil
 import socket
 import struct
@@ -24,6 +25,7 @@ STATES, BOX_STATES = Path(__file__).parent / "states", Path("/data/states")
 GYM, BOTH_SWITCHES = (9, 6), 0x264  # FLAG_FOUND_BOTH_VERMILION_GYM_SWITCHES
 DOOR = [(x, y) for x in (4, 5, 6) for y in (6, 7)]
 GAME_CORNER, HIDEOUT, OPENED_HIDEOUT = (10, 14), (1, 42), 0x26D  # FLAG_OPENED_ROCKET_HIDEOUT
+LORELEI, BRUNO, BEAT_LORELEI = (1, 75), (1, 76), 1208  # FLAG_DEFEATED_LORELEI
 # Maps whose load scripts set tiles on something not read, each with its reason: the live map covers them there.
 LEFT_TO_LIVE = {
     "RocketHideout_B4F": "counts the beaten door grunts in a temp var",
@@ -63,30 +65,35 @@ def _check(maps, planner, at, hidden, vars, why):
     for tile, block in {**{t: rom[t] for _, w, t, _ in maps.scripted if w == at}, **_expected(maps, at, hidden, vars)}.items():
         x, y = tile
         assert layout[tile][0] == (block >> 10) & 3, (name, tile, why)
-        if (name, x, y) not in maps.fixed:
+        if (name, x, y) in maps.warpTiles:
+            assert (planner.tileData[name]["tiles"][y][x] == WARP) == (layout[tile][1] in rommaps.PRESS_ON), (name, tile, why)
+        elif (name, x, y) not in maps.fixed:
             kind = maps._typeOf(*at, block)
             if kind == BLOCKED and (name, x, y) in maps.switchTiles:
                 kind = STRENGTH_BOULDER  # a floor switch opens it: planned through, the walk pushes a boulder on it
             assert planner.tileData[name]["tiles"][y][x] == kind, (name, tile, why)
-        elif (name, x, y) in maps.warpTiles:
-            assert (planner.tileData[name]["tiles"][y][x] == WARP) == (layout[tile][1] in rommaps.PRESS_ON), (name, tile, why)
+
+
+def _cases(when) -> dict:
+    """(hidden, vars) with when held, and with it the other way."""
+    pick = lambda cond, value: value + {0: -1, 2: 1, 5: 1}.get(cond, 0)  # a value for which the condition holds
+    return {"held": ({c[0] for c in when if len(c) == 2 and c[1]},
+                     {c[0]: pick(c[1], c[2]) for c in when if len(c) == 3}),
+            "other way": ({c[0] for c in when if len(c) == 2 and not c[1]},
+                          {c[0]: pick(rommaps.NEGATION[c[1]], c[2]) for c in when if len(c) == 3})}
 
 
 @pytest.mark.noemu
 def test_everyScriptedTileFollowsItsFlagsAndVars(maps, planner):
     """For every map with a setmetatile under a flag or var, the step check and the planner have the tiles as
     the script leaves them with its conditions held, and as they were with them the other way."""
-    pick = lambda cond, value: value + {0: -1, 2: 1, 5: 1}.get(cond, 0)  # a value for which the condition holds
     left = {name.split("-", 2)[2] for at, name in maps.names.items()
             if rommaps.scriptTiles(maps.rom, *at) and not any(where == at for _, where, _, _ in maps.scripted)}
     assert left == LEFT_TO_LIVE.keys(), left
     try:
         for at in dict.fromkeys(where for _, where, _, _ in maps.scripted):
             for when in dict.fromkeys(w for w, where, _, _ in maps.scripted if where == at):
-                held = ({c[0] for c in when if len(c) == 2 and c[1]},
-                        {c[0]: pick(c[1], c[2]) for c in when if len(c) == 3})
-                other = ({c[0] for c in when if len(c) == 2 and not c[1]},
-                         {c[0]: pick(rommaps.NEGATION[c[1]], c[2]) for c in when if len(c) == 3})
+                held, other = _cases(when).values()
                 _check(maps, planner, at, *held, ("held", when))
                 assert _expected(maps, at, *held), (maps.names[at], when)
                 _check(maps, planner, at, *other, ("other way", when))
@@ -97,13 +104,60 @@ def test_everyScriptedTileFollowsItsFlagsAndVars(maps, planner):
         assert all(planner.tileData[gym]["tiles"][y][x] == BLOCKED for x, y in DOOR)
         # The Game Corner's stairs are floor until the poster's switch: a warp tile, so one _map paints itself.
         corner, hideout = maps.names[GAME_CORNER], maps.names[HIDEOUT]
-        door = next(c for c in planner.connections[corner] if c["toMap"] != hideout)
-        stairs = next(c for c in planner.connections[corner] if c["toMap"] == hideout)
+        door = next(c for c in maps.connections[corner] if c["toMap"] != hideout)
+        stairs = next(c for c in maps.connections[corner] if c["toMap"] == hideout)
         plan = lambda: planner.planToTile(corner, tuple(door["fromTile"]), hideout, tuple(stairs["toTile"]))["found"]
         maps.show(planner, set())
         assert not plan()
         maps.show(planner, {OPENED_HIDEOUT})
         assert plan()
+    finally:
+        maps.show(planner, set())
+        tiles.setChanged({})
+
+
+def _crossed(planner, name, tile, toMap, landing) -> bool:
+    """A plan from the warp's tile or beside it steps through it onto its landing."""
+    x, y = tile
+    near = {(x, y), (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)}
+    for start in near:
+        plan = planner.planToTile(name, start, toMap, landing)
+        steps = [tuple(p) for p in plan["path"]] if plan["found"] else []
+        if any(a[0] == name and a[1:] in near and b == (toMap, *landing) for a, b in itertools.pairwise(steps)):
+            return True
+    return False
+
+
+@pytest.mark.noemu
+def test_aScriptedWarpIsCrossedExactlyWhileItsBlockIsAWarp(maps, planner):
+    """Every warp event whose tile a load script changes, with each of its whens held and the other way, is crossed
+    exactly while the tile's shown block has a warp behaviour: the Elite Four's doors after each member, the
+    Game Corner's stairs after the poster. From Lorelei's room, Bruno's is reached only once she is beaten."""
+    seen = 0
+    try:
+        for when, at, tile, _ in maps.scripted:
+            warps = tiles.mapEvents(maps.rom, *at)["warps"]
+            if not (warp := next((w for w in warps if w["tile"] == tile), None)):
+                continue
+            seen += 1
+            name, toMap = maps.names[at], maps.names[warp["toMap"]]
+            landing = maps._landing(*warp["toMap"], warp["warpId"])
+            # the people a script removes with the warp's opening (Mt Ember's grunts) are gone in both cases
+            gone = {flag for flag, where, *_ in maps.flagged if where == name} - {c[0] for c in when}
+            for why, (hidden, vars) in _cases(when).items():
+                maps.show(planner, hidden | gone, vars)
+                block = _expected(maps, at, hidden, vars).get(tile, tiles.romBlocks(maps.rom, *at)[tile])
+                behaviour = tiles.attrOf(maps.rom, *at, block & 0x3FF) & 0x1FF
+                open_ = behaviour == rommaps.DOOR or behaviour in rommaps.PRESS_ON or behaviour in rommaps.STEP_ON
+                assert _crossed(planner, name, tile, toMap, landing) == open_, (name, tile, why, when)
+        assert seen, "no warp tile a load script changes"
+        lorelei, bruno = maps.names[LORELEI], maps.names[BRUNO]
+        door = next(w for w in tiles.mapEvents(maps.rom, *LORELEI)["warps"] if w["toMap"] == BRUNO)
+        landing = maps._landing(*BRUNO, door["warpId"])
+        maps.show(planner, set())
+        assert not planner.planToTile(lorelei, (6, 8), bruno, landing)["found"]
+        maps.show(planner, {BEAT_LORELEI})
+        assert planner.planToTile(lorelei, (6, 8), bruno, landing)["found"]
     finally:
         maps.show(planner, set())
         tiles.setChanged({})
