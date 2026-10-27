@@ -127,10 +127,7 @@ def test_everyWarpWithAWayBackBesideItsLandingMarksIt(planner):
             curMap, land = c.get("toMap"), tuple(c.get("toTile") or ())
             if c.get("type") not in ("door", "stairs") or curMap not in planner.connections or not land or curMap == fromMap:
                 continue
-            # a way back that lands on a wall in the grid (Silph Co's pads) is never planned: _goalReachable takes a wall
-            # goal as reached from beside it, so the route search keeps the first door it lists
             if any(b.get("toMap") == fromMap and abs(b["fromTile"][0] - land[0]) + abs(b["fromTile"][1] - land[1]) <= 1
-                   and planner.tileData[fromMap]["tiles"][b["toTile"][1]][b["toTile"][0]] != player_ai.BLOCKED
                    for b in planner.connections[curMap]):
                 arrivals.setdefault(curMap, {})[land] = (fromMap, tuple(c["fromTile"]))
     unmarked = []

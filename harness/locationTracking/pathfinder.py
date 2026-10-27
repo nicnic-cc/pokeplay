@@ -580,15 +580,22 @@ class Pathfinder:
         # them reaches nothing new, so it is not searched again: an edge is one
         # crossing per tile, and most of a seam lands in the same place.
         reached = defaultdict(list)
+        # A wall goal reached only from beside it waits out the routes as short that land on it: from beside a
+        # warp pad, the walk steps onto the pad and is sent back where it came from (Silph Co).
+        beside = None
 
         while queue:
             (mapName, entry), path = queue.popleft()
+            if beside is not None and len(path) > len(beside):
+                return beside
             reach = self._reachableFrom(mapName, entry, capabilities)
             if reach is not None:
                 reached[mapName].append(reach)
 
             if mapName == toMap and self._goalReachable(mapName, toTiles, reach):
-                return path
+                if reach is None or not toTiles or {tuple(t) for t in toTiles} & reach:
+                    return path
+                beside = beside or path
 
             for neighbor, conn in self._neighbors(mapName, warpStack):
                 landing = conn.get('toTile')
@@ -604,7 +611,7 @@ class Pathfinder:
                 visited.add(node)
                 queue.append((node, path + [(mapName, neighbor, conn)]))
 
-        return None
+        return beside
 
     # ── Tile-Level A* ────────────────────────────────────────────────────
 
