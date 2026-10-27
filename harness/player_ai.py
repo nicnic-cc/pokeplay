@@ -3409,8 +3409,9 @@ class Observation:
         else:
             lines = ["PLACES YOU CAN WALK TO  (command: goto <name>)"]
             for e in reachable[:max(limit, sum(1 for x in reachable if x.get("own")))]:
+                back = ", the way you came in" if e.get("back") else ""
                 lines.append(f"  {e['steps']:>4} steps  {e['name']}  "
-                             f"[{e['category']}] on {e['map']}")
+                             f"[{e['category']}{back}] on {e['map']}")
             body = "\n".join(lines)
         # Say that something was withheld and why. Silently shortening the list
         # would leave the model wondering where the lab went and arguing with
@@ -4220,6 +4221,7 @@ class PlayerAI:
                     and not obs._screenCovered()):
                 found = self.nav.nearby(fix=obs.fix, gameState=state)
                 found += self._exits(obs.fix, state, found)
+                self._markWayBack(found, obs.fix["mapName"], self.nav.inferCapabilities(state))
                 if obs.safari:
                     beyondSafariSteps(found, obs.safari["steps"])
                 found.sort(key=lambda e: (not e["found"],
@@ -4470,18 +4472,38 @@ class PlayerAI:
                     plan = pf.planToTiles(curMap, curTile, target, part,
                                           capabilities=caps,
                                           warpStack=self.nav.warpStack)
+                path = plan.get("path") or []
+                cross = next((i for i, step in enumerate(path) if step[0] != curMap), None)
                 entries.append({
                     "kind": "exit", "category": EXIT_CATEGORY, "name": friendlyMapName(target),
                     "map": target, "tile": tuple(plan["target"]["tile"]), "interact": False,
                     "found": plan["found"],
                     "steps": pf.surveySteps(plan) if plan["found"] else None,
                     "reason": plan["reason"],
+                    # the last tile here and the map the walk first steps onto, for _markWayBack
+                    "via": (tuple(path[cross - 1][1:]), path[cross][0]) if cross else None,
                 })
             found = [e for e in entries if e["found"]]
             if len(found) > 1:
                 _nameParts(pf, found)
             results += found or entries[:1]
         return results
+
+    def _markWayBack(self, found: list, curMap: str, caps) -> None:
+        """Mark the exits that lead back: their walk leaves by the warp the player came in by, or they land in the
+        part of the last map the player left. Down a Rock Tunnel ladder, the ladder back up was the nearest exit,
+        and the model took it as the way on (run turn 11821). The part covers a room's second door."""
+        came = self.nav.cameIn
+        if not came or came["map"] != curMap:
+            return
+        tile, left = came["tile"], came.get("left")
+        for e in found:
+            via = e.get("via")
+            leaves = bool(via) and via[1] == came["from"] and abs(via[0][0] - tile[0]) + abs(via[0][1] - tile[1]) <= 1
+            lands = (left is not None and e.get("category") == EXIT_CATEGORY and e["map"] == came["from"]
+                     and len(_parts(self.nav.pf, e["map"], [tuple(left), tuple(e["tile"])], caps)) == 1)
+            if leaves or lands:
+                e["back"] = True
 
     def _keepOwnExits(self, found: list, curMap: str) -> list:
         """Put this map's own exits first and mark them "own", which _places lists past destinationLimit: nearer

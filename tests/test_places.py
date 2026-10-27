@@ -4,6 +4,8 @@ And talk, examine and goto to someone on screen pick the one named by its offset
 Reads only the ROM: deploy/test-box.sh run tests/test_places.py
 """
 
+import contextlib
+import io
 import re
 import sys
 from pathlib import Path
@@ -95,6 +97,57 @@ def test_aSplitExitListsEveryPartPastTheLimit(planner):
     obs.destinations = player_ai.PlayerAI._keepOwnExits(ai, found, curMap)
     shown = obs._places(ai.cfg.destinationLimit)
     assert "  Route 10, north part  " in shown and "  Route 10, south part  " in shown
+
+
+def test_theLadderYouCameDownIsMarkedAsTheWayYouCameIn(planner):
+    """Down the ladder from 1F's north part, B1F listed that ladder first, 2 steps off, as just another way on:
+    the model took it back up (run turn 11821)."""
+    curMap = "1-82-RockTunnel_B1F"
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(
+        pf=planner, inferCapabilities=lambda _s: set(), warpStack=[],
+        cameIn={"map": curMap, "tile": (38, 28), "from": "1-81-RockTunnel_1F", "left": (45, 3)})))
+    found = player_ai.PlayerAI._exits(ai, {"mapName": curMap, "tile": (38, 30)}, {}, [])
+    player_ai.PlayerAI._markWayBack(ai, found, curMap, set())
+    back = {e["name"] for e in found if e.get("back")}
+    assert "Rock Tunnel 1F, northeast part" in back and "Route 10, south part" not in back
+    obs = player_ai.Observation(turn=1, state={}, fix=None)
+    obs.destinations = found
+    assert "  Rock Tunnel 1F, northeast part  [exit, the way you came in]" in obs._places(len(found))
+
+
+def test_everyWarpWithAWayBackBesideItsLandingMarksIt(planner):
+    """On every map, two arrivals by warp whose landing has a warp back beside it (a door's mat, a ladder):
+    an exit back is marked. From the landing, or a step off it where the landing is a wall
+    in the grid (a ladder) or the warp back itself (a cave's edge), which the planner never steps off and onto."""
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(
+        pf=planner, inferCapabilities=lambda _s: set(), warpStack=[], cameIn=None)))
+    arrivals = {}
+    for fromMap, conns in planner.connections.items():
+        for c in conns:
+            curMap, land = c.get("toMap"), tuple(c.get("toTile") or ())
+            if c.get("type") not in ("door", "stairs") or curMap not in planner.connections or not land or curMap == fromMap:
+                continue
+            # a way back that lands on a wall in the grid (Silph Co's pads) is never planned
+            if any(b.get("toMap") == fromMap and abs(b["fromTile"][0] - land[0]) + abs(b["fromTile"][1] - land[1]) <= 1
+                   and planner.tileData[fromMap]["tiles"][b["toTile"][1]][b["toTile"][0]] != player_ai.BLOCKED
+                   for b in planner.connections[curMap]):
+                arrivals.setdefault(curMap, {})[land] = (fromMap, tuple(c["fromTile"]))
+    unmarked = []
+    with contextlib.redirect_stdout(io.StringIO()):
+        for curMap, lands in arrivals.items():
+            for land, (fromMap, left) in sorted(lands.items())[:2]:
+                grid = planner.tileData[curMap]["tiles"]
+                warps = {tuple(c["fromTile"]) for c in planner.connections[curMap]}
+                beside = [(land[0] + dx, land[1] + dy) for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0))]
+                start = next(((x, y) for x, y in ([] if land in warps else [land]) + beside
+                              if 0 <= y < len(grid) and 0 <= x < len(grid[0]) and grid[y][x] != player_ai.BLOCKED),
+                             land)
+                ai.nav.cameIn = {"map": curMap, "tile": land, "from": fromMap, "left": left}
+                found = player_ai.PlayerAI._exits(ai, {"mapName": curMap, "tile": start}, {}, [])
+                player_ai.PlayerAI._markWayBack(ai, found, curMap, set())
+                if not any(e.get("back") for e in found):
+                    unmarked.append((curMap, land, fromMap))
+    assert not unmarked, "\n".join(map(str, unmarked))
 
 
 def test_everyPartOfAMapAnExitLandsInHasANameGotoPicks(planner):

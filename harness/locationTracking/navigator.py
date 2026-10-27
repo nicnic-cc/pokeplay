@@ -190,6 +190,9 @@ class Navigator:
         self.facing = None           # 'Up'/'Down'/'Left'/'Right', None if unknown
         self._lastMap = None
         self._lastTile = None
+        # {"map", "tile", "from", "left"}: the first fix on this map, the map before it and the last fix there,
+        # for the places list's way back
+        self.cameIn = None
         # (map, tile) -> direction that crosses it: each ROM warp's press, else _enterWarp guesses it
         self._warpEntry = {(name, tuple(c["fromTile"])): c["press"]
                            for name, conns in self.pf.connections.items() for c in conns if "press" in c}
@@ -315,6 +318,8 @@ class Navigator:
         """Maintain the warp stack across shared-interior entries/exits."""
         if mapName == self._lastMap:
             return
+        if self._lastMap is not None:
+            self.cameIn = {"map": mapName, "tile": tile, "from": self._lastMap, "left": self._lastTile}
         if (mapName in self.sharedInteriors and self._lastMap is not None
                 and self._lastTile is not None):
             # Entered a shared interior - remember where we came from.
