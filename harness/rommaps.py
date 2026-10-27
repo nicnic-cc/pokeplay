@@ -387,6 +387,7 @@ class RomMaps:
         self.scripted = []  # (when, (bank, number), tile, block): a load script's setmetatile, see show()
         self.fixed = set()  # (map, x, y) the grid paints other than its ROM tile (an object, a warp)
         self.warpTiles = set()  # (map, x, y) of each warp _map paints by its behaviour: show() paints it the same way
+        self.landings = set()  # (map, x, y) a warp leaves the player on, a wall in the grid or not (a ladder)
         # map -> (local id, ROM tile, hide flag, ground, flag its fall through a hole clears) of each pushable boulder
         self.boulders = defaultdict(list)
         self.switches = defaultdict(dict)  # map -> {floor switch tile: {tile: block} its script sets}
@@ -396,6 +397,7 @@ class RomMaps:
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
         self.lifts = [c for conns in self.connections.values() for c in conns if c["type"] == "lift"]
+        self.landings |= {(c["toMap"], *c["toTile"]) for c in self.lifts}
         self.lastFlag = max(f for f, *_ in self.flagged + self.still
                             + [c for when, *_ in self.guards + self.moves + self.scripted for c in when if len(c) == 2]
                             + [c for whens, *_ in self.triggers for when in whens for c in when if len(c) == 2]
@@ -484,8 +486,10 @@ class RomMaps:
         self.scripted += [(when, (bank, number), tile, block)
                           for tile, block, when in scriptTiles(self.rom, bank, number) if when is not None]
         layout = tiles._layout(self.rom, bank, number)
-        for warp in tiles.mapEvents(self.rom, bank, number)["warps"]:
+        for i, warp in enumerate(tiles.mapEvents(self.rom, bank, number)["warps"]):
             x, y = warp["tile"]
+            if land := self._landing(bank, number, i):  # any warp into this map naming warp i leaves the player here
+                self.landings.add((name, *land))
             if (kind := _warpType(layout[(x, y)][1])) is not None:
                 grid[y][x] = kind
                 self.warpTiles.add((name, x, y))

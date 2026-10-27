@@ -127,7 +127,8 @@ def test_everyWarpWithAWayBackBesideItsLandingMarksIt(planner):
             curMap, land = c.get("toMap"), tuple(c.get("toTile") or ())
             if c.get("type") not in ("door", "stairs") or curMap not in planner.connections or not land or curMap == fromMap:
                 continue
-            # a way back that lands on a wall in the grid (Silph Co's pads) is never planned
+            # a way back that lands on a wall in the grid (Silph Co's pads) is never planned: _goalReachable takes a wall
+            # goal as reached from beside it, so the route search keeps the first door it lists
             if any(b.get("toMap") == fromMap and abs(b["fromTile"][0] - land[0]) + abs(b["fromTile"][1] - land[1]) <= 1
                    and planner.tileData[fromMap]["tiles"][b["toTile"][1]][b["toTile"][0]] != player_ai.BLOCKED
                    for b in planner.connections[curMap]):
@@ -148,6 +149,20 @@ def test_everyWarpWithAWayBackBesideItsLandingMarksIt(planner):
                 if not any(e.get("back") for e in found):
                     unmarked.append((curMap, land, fromMap))
     assert not unmarked, "\n".join(map(str, unmarked))
+
+
+def test_noWarpLandingReadsAsLost(planner):
+    """Down a ladder onto Rock Tunnel B1F, a tile the grid paints as wall so routes never cross it, the report
+    said it had lost track and listed no places (124 of 1869 arrivals in a run). Every warp in the ROM, lifts too."""
+    maps = rommaps.load(str(min((REPO / "rom").glob("*.gba"))))
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(pf=planner), maps=maps))
+    landings = {(c["toMap"], tuple(c["toTile"])) for conns in planner.connections.values() for c in conns
+                if c["type"] != "edge" and c.get("toTile") and c.get("toMap") in planner.tileData}
+    landings |= {(name, maps._landing(*at, i)) for name, at in maps.maps.items()
+                 for i in range(len(rommaps.tiles.mapEvents(maps.rom, *at)["warps"]))}
+    lost = sorted((name, tile) for name, tile in landings
+                  if player_ai.PlayerAI._lostOnMap(ai, {"mapName": name, "tile": tile}))
+    assert not lost, f"{len(lost)} landings read as lost, e.g. {lost[:5]}"
 
 
 def test_everyPartOfAMapAnExitLandsInHasANameGotoPicks(planner):

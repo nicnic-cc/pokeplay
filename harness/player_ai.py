@@ -4411,7 +4411,8 @@ class PlayerAI:
         col, row = fix["tile"]
         if not (0 <= row < info["heightTiles"] and 0 <= col < info["widthTiles"]):
             return True
-        return info["tiles"][row][col] == BLOCKED
+        # a ladder or warp pad is painted as wall so routes never cross it, yet arriving leaves you on it
+        return info["tiles"][row][col] == BLOCKED and (fix["mapName"], col, row) not in self.maps.landings
 
     # ---- destinations -----------------------------------------------------
 
