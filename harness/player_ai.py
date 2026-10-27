@@ -1437,8 +1437,13 @@ class Actions:
     def _boxEffect(self) -> str:
         ram = self.nav._ramPos()
         people = npcs.read(self.client, ram)
-        self.met.check(self.client, self.memory, people, ram, True)  # who opened it
-        self.looked.check(self.client, people, follow.signs(ram), ram)
+        try:  # the lock alone also holds the player for a menu with no box (START)
+            boxUp = bool(ramBox(self.client, self.client.screen().get("callback2"), False))
+        except (MGBAError, ValueError):
+            boxUp = False
+        self.met.check(self.client, self.memory, people, ram, boxUp)  # who opened it
+        if boxUp:
+            self.looked.check(self.client, people, follow.signs(ram), ram)
         menu = dialog.menuLine(self)
         if menu and self.boxes.fieldByte(self.client) == 0 and not dialog.drawn(self.client):
             return menu  # a menu with no message box (START): gStringVar4 holds no words of it
@@ -4111,7 +4116,8 @@ class PlayerAI:
             ram = self.nav._ramPos(state)
             people = npcs.read(self.nav.client, ram)
             met = self.actions.met
-            met.check(self.nav.client, self.memory, people, ram, obs.dialogOpen)
+            # held is dialogOpen with no box drawn (START): nobody is talking
+            met.check(self.nav.client, self.memory, people, ram, obs.dialogOpen and not obs.held)
             if ram:
                 obs.people = npcs.report(people, ram, npcs.names(self.nav, people, ram, obs.fix),
                                          met.ids(self.memory, ram), follow.signs(ram),

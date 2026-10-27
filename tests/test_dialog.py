@@ -196,6 +196,6 @@ def test_a_direction_on_a_yes_no_menu_is_not_reported_as_moving_the_box_on():
     talk.hear(ASK)
     actions = player_ai.Actions.__new__(player_ai.Actions)  # no emulator: only what _boxEffect reads
     vars(actions).update(boxes=talk, client=FakeClient(ASK), _readChoice=lambda: {"open": True, "choice": "no"},
-                         nav=SimpleNamespace(_ramPos=lambda: None), met=npcs.Met(), memory=None)
+                         nav=SimpleNamespace(_ramPos=lambda: None), met=npcs.Met(), looked=npcs.Looked(), memory=None)
     result = actions._boxEffect()
     assert "moved on" not in result and "NO" in result
