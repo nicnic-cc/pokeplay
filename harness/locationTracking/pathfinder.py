@@ -42,7 +42,6 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import rommaps
 
 # Tile type constants
 UNKNOWN = 0
@@ -250,7 +249,9 @@ class Pathfinder:
         # one walk; only _searchTiles reads it, so the reach cache stays static.
         self.avoid = {}
 
-        # The ROM's maps, in RAM tiles.
+        # The ROM's maps, in RAM tiles. Imported here: rommaps reads this module's tile types as it loads.
+        import rommaps
+
         maps = rommaps.need()
         self.tileData, self.connections = maps.tileData, maps.connections
         self._loadEncounters(maps)
