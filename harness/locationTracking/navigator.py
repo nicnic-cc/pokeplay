@@ -32,6 +32,7 @@ Usage:
 
 import contextlib
 import io
+import itertools
 import os
 import struct
 import sys
@@ -48,6 +49,7 @@ import menus
 import npcs
 import rommaps
 import tiles
+from offmap import SAVE_BLOCK1_PTR
 
 # Reuse the existing mGBA client for the wire protocol.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'mGBA'))
@@ -87,6 +89,10 @@ PEOPLE_WAIT = 2
 # sLockFieldControls (pokefirered script.c; IWRAM on LeafGreen v1.1, after the two 0x74-byte script
 # contexts at 0x03000EB0): set while a script, a box or a field menu like the PC's holds the player.
 FIELD_LOCK = 0x03000F9C
+DYNAMIC_WARP = 0x14  # SaveBlock1.dynamicWarp (pokefirered global.h): map group, map number, ...: where a lift's doors lead
+LIFT_MENU = 2.0  # game seconds for a lift's floor menu to come up after A on its panel
+LIFT_RIDE = 8.0  # and for the ride it starts to end
+MENU_TAP_FRAMES, MENU_TAP_DELAY = 4, 0.15  # as player_ai's: a same-key tap sent inside a hold is lost
 # in_battle turns on only after the encounter's swirl, which follows the step that started it; the field lock is
 # on from that step (pokefirered DoStandardWildBattle), so a walk that failed with it on waits this long for one
 BATTLE_SWIRL = 4.0
@@ -400,6 +406,60 @@ class Navigator:
             if now == pos:
                 return
             pos = now
+
+    def _liftAhead(self, plan, curMap):
+        """The lift connection the plan leaves ``curMap`` by, or None."""
+        path = plan.get('path') or []
+        for here, there in itertools.pairwise(path):
+            if there[0] != here[0]:
+                return None if here[0] != curMap else next(
+                    (c for c in self.pf.connections.get(curMap, []) if c.get('type') == 'lift' and c['toMap'] == there[0]
+                     and tuple(c['fromTile']) == here[1:] and tuple(c['toTile']) == there[1:]), None)
+        return None
+
+    def _liftSet(self, lift):
+        """Whether the lift's doors lead to its floor now: the save's dynamic warp is that map."""
+        if self.client is None:
+            return False
+        saveBlock = int.from_bytes(self.client.peek(SAVE_BLOCK1_PTR, 4), 'little')
+        return tuple(self.client.peek(saveBlock + DYNAMIC_WARP, 2)) == rommaps.need().maps[lift['toMap']]
+
+    def _panelPlan(self, curMap, curTile, lift, caps):
+        """The shortest plan to face one of the lift's panels, or None."""
+        plans = [p for p in (self.pf.planToTile(curMap, curTile, curMap, tuple(at), capabilities=caps, interact=True)
+                             for at in lift['panels']) if p['found']]
+        return min(plans, key=lambda p: len(p['directions']), default=None)
+
+    def _menuTap(self, button):
+        self._tap(button, MENU_TAP_FRAMES)
+        gametime.sleep(self.client, MENU_TAP_DELAY)
+
+    def _ride(self, lift, curMap):
+        """Pick the lift's floor on the panel faced; True once its doors lead there. Silph Co's floor list is no
+        sMenu (menus.read) and does not wrap, so its cursor goes to the top first. A panel faced Up may be open
+        already: the held step reads it."""
+        if menus.read(self.client) is None and not self._boxNow():
+            self._tap('A')
+        expired = gametime.deadline(self.client, LIFT_MENU)
+        while (menu := menus.read(self.client)) is None and not expired():
+            gametime.sleep(self.client, MENU_TAP_DELAY)
+        if menu is None:
+            lines = {c['line'] for c in self.pf.connections[curMap] if c.get('type') == 'lift'}
+            for _ in range(max(lines) + 2):
+                self._menuTap('UP')
+            for _ in range(lift['line']):
+                self._menuTap('DOWN')
+        else:
+            for _ in range(len(menu['lines']) + 1):
+                if menu is None or menu['cursor'] == lift['line']:
+                    break
+                self._menuTap('DOWN' if lift['line'] > menu['cursor'] else 'UP')
+                menu = menus.read(self.client)
+        self._menuTap('A')
+        expired = gametime.deadline(self.client, LIFT_RIDE)
+        while self.controlsLocked() and not expired():
+            gametime.sleep(self.client, MENU_TAP_DELAY)
+        return self._liftSet(lift)
 
     def _awaitChange(self, before, seconds):
         """Poll the RAM position until it changes, or we run out of patience.
@@ -870,6 +930,21 @@ class Navigator:
                     continue
             if not plan['found']:
                 return self._result("no_route", description, steps, plan['reason'])
+
+            # A lift's doors lead to the floor its panel last set: pick ours there first
+            lift = self._liftAhead(plan, curMap)
+            if lift and not self._liftSet(lift):
+                plan = self._panelPlan(curMap, curTile, lift, caps)
+                if plan is None:
+                    return self._result("no_route", description, steps, f"no way to the lift's panel on {curMap}")
+                if not plan['directions']:
+                    if not self._face(plan['interact']['face']):
+                        continue
+                    steps += 1
+                    if not self._ride(lift, curMap):
+                        return self._result("stuck", description, steps,
+                                            f"the lift's panel on {curMap} did not send it to {lift['toMap']}")
+                    continue
 
             # Standing on a threshold: the next waypoint is on another map, and
             # any directions after it belong to *that* map. Walking them here is

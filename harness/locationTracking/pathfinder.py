@@ -527,7 +527,8 @@ class Pathfinder:
         nested returns inside a single static search are approximate. The runtime
         navigator drives real traversal and keeps the stack accurate.
         """
-        result = list(self.mapGraph.get(mapName, []))
+        # a lift floor shut until a flag (rommaps show) is no way on
+        result = [(toMap, conn) for toMap, conn in self.mapGraph.get(mapName, []) if not conn.get('shut')]
         for conn in self.connections.get(mapName, []):
             if conn.get('toMap') == RETURN_TARGET:
                 resolvedMap, resolvedConn = self._resolveToMap(conn, warpStack)

@@ -302,6 +302,67 @@ def turnBacks(rom: bytes, script: int, var: int, value: int, written: set | froz
     return [(w, mover) for w, mover in dict.fromkeys(out) if not any(len(c) == 3 and c[0] in written for c in w)]
 
 
+SET_DYNAMIC_WARP, CASE_VAR = 0x3F, 0x8000  # setdynamicwarp; a switch copies its var to VAR_0x8000 for its cases
+
+
+def lifts(rom: bytes, bank: int, number: int) -> list:
+    """(line, (bank, number), tile, when, panels) for each floor a lift on this map goes to. A panel (a sign) runs a
+    script that puts the floor menu up and, under the case for each line, sets the dynamic warp the lift's doors
+    lead to (pokefirered *_Elevator/scripts.inc). when holds the flags on the way, as placements(): the Rocket
+    Hideout's needs the lift key. panels are the signs that run it."""
+    base = tiles.ROM_BASE
+    u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
+    u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
+    isPtr = lambda at: base <= at < base + len(rom)
+    panels: dict[int, list] = defaultdict(list)
+    for sign in tiles.mapEvents(rom, bank, number)["signs"]:
+        panels[sign["script"]].append(sign["tile"])
+    out = {}
+    for script, at in panels.items():
+        # a path: pc, its flag whens, and the case of the floor menu it is under (None before one)
+        queue: list[tuple[int, tuple, int | None]] = [(script, (), None)]
+        seen, steps = set(), 0
+        while queue and steps < _MAX_TRIGGER_STEPS:
+            pc, when, line = queue.pop()
+            test = None  # a flag, or ("case", value) after a compare on the switch's var
+            while isPtr(pc) and (pc, when, line) not in seen and steps < _MAX_TRIGGER_STEPS:
+                seen.add((pc, when, line))
+                steps += 1
+                op = rom[pc - base]
+                if op == SET_DYNAMIC_WARP:
+                    if line is not None:
+                        to = (rom[pc + 1 - base], rom[pc + 2 - base])
+                        out.setdefault((line, to), (line, to, (u16(pc + 4), u16(pc + 6)), when, at))
+                    pc += 8
+                    continue
+                if op in _END:
+                    break
+                if op in (_CALL, _GOTO):
+                    queue.append((u32(pc + 1), when, line))
+                    if op == _GOTO:
+                        break
+                    pc += 5
+                elif op in (_GOTO_IF, _CALL_IF):
+                    cond, takenWhen, takenLine = rom[pc - base + 1], when, line
+                    if isinstance(test, tuple) and cond == 1:  # goto_if_eq: this case's line
+                        takenLine = test[1]
+                    elif isinstance(test, int) and cond in (0, 1):
+                        takenWhen = when + ((test, cond == 1),)
+                        if op == _GOTO_IF:  # a call_if comes back to where it was
+                            when += ((test, cond != 1),)
+                    queue.append((u32(pc + 2), takenWhen, takenLine))
+                    pc += 6
+                elif op in SCRIPT_LEN:
+                    test = (u16(pc + 1) if op == CHECK_FLAG
+                            else ("case", u16(pc + 3)) if op == COMPARE_VAR and u16(pc + 1) == CASE_VAR else None)
+                    pc += SCRIPT_LEN[op]
+                    continue
+                else:
+                    break
+                test = None
+    return sorted(out.values())
+
+
 def defaultNames(rom: bytes) -> dict:
     """(bank, number) -> planner name like "3-19-Route1", from pokefirered's data/maps/map_groups.json."""
     groups = json.loads((Path(__file__).with_name("mapnames.json")).read_text())
@@ -334,9 +395,11 @@ class RomMaps:
         self.maps = {name: (b, n) for (b, n), name in self.names.items()}
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
+        self.lifts = [c for conns in self.connections.values() for c in conns if c["type"] == "lift"]
         self.lastFlag = max(f for f, *_ in self.flagged + self.still
                             + [c for when, *_ in self.guards + self.moves + self.scripted for c in when if len(c) == 2]
-                            + [c for whens, *_ in self.triggers for when in whens for c in when if len(c) == 2])
+                            + [c for whens, *_ in self.triggers for when in whens for c in when if len(c) == 2]
+                            + [c for lift in self.lifts for c in lift["when"]])
 
     def _size(self, bank, number):
         layout = tiles._layout(self.rom, bank, number)
@@ -627,6 +690,8 @@ class RomMaps:
         items, objects = planner._romIndex
         planner.itemIndex = defaultdict(list, {k: [e for e in v if e not in gone] for k, v in items.items()})
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})
+        for lift in self.lifts:  # a floor its panel refuses until a flag (the lift key) is not on the way
+            lift["shut"] = not holds(lift["when"], hidden, vars)
         planner._romShown = shown
         planner._reachCache.clear()  # reach was flooded on the old grids
 
@@ -698,14 +763,16 @@ class RomMaps:
             if to in self.names:
                 out.append({"type": "edge", "direction": direction, "toMap": self.names[to], "width": width,
                             "fromTile": list(ours), "toTile": list(theirs)})
+        rides = lifts(self.rom, bank, number)
         for warp in tiles.mapEvents(self.rom, bank, number)["warps"]:
             (x, y), (toBank, toNumber) = warp["tile"], warp["toMap"]
-            if toNumber == DYNAMIC or (toBank, toNumber) not in self.names:
-                continue  # dynamic warps lead to the link rooms only
-            landing = self._landing(toBank, toNumber, warp["warpId"])
+            if toNumber == DYNAMIC:
+                # a lift's doors lead to the floor its panel set; other dynamic warps lead to the link rooms only
+                targets = [(to, tile, {"type": "lift", "line": line, "panels": [list(p) for p in panels], "when": when})
+                           for line, to, tile, when, panels in rides]
+            else:
+                targets = [((toBank, toNumber), self._landing(toBank, toNumber, warp["warpId"]), {})]
             behaviour = layout[(x, y)][1]
-            if landing is None:
-                continue
             if behaviour == DOOR:
                 starts = [((x, y + 1), "Up")]
             elif behaviour in PRESS_ON:
@@ -717,8 +784,9 @@ class RomMaps:
             for (fx, fy), press in starts:
                 if 0 <= fy < len(grid) and 0 <= fx < len(grid[0]) and (
                         grid[fy][fx] in pf.WALKABLE_TYPES or (fx, fy) in opened):
-                    out.append({"type": "stairs" if behaviour in STAIRS else "door", "fromTile": [fx, fy],
-                                "toMap": self.names[toBank, toNumber], "toTile": list(landing), "press": press})
+                    out += [{"type": "stairs" if behaviour in STAIRS else "door", "fromTile": [fx, fy],
+                             "toMap": self.names[to], "toTile": list(landing), "press": press, **lift}
+                            for to, landing, lift in targets if to in self.names and landing is not None]
         return out
 
 
