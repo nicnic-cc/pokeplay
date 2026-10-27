@@ -1,0 +1,22 @@
+[
+ {
+  "turn": 7146,
+  "result": "pressed A - the battle moved on: \"Player lost against RIVAL AAAAAAA!\""
+ },
+ {
+  "turn": 7199,
+  "result": "pressed A - the battle moved on: \"Player defeated RIVAL AAAAAAA!\""
+ },
+ {
+  "turn": 9079,
+  "result": "pressed A - the battle moved on: \"Player defeated RIVAL AAAAAAA!\""
+ },
+ {
+  "turn": 9736,
+  "result": "pressed A - the battle moved on: \"Player defeated LEADER LT. SURGE!\""
+ },
+ {
+  "turn": 12409,
+  "result": "attacking with LEECH SEED (move slot 3) - then the battle said: \"Foe VILEPLUME used ACID!\" / \"NOODLE fainted!\" / \"AAAAAAA is out of usable POK\u00e9MON!\" / \"Player lost against LEADER ERIKA!\" / \"AAAAAAA paid $1764 as the prize money...\" / \"... ... ... ...\" / \"AAAAAAA whited out!\" - the battle is over"
+ }
+]

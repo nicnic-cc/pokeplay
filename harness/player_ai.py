@@ -3067,6 +3067,7 @@ class Observation:
     screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
     people: str = ""                    # PEOPLE and THINGS NEAR YOU (npcs.report), out of battle
     toldBlock: str = ""                 # what the last closed box said (dialog.Conversation.update)
+    lossBlock: str = ""                 # lossBlock: trainers lost to and not beaten since, out of battle
 
     # ---- rendering --------------------------------------------------------
 
@@ -3078,6 +3079,8 @@ class Observation:
             blocks.append(self.requestBlock)
         if self.objectiveText:
             blocks.append(self.objectiveText)
+        if not self.inBattle:
+            blocks.append(self.lossBlock)
         # Before anything else about the world: if a box or a keyboard is up,
         # none of the world matters this turn.
         if self.namingOpen:
@@ -4105,6 +4108,50 @@ def sameAnswer(history: list, window: int, repeats: int) -> str:
     return f"The game has answered {words} {count} times in your last {len(recent)} turns, to {by}."
 
 
+# The game's own line at a trainer battle's end (LeafGreen v1.1), kept whole in the result by the battle quote.
+_LOST = re.compile(r'"Player lost against ([^"]+?)!"')
+_WON = re.compile(r'"Player defeated ([^"]+?)!"')
+
+
+def recordLosses(losses: dict, result: str, turn: int, party: list) -> None:
+    """Count the losses to each trainer until the player beats them, with the party's levels at the last one."""
+    for name in _WON.findall(result or ""):
+        losses.pop(name, None)
+    for name in _LOST.findall(result or ""):
+        entry = losses.setdefault(name, {"n": 0})
+        entry.update(n=entry["n"] + 1, turn=turn, levels=[p.get("level") or 0 for p in party])
+
+
+def lossBlock(losses: dict, party: list) -> str:
+    """Out of battle, every trainer not yet beaten since a loss, louder with each loss.
+
+    The model healed and walked straight back to Erika at the same levels, and the READINESS line still said READY:
+    nothing in the report said it had just lost."""
+    if not losses:
+        return ""
+    now = [p.get("level") or 0 for p in party]
+    lines = ["LOST BATTLES"]
+    for name, e in losses.items():
+        then = e.get("levels") or []
+        n = e["n"]
+        fact = (f"You lost to {name} on turn {e['turn']}." if n == 1
+                else f"You have lost to {name} {n} times, the last on turn {e['turn']}.")
+        levels = f"Your party's levels then: {', '.join(map(str, then))}. Now: {', '.join(map(str, now))}."
+        if sum(now) <= sum(then):
+            levels += " No levels gained since."
+        if n == 1:
+            push = ("The same party will most likely lose the same way. Train with `train` before you go back. "
+                    "A READINESS line is the calculator's guess, and this loss is what happened.")
+        elif n == 2:
+            push = (f"Do not challenge {name} again yet. Train with `train` until every Pokemon is clearly "
+                    f"higher than at the last loss.")
+        else:
+            push = (f"STOP GOING BACK TO {name}. {n} tries at these levels have all failed. Train with `train` "
+                    f"for several levels per Pokemon, or catch something stronger, before you fight {name} again.")
+        lines.append(f"  {fact} {levels}\n  {push}")
+    return "\n".join(lines)
+
+
 class PlayerAI:
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -4361,6 +4408,8 @@ class PlayerAI:
         self._checkLearn(obs, state, screen)
         if self.moveBook is not None and not obs.inBattle:
             obs.teachBlock = teaching.block(self.moveBook, state)
+        if self.memory is not None:
+            obs.lossBlock = lossBlock(self.memory.data.get("losses") or {}, state.get("party") or [])
 
         if inBattle:
             # RAM keeps the map and tile through a battle, so the log, the page
@@ -5169,6 +5218,8 @@ class PlayerAI:
 
         self._setPursuit(verb, args, result, obs.state)
         self._recordMove(verb, args, result, obs.state)
+        if self.memory is not None:  # outside Memory.DEFAULTS: kept across a restart, dropped with a new save
+            recordLosses(self.memory.data.setdefault("losses", {}), result, self.turn, obs.state.get("party") or [])
 
         # Tagged with the context it was chosen in, not the one it produced: a
         # `catch` that ends in a battle is still a thing you did on the map, and
