@@ -85,3 +85,33 @@ def test_a_step_onto_a_spin_arrow_or_ice_plans_to_where_it_lands(maps, planner):
                     wrong.append((name, start, way, expect, sorted(out)))
     assert checked, "no spin arrow or ice in the ROM: this test checks nothing"
     assert not wrong, f"{len(wrong)} of {checked} steps onto a spin arrow or ice plan elsewhere, first: {wrong[:3]}"
+
+
+def _replay(layout, refused, rows, tile, directions):
+    """Where the taps of a one-map plan take the player by the game's rules, or None at a tap the game refuses."""
+    for way in directions:
+        dx, dy = DIRECTIONS[way]
+        ahead = (tile[0] + dx, tile[1] + dy)
+        if (ahead not in layout or layout[ahead][0] or (*tile, way) in refused
+                or rows[ahead[1]][ahead[0]] not in WALKABLE_TYPES):
+            return None
+        tile = _landing(layout, refused, rows, ahead, way)
+    return tile
+
+
+@pytest.mark.parametrize("floor, down", [("RocketHideout_B2F", "RocketHideout_B3F"),
+                                         ("RocketHideout_B3F", "RocketHideout_B4F")])
+def test_the_hideout_plans_ride_the_arrows_to_the_stairs_down(maps, planner, floor, down):
+    """The Rocket Hideout's arrow mazes: from each stairs that lands on the floor, a plan to the stairs down whose taps
+    end there by the game's rules."""
+    (bank, number), name = next((key, n) for key, n in maps.names.items() if n.endswith(floor))
+    layout, refused, rows = tiles._layout(maps.rom, bank, number), tiles.refusedSteps(maps.rom, bank, number), \
+        planner._mapGrid(name)[0]
+    stairs = next(tuple(c["fromTile"]) for c in planner.connections[name] if c["toMap"].endswith(down))
+    arrivals = {tuple(c["toTile"]) for other in planner.connections.values() for c in other if c["toMap"] == name}
+    assert arrivals
+    for start in arrivals - {stairs}:
+        plan = planner.planToTile(name, start, name, stairs)
+        assert plan["found"], (floor, start)
+        assert all(m == name for m, _, _ in plan["path"]), (floor, start, "the plan leaves the floor")
+        assert _replay(layout, refused, rows, start, plan["directions"]) == stairs, (floor, start, plan["directions"])
