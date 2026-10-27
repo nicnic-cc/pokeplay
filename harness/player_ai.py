@@ -165,6 +165,9 @@ BATTLE_RESHOW = 0.6
 # reached by the command it counts as open only once it holds this long (LeafGreen v1.1).
 BATTLE_WATCH = 20.0
 MOVE_MENU_QUIET = 2.0
+# a result that quotes the battle keeps all its words in the history: the model reads every page the harness passed
+BATTLE_SAID = "the battle said: "
+BATTLE_MOVED = "the battle moved on: "
 # a refused battle command read as its move missing, and the model pressed A and attacked a turn late
 NOTHING_USED = "nothing was used: no move, item or switch"
 BACK_OUT_PRESSES = 4  # A and B taps a battle command spends: messages, then menus (summary, party menu, back to the action menu)
@@ -1339,7 +1342,7 @@ class Actions:
             if after["text"] and after["text"] != before["text"]:
                 pages, shown = battlePages(self.client)
                 if pages:  # a new message opens on its first page, before the printer reaches it
-                    return f' - the battle moved on: "{pages[0 if shown is None else shown]}"'
+                    return f' - {BATTLE_MOVED}"{pages[0 if shown is None else shown]}"'
                 if after["text"].startswith("TYPE/"):
                     return (f" - the move menu is open; the cursor is on "
                             f"{self._moveName(after)}; A uses it")
@@ -1350,7 +1353,7 @@ class Actions:
                     return " - the battle is over"
                 pages, shown = battlePages(self.client)
                 if shown is not None and (pages, shown) != before["pages"]:
-                    return f' - the battle moved on: "{pages[shown]}"'
+                    return f' - {BATTLE_MOVED}"{pages[shown]}"'
             return " - the battle is saying the same thing it was"
         if before["battle"] and not after["battle"]:
             return " - the battle is over"
@@ -2511,7 +2514,7 @@ class Actions:
 
     def _battleSaidLine(self) -> str:
         said = " / ".join(f'"{t}"' for t in self.battleSaid)
-        return f" (before that the battle said: {said})"
+        return f" (before that {BATTLE_SAID}{said})"
 
     def _inBattle(self) -> bool:
         try:
@@ -2582,7 +2585,7 @@ class Actions:
             last = text
             time.sleep(MENU_TAP_DELAY)
         if heard:
-            out += " - then the battle said: " + " / ".join(f'"{t}"' for t in heard)
+            out += f" - then {BATTLE_SAID}" + " / ".join(f'"{t}"' for t in heard)
         if fought and ended and "battle is over" not in out:
             out += " - the battle is over"
         return out
@@ -3439,8 +3442,10 @@ class Observation:
         return body
 
     @staticmethod
-    def _lineCap(result: str) -> int:
-        """How many characters of a result the history keeps: a box's words need more room."""
+    def _lineCap(result: str) -> int | None:
+        """How many characters of a result the history keeps: a box's words need more room, battle quotes all of it."""
+        if BATTLE_SAID in result or BATTLE_MOVED in result:
+            return None
         return 260 if dialog.SAYS in result or dialog.SAID in result else 180
 
     @staticmethod
@@ -3449,7 +3454,7 @@ class Observation:
         # gist of it, and the full text was already shown the turn it ran.
         result = " ".join(str(entry["result"]).split())
         cap = Observation._lineCap(result)
-        if len(result) > cap:
+        if cap is not None and len(result) > cap:
             result = result[:cap - 3] + "..."
         return f"  turn {entry['turn']}: {entry['action']} -> {result}"
 

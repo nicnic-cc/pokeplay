@@ -1,7 +1,8 @@
 """player_ai's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
 is, and an A that found nothing or a turn in place clears it, and a talk, examine or goto that arrived without a step tried no way) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
 and player_ai._boxToNote (the harness's own sentence in dialogText goes to NOTE, not the quoted box text),
-and Observation._history (in battle it lists only the current battle's turns, never an earlier battle's).
+and Observation._history (in battle it lists only the current battle's turns, never an earlier battle's, and a result
+that quotes the battle is never cut).
 
 Pure logic on fake turns, no emulator: deploy/test-box.sh run tests/test_stuck.py
 """
@@ -143,6 +144,20 @@ def test_battle_history_is_this_battle_only():
     block = obs._history(history, 6)
     assert "turn 4:" in block and "turn 5:" in block, block
     assert "PIDGEY" not in block and "battle is over" not in block, block
+
+
+def test_a_battle_quote_is_never_cut():
+    """A result over 300 characters of battle quotes keeps its last page: it is often the foe's move."""
+    pages = ["NOODLE used RAZOR LEAF!", "It's super effective!", "Wild MANKEY fainted!",
+             "NOODLE gained 169 EXP. Points!", "NOODLE grew to LV. 27!", "Wild ZUBAT appeared!",
+             "Go! NOODLE!", "Wild ZUBAT used SUPERSONIC!", "NOODLE became confused!", "Wild ZUBAT used ASTONISH!"]
+    result = "used RAZOR LEAF - then the battle said: " + " / ".join(f'"{p}"' for p in pages)
+    assert len(result) > 300
+    history = [{"turn": 1, "action": "use razor leaf", "result": result, "inBattle": True}]
+    block = player_ai.Observation(turn=2, state={}, fix=None, inBattle=True)._history(history, 6)
+    assert '"Wild ZUBAT used ASTONISH!"' in block, block
+    walk = {"turn": 1, "action": "move up", "result": "x" * 300, "inBattle": False}
+    assert len(player_ai.Observation._line(walk)) < 220
 
 
 def test_a_dialog_turn_forgets_the_ways_tried():
