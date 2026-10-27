@@ -958,7 +958,7 @@ class Actions:
         # defeat line goes by there and was never seen.
         self.battleSaid: list[str] = []
         self.met = npcs.Met()       # who the model has talked to
-        self.looked = npcs.Looked()  # what the model has looked at on this visit
+        self.looked = npcs.Looked(cfg.memoriesPath.parent / "looked.json", self.client)  # on this visit
         self.boxes = dialog.Conversation()  # what boxes said
         self.names = offmap.GivenNames()    # no name given twice
 

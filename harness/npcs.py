@@ -32,6 +32,9 @@ NOT_YET = " (not talked to yet)"
 TALKED = " (talked to)"
 NOT_LOOKED = " (not looked at yet)"
 LOOKED = " (looked at)"
+# gSaveBlock1Ptr and gSaveBlock2Ptr, then pokefirered's offsets: temp flags 0x00-0x1F and vars 0x4000-0x400F, which
+# ClearTempFieldEventData wipes on every map load, and the play time.
+SAVE_BLOCKS, TEMP_FLAGS, TEMP_VARS, PLAY_TIME = 0x03005008, 0x0EE0, 0x1000, 0x0E
 NOT_NAMES = ("landmark", "pc")  # index categories that never name a person
 
 
@@ -207,20 +210,55 @@ class Met:
 class Looked:
     """The things a box opened on during this visit to a map: ("sign", RAM tile) or ("object", local id). Never in
     Memory, and cleared on leaving the map and on a Load: Vermilion Gym re-shuffles its switches on every entry, so a
-    kept mark would steer the model off a can that may now hold one (decided 2026-10-26, user)."""
+    kept mark would steer the model off a can that may now hold one (decided 2026-10-26, user).
 
-    def __init__(self):
+    A runner restart keeps them through path: nothing in RAM counts map loads, so a mark is kept only while the map,
+    the temp flags and vars (VISIT, wiped and re-set on every map load: the gym's switches are there) and a play time
+    not gone back still fit the last write."""
+
+    def __init__(self, path: Path | None = None, client=None):
         self.map, self.keys = None, set()
+        self.path, self.client, self.written = path, client, None
 
     def reset(self) -> None:
         self.map, self.keys = None, set()
+        self.written = None
+        if self.path is not None:
+            self.path.unlink(missing_ok=True)
 
     def ids(self, ram) -> set:
         if ram is None:
             return set()
         if ram[:2] != self.map:
-            self.map, self.keys = ram[:2], set()
+            restored = self.map is None and self._restore(ram[:2])
+            self.map, self.keys = ram[:2], restored or set()
+        self._save()  # the temp vars move within a visit (the gym's last can)
         return self.keys
+
+    def _restore(self, map_) -> set | None:
+        if self.path is None:
+            return None
+        try:
+            kept = json.loads(self.path.read_text())
+            visit, played = visitStamp(self.client)
+        except (OSError, ValueError, TypeError, AttributeError, RuntimeError, struct.error):
+            return None  # RuntimeError: MGBAError
+        if tuple(kept["map"]) != map_ or kept["visit"] != visit or played < kept["played"]:
+            return None
+        return {(kind, tuple(key) if isinstance(key, list) else key) for kind, key in kept["keys"]}
+
+    def _save(self) -> None:
+        if self.path is None or self.map is None:
+            return
+        try:
+            visit, played = visitStamp(self.client)
+        except (OSError, ValueError, AttributeError, RuntimeError, struct.error):
+            return
+        if (self.map, visit, self.keys) == self.written:
+            return
+        self.path.write_text(json.dumps({"map": self.map, "visit": visit, "played": played,
+                                         "keys": sorted(self.keys, key=str)}))
+        self.written = (self.map, visit, set(self.keys))
 
     def check(self, client, people, signs, ram) -> None:
         """Mark the thing the player faces, one step ahead, while a box is up: an object thing, else a sign read
@@ -234,6 +272,17 @@ class Looked:
             self.ids(ram).add(("object", thing.localId))
         elif any(t == tile and (faces is None or facing in faces) for _, t, faces in signs):
             self.ids(ram).add(("sign", tile))
+        else:
+            return
+        self._save()
+
+
+def visitStamp(client) -> tuple[str, int]:
+    """The map's temp flags and vars as hex, and the play time in frames: Looked's test of one visit."""
+    block1, block2 = struct.unpack("<2I", bytes(client.read_range(SAVE_BLOCKS, 8)))
+    temp = bytes(client.read_range(block1 + TEMP_FLAGS, 4)) + bytes(client.read_range(block1 + TEMP_VARS, 32))
+    hours, minutes, seconds, frames = struct.unpack("<HBBB", bytes(client.read_range(block2 + PLAY_TIME, 5)))
+    return temp.hex(), ((hours * 60 + minutes) * 60 + seconds) * 60 + frames
 
 
 def _lookedMark(looked, key) -> str:
