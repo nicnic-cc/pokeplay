@@ -1,4 +1,4 @@
-"""What a load does to the model's memory: Runner.loaded rebuilds progress from the game and cuts the log and notes (run.py).
+"""What a load does to the model's memory: Runner.loaded rebuilds progress from the game, cuts the log and notes, and drops the failed walks (run.py).
 
 Runs against a test box's emulator: deploy/test-box.sh run tests/test_load.py
 """
@@ -34,6 +34,7 @@ def test_load_puts_the_objective_back_where_the_game_is(ai):
     mem.data.update(trainer_id=tid, objective_index=5, objective_id="ahead", objective_title="Ahead",
                     completed=[{"id": f"o{i}", "title": f"O{i}", "turn": i} for i in range(5)])
     mem.data["notes"] = [{"turn": 3, "text": "the lighthouse key opens the north gate", "time": "2000-01-01T00:00:00"}]
+    mem.recordFail("3-19", "goto north gate", 4, "stuck")
     mem.save()
 
     Runner(ai).loaded("test_bedroom")
@@ -44,6 +45,7 @@ def test_load_puts_the_objective_back_where_the_game_is(ai):
         assert data["completed"] == []
         assert data["trainer_id"] == tid
         assert [n["text"] for n in data["notes"]] == ["the lighthouse key opens the north gate"]
+        assert "failed" not in data  # a walk that failed after the save
 
 
 def test_load_past_mt_moon_lands_past_its_objectives(ai):

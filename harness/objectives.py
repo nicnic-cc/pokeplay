@@ -102,6 +102,11 @@ ITEM_MATCH_RATIO = 0.82
 # fill the prompt with a year of trivia.
 MAX_NOTES = 40
 
+# Memory.recordFail: a failed walk command per map. Age and cap decided 2026-10-27 (user).
+FAIL_TURNS = 100   # turns after its last failure that a record holds
+FAIL_CAP = 8       # records per map, the oldest dropped
+FAIL_WHY = 120     # characters of the result kept
+
 # The three starter lines, whole. Your rival builds every one of his teams
 # around the starter that beats yours, so which one you took is a fact the
 # roster has to branch on - see Roster.team's `variant` in battle/matchup.py.
@@ -792,6 +797,26 @@ class Memory:
 
     def visited(self) -> set:
         return set(self.data.get("visited", []))
+
+    def failedMove(self, where: str, command: str, turn: int) -> dict | None:
+        """The failure record of `command` started on map `where` ("bank-number"), unless FAIL_TURNS old:
+        a person moves, a boulder is pushed, so an old failure may not hold."""
+        entry = self.data.get("failed", {}).get(where, {}).get(command)
+        return entry if entry and turn - entry["turn"] < FAIL_TURNS else None
+
+    def recordFail(self, where: str, command: str, turn: int, why: str) -> dict:
+        """Count one more failure. Kept across a restart. Runner.loaded drops the lot, as a Load puts the world back."""
+        moves = self.data.setdefault("failed", {}).setdefault(where, {})
+        old = self.failedMove(where, command, turn)
+        moves[command] = entry = {"n": (old["n"] if old else 0) + 1, "turn": turn, "why": why[:FAIL_WHY]}
+        for stale in sorted(moves, key=lambda c: moves[c]["turn"])[:-FAIL_CAP]:
+            del moves[stale]
+        self.save()
+        return entry
+
+    def clearFail(self, where: str, command: str) -> None:
+        if self.data.get("failed", {}).get(where, {}).pop(command, None) is not None:
+            self.save()
 
     def save(self):
         self.data["updated"] = datetime.now().isoformat(timespec="seconds")

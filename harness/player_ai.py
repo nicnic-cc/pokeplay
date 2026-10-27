@@ -1654,6 +1654,7 @@ class Actions:
         if hit is not None:
             label, entry = hit
             if not entry["found"]:
+                self.lastTarget, self.lastStatus = label, "no_route"  # a failure for _recordMove, though no step was tried
                 raise ActionError(f"{label} is known but not reachable from here "
                                   f"({self._blockedBy(entry) or entry['reason']})")
             self.lastTarget = label
@@ -2955,6 +2956,14 @@ PACING_VERBS = ("catch", "train")
 # above all `encountered` - means the goal is alive and unfinished.
 DONE_STATUSES = ("arrived", "healed")
 
+# Navigator statuses _recordMove keeps as a failure. `interrupted` is not one: a battle or a box stopped the walk.
+FAILED_STATUSES = ("stuck", "no_route", "gave_up")
+
+
+def _moveKey(verb: str, target: str) -> str:
+    """Memory.recordFail's key: the matched label, so "Route4" and "Route 4" are one command."""
+    return f"{verb} {target}".lower()
+
 
 @dataclass
 class Pursuit:
@@ -3039,6 +3048,7 @@ class Observation:
     noDialogNotice: str = ""            # the button (A or B) last pressed at no box; say so outright
     lostOnMap: bool = False             # our tile is one nobody could stand on
     pursuit: Pursuit | None = None    # the walking goal still outstanding
+    pursuitFailed: dict | None = None  # Memory.failedMove of that goal from this map
     foeSpecies: str = ""                # who is across from us, in battle
     trainerBattle: bool = False         # more than one enemy Pokemon: not wild
     foeFainted: bool = False            # in battle, the foe across from us is at 0 HP
@@ -3662,6 +3672,13 @@ class Observation:
             return self._catchBlock(p, when, age, cfg)
         if p.verb == "train":
             return self._trainBlock()
+        if self.pursuitFailed is not None:
+            # A walk that ran out of steps here before: "run it again" would push the retry the record warns of.
+            f = self.pursuitFailed
+            return "\n".join([
+                f"UNFINISHED: `{p.command}`",
+                (f"  You started that {when}. It has failed {f['n']} time(s) from this map, "
+                 f"the last at turn {f['turn']}: {f['why']}")])
         if not self.inBattle:
             return "\n".join([
                 f"UNFINISHED: `{p.command}`",
@@ -4133,6 +4150,7 @@ class PlayerAI:
         self._immobileStreak = 0
         self._stuckOverrideTurns = 0
         self._stuckNote = ""
+        self._failNote = ""         # _recordMove: this turn's command has failed here before
         # Set after a `use`, checked on the next observation: the battle cursor
         # trick is the one assumption in here the game could still surprise us
         # on, so it gets verified against the PP that actually moved.
@@ -4411,13 +4429,18 @@ class PlayerAI:
         # - the model is never asked whether it caught the thing.
         self._retirePursuit(state)
         obs.pursuit = self.pursuit
+        ram = _ramTuple(state)
+        if self.pursuit is not None and ram is not None and self.memory is not None:
+            obs.pursuitFailed = self.memory.failedMove(f"{ram[0]}-{ram[1]}", _moveKey(
+                self.pursuit.verb, self.pursuit.target), self.turn)
         obs.balls = _ballCount(state)
 
         obs.note = " ".join(n for n in (self._checkPendingMove(state, inBattle),
                                         self._checkPendingItem(state, inBattle),
                                         self._checkPendingForget(state),
                                         self._repeatAlert(),
-                                        self._stuckNote) if n)
+                                        self._stuckNote,
+                                        self._failNote) if n)
         _boxToNote(obs)
         offmap.markOffMap(obs, state)  # title and intro are not the map
         self.actions.boxes.update(obs)  # after markOffMap, which can open a box
@@ -4808,10 +4831,11 @@ class PlayerAI:
         if verb == "heal" and self.pursuit is not None:
             return
 
-        # The map could not route there at all, so nothing was started and there
-        # is nothing to come back to. Nagging the model to retry a walk the
-        # pathfinder has already refused is how a reminder becomes a loop.
-        if status == "no_route":
+        # The map could not route there at all, or the walk ran into something
+        # it could not pass, so there is nothing to come back to. Nagging the
+        # model to retry a walk that has already failed is how a reminder
+        # becomes a loop. A gave_up only ran out of steps: it stays (_pursuitBlock).
+        if status in ("no_route", "stuck"):
             self._clearPursuit()
             return
 
@@ -4836,6 +4860,27 @@ class PlayerAI:
             return
         self.pursuit = Pursuit(verb=verb, target=target, turn=self.turn)
         self._savePursuit()
+
+    def _recordMove(self, verb: str, args: list, result: str, state: dict):
+        """Keep a walk command that failed from this map, and say so once it has failed here before.
+
+        The model retried one failing walk hundreds of times, spread over so many
+        turns that neither the history nor _repeatAlert could see it. The note
+        states the count. Whether to try again is the model's call.
+        state: from before the command, so the map is the one it started on.
+        """
+        self._failNote = ""
+        ram = _ramTuple(state)
+        if verb not in WALK_VERBS or verb == "move" or ram is None or self.memory is None:
+            return
+        where, target = f"{ram[0]}-{ram[1]}", self.actions.lastTarget or " ".join(args)
+        status = self.actions.lastStatus
+        if status in DONE_STATUSES:
+            self.memory.clearFail(where, _moveKey(verb, target))
+        elif status in FAILED_STATUSES:
+            entry = self.memory.recordFail(where, _moveKey(verb, target), self.turn, result)
+            if entry["n"] >= 2:
+                self._failNote = f"`{verb} {target}` has now failed {entry['n']} times from this map."
 
     def _clearPursuit(self):
         self.pursuit = None
@@ -5123,6 +5168,7 @@ class PlayerAI:
         print(f"RESULT: {result}")
 
         self._setPursuit(verb, args, result, obs.state)
+        self._recordMove(verb, args, result, obs.state)
 
         # Tagged with the context it was chosen in, not the one it produced: a
         # `catch` that ends in a battle is still a thing you did on the map, and

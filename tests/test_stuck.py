@@ -2,7 +2,9 @@
 is, and an A that found nothing or a turn in place clears it, and a talk, examine or goto that arrived without a step tried no way) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
 and player_ai._boxToNote (the harness's own sentence in dialogText goes to NOTE, not the quoted box text),
 and Observation._history (in battle it lists only the current battle's turns, never an earlier battle's, with the command
-that started it, and a result that quotes the battle is never cut).
+that started it, and a result that quotes the battle is never cut),
+and player_ai._recordMove (a walk that failed from a map is kept per map, said once it fails there again, and cleared
+by arriving from there, by age), with the UNFINISHED block dropping "run it again" for such a walk.
 
 Pure logic on fake turns, no emulator: deploy/test-box.sh run tests/test_stuck.py
 """
@@ -17,6 +19,7 @@ ROOT = Path(__file__).parent.parent
 HARNESS = ROOT / "harness"
 for p in (HARNESS, HARNESS / "locationTracking"):
     sys.path.insert(0, str(p))
+import objectives
 import player_ai
 
 STATE = {"player": {"map_bank": 3, "map_number": 19, "x": 14, "y": 32}}
@@ -186,3 +189,36 @@ def test_a_dialog_turn_forgets_the_ways_tried():
             continue
         said.append(player_ai.PlayerAI._stuckOnDialog(ai, {**STATE, "in_battle": False}))
     assert said[-1] is False
+
+
+def test_a_failed_goto_is_kept_said_on_a_retry_and_cleared_by_arriving(tmp_path):
+    """Memory.recordFail through _recordMove: the spelling the model typed does not split it, a battle does not count."""
+    ai = player_ai.PlayerAI.__new__(player_ai.PlayerAI)
+    ai.memory = objectives.Memory(path=tmp_path / "m.json")
+    ai.turn, ai._failNote = 10, ""
+
+    def turn(typed, status, state=STATE):
+        ai.turn += 1
+        ai.actions = SimpleNamespace(lastTarget="Viridian City", lastStatus=status)
+        ai._recordMove("goto", typed.split(), STUCK.format("Up"), state)
+        return ai._failNote
+
+    assert turn("ViridianCity", "stuck") == ""
+    assert turn("viridian city", "interrupted") == ""
+    assert "failed 2 times from this map" in turn("Viridian City", "gave_up")
+    assert turn("Viridian City", "arrived", state={"player": {**STATE["player"], "map_number": 1}}) == ""
+    assert ai.memory.failedMove("3-19", "goto viridian city", ai.turn)["n"] == 2  # arriving from elsewhere
+    assert turn("Viridian City", "arrived") == ""
+    assert ai.memory.failedMove("3-19", "goto viridian city", ai.turn) is None
+
+    turn("Viridian City", "stuck")
+    assert ai.memory.failedMove("3-19", "goto viridian city", ai.turn + objectives.FAIL_TURNS) is None  # too old
+
+
+def test_a_recorded_failure_drops_run_it_again():
+    pursuit = player_ai.Pursuit(verb="goto", target="Viridian City", turn=5)
+    obs = SimpleNamespace(pursuit=pursuit, turn=9, inBattle=False, pursuitFailed=None)
+    assert "Run `goto Viridian City` again" in player_ai.Observation._pursuitBlock(obs, None)
+    obs.pursuitFailed = {"n": 2, "turn": 8, "why": "gave up after 60 steps"}
+    block = player_ai.Observation._pursuitBlock(obs, None)
+    assert "failed 2 time(s) from this map" in block and "again" not in block
