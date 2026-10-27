@@ -165,6 +165,8 @@ BATTLE_RESHOW = 0.6
 # reached by the command it counts as open only once it holds this long (LeafGreen v1.1).
 BATTLE_WATCH = 20.0
 MOVE_MENU_QUIET = 2.0
+# a refused battle command read as its move missing, and the model pressed A and attacked a turn late
+NOTHING_USED = "nothing was used: no move, item or switch"
 BACK_OUT_PRESSES = 4  # A and B taps a battle command spends: messages, then menus (summary, party menu, back to the action menu)
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
@@ -1125,8 +1127,10 @@ class Actions:
         instead. A question (YES/NO) is refused: A would answer it."""
         if self.client is None:
             return
-        backedOut = False
-        for pressed in range(BACK_OUT_PRESSES + 1):
+        backedOut, pressed = False, 0
+        # a send-out or a move's animation runs for seconds with no page and no menu up
+        moving = self._gameDeadline(BATTLE_WATCH)
+        while True:
             expired = self._gameDeadline(BOX_WAIT)
             while True:
                 try:
@@ -1145,16 +1149,21 @@ class Actions:
                 time.sleep(MENU_TAP_DELAY)
             if pressed == BACK_OUT_PRESSES:
                 break
+            pages, shown = battlePages(self.client)
+            if menu == "" and shown is not None and pages[shown].endswith("?"):
+                raise ActionError(f'the battle is asking "{pages[shown]}" - answer that first; {NOTHING_USED}')
             if menu == "" and self._messageWaits():
                 self._menuTap("A")
-                backedOut = True
+                backedOut, pressed = True, pressed + 1
                 continue
             if not (menu or text.startswith("TYPE/")):
+                if not moving() and self._inBattle():
+                    continue
                 break
             if sendOutMenu(self.client, menu):
                 raise ActionError(f"the party menu is open over the battle: {SEND_OUT_HINT}")
             self._menuTap("B")
-            backedOut = True
+            backedOut, pressed = True, pressed + 1
         if menu:
             raise ActionError(f"the {menu} is still open over the battle after "
                               f"{BACK_OUT_PRESSES} presses of B - look at the "
@@ -1166,7 +1175,7 @@ class Actions:
             if not self.client.game_state().get("in_battle"):
                 raise ActionError("the battle is over")
         raise ActionError("the battle is still showing a message, not \"What "
-                          "will ... do?\" - `press a` moves it on, then try again")
+                          f"will ... do?\"; {NOTHING_USED} - `press a` moves it on, then try again")
 
     def _heardInBattle(self, text: str):
         """Keep a battle message for the command's result: not the healthbox (no pages), nor what the report quoted."""
@@ -2539,6 +2548,10 @@ class Actions:
         while not expired():
             try:
                 if not self.client.game_state().get("in_battle"):
+                    # the A on a challenge's last page returns before in_battle is set, while the battle fades in
+                    if not fought and dialog.battleStarting(self.client):
+                        time.sleep(MENU_TAP_DELAY)
+                        continue
                     ended = True
                     break
                 menu = battleMenu(self.client.screen().get("callback2"))
@@ -2563,7 +2576,8 @@ class Actions:
                     if said not in heard and f'"{said}"' not in out:
                         heard.append(said)
                 end = raw.find(BATTLE_TEXT_END)
-                if PAGE_BREAK in raw[:len(raw) if end < 0 else end] or pages[-1].endswith("?"):
+                # a message is in the buffer a moment before the printer starts on it, and the report then sees no page
+                if shown is not None and (PAGE_BREAK in raw[:len(raw) if end < 0 else end] or pages[-1].endswith("?")):
                     break
             last = text
             time.sleep(MENU_TAP_DELAY)

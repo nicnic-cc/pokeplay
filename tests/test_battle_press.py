@@ -2,8 +2,9 @@
 On the open map, a press nothing answers names the button pressed, in its result and the next report, and a direction that only turns the player says it turned.
 A menu over a fainted foe is not told "press A", B on the last page ends the battle as A does, and `yes` to a trainer's "change POKéMON?" does not quote the question back.
 A trainer battle counts the trainer's Pokemon still able to fight, and a trainer's foe fainting says another is coming.
+The A that starts a trainer battle returns once its first page is up, and a move picked straight after is used, not refused.
 
-Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box and
+Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box, miguel_intro_box (a trainer's challenge box) and
 route3 (nothing ahead), vermilion_city_gym (a trash can's box up, facing it below), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
 grunt_route5_start, grunt_change_question and grunt_party_menu (the Route 5 Grunt's battle, its Machop fainted, the question, then the party menu YES opens):
 deploy/test-box.sh run tests/test_battle_press.py
@@ -313,3 +314,20 @@ def test_a_trainer_foe_fainting_says_another_is_coming():
         play(ai, ["press", "a"] if obs.battleMessage else ["use", "razor", "leaf"])
     text = report(ai)
     assert "the trainer has 1 more Pokemon to send out" in text and "back on the map" not in text, text
+
+
+@pytest.mark.parametrize("state", ["greg_intro_box", "miguel_intro_box"])
+def test_a_trainer_battle_waits_for_its_intro_before_the_report(state):
+    """The A that starts a trainer battle returned while the battle still faded in: the report was built with no page,
+    the last battle's foe read as fainted, and a `use` straight after was refused as "still showing a message"."""
+    ai = newPlayer()
+    loadState(ai, state)
+    for _ in range(4):  # Miguel's challenge has more pages than Greg's
+        result = play(ai, ["a"])
+        if "a battle started" in result:
+            break
+    assert "a battle started" in result, result
+    obs = ai.observe()
+    assert "would like to battle!" in obs.battleMessage and not obs.foeFainted, obs.render(ai.cfg, ai.history)
+    result = play(ai, ["use", "leech", "seed"])
+    assert "didn't work" not in result and "used LEECH SEED" in result, result
