@@ -3,12 +3,13 @@
 Live, on tests/states/battle_two_noodles (nobody fainted, a REVIVE in the bag), tests/states/battle_zubat_fainted
 (the same battle later: NOODLE the Ivysaur out against a Paras, NOODLE the Zubat in slot 2 fainted, a REVIVE in the bag),
 tests/states/battle_action_menu (an empty bag, the one Ivysaur at full HP and OK) and tests/states/battle_bag_on_key_items
-(a POTION in the bag, the Ivysaur at 24/71). The ROM's item effect table is checked for every medicine against
+(a POTION in the bag, the Ivysaur at 24/71). tests/states/miguel_last_foe holds the last battle's
+battle order (slot 2 first, slot 1 out) until the party menu opens: a confusion cure still goes to the one out. The ROM's item effect table is checked for every medicine against
 pokefirered src/data/pokemon/item_effects.h: deploy/test-box.sh run tests/test_bag_items.py
 """
 
 from one_turn import gametime, loadState, newPlayer
-from player_ai import STATUS2_CONFUSION, battleMenu, medicineTargets, readItemEffects
+from player_ai import BATTLER_STATUS2, STATUS2_CONFUSION, battleMenu, battleOrder, medicineTargets, readItemEffects
 
 
 def _party(ai) -> list:
@@ -122,3 +123,17 @@ def test_a_potion_heals_the_hurt_party_member():
             break
         gametime.sleep(ai.client, 0.5)
     assert _party(ai)[0].get("hp", 0) > 24, result
+
+
+def test_a_confusion_cure_goes_to_the_one_out_while_the_battle_order_is_stale():
+    ai = newPlayer()
+    loadState(ai, "miguel_last_foe")
+    assert battleOrder(ai.client)[0] != 0, "the order is no longer stale: this test checks nothing"
+    peek = ai.client.peek
+    ai.client.peek = lambda addr, n=16: (STATUS2_CONFUSION.to_bytes(4, "little") if addr == BATTLER_STATUS2
+                                         else peek(addr, n))  # the one out is confused
+    obs = ai.observe()
+    obs.state["bag"]["items"] = [{"name": "PERSIM BERRY", "id": 140, "quantity": 1, "battle_usage": 1}]
+    ai.actions.observation = obs
+    result = ai._perform("bag", ["persim", "berry"], obs)
+    assert "party slot 1" in result, result

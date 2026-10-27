@@ -2002,14 +2002,16 @@ class Actions:
             except (MGBAError, ValueError):
                 pass  # tried again on the next bag
         effect = (self.itemEffects or {}).get(entry["id"])
-        party, order = obs.state.get("party") or [], self._battleOrder()
+        # Not battleOrder: it holds the last battle's order until the party menu opens. The menu then lists
+        # the one out first and the rest in party order (pokefirered BufferBattlePartyOrder).
+        party, out = obs.state.get("party") or [], slotOut(self.client)
         status2 = int.from_bytes(self.client.peek(BATTLER_STATUS2, 4), "little")
-        targets = medicineTargets(effect, party, order[0], status2) if effect else None
+        targets = medicineTargets(effect, party, out, status2) if effect else None
         if effect and targets == []:
             raise ActionError(f"nobody in your party {medicineNeed(effect)}, "
                               f"so {name} would do nothing")
         if targets:
-            target = min(targets, key=lambda i: self._battleMenuRow(i, order))
+            target = min(targets, key=lambda i: (i != out, i))
 
         # The bag reopens on the pocket and line it was left at, and each pocket
         # keeps its own line. Neither wraps, so surplus LEFT and UP taps park
