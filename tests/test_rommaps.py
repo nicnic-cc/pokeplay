@@ -507,3 +507,21 @@ def test_everyNeighbourExitIsOfferedByAReachableLanding(planner):
                     if any(planner.findPath(name, start, e["map"], t) for t in lands):
                         wrong.append((name, start, e["map"]))
     assert not wrong, f"{len(wrong)} exits dropped with a reachable landing, first: {wrong[:5]}"
+
+
+def test_snorlaxIsAThingAndCrossedOnceGone(planner, maps):
+    """Every obstacle the planner walls is a thing, so examine walks to it and presses A: listed as a person,
+    Snorlax was only talk's. Each Snorlax is a wall until its hide flag is set after its battle."""
+    assert set(rommaps.OBSTACLES) <= set(rommaps.THINGS)
+    snorlax = [(flag, name, tile) for flag, name, tile, *_ in maps.flagged
+               if (name, tile) in {(n, t) for n, t, _, label in maps.walls if label == "a Snorlax"}]
+    assert sorted(name for _, name, _ in snorlax) == ["3-30-Route12", "3-34-Route16"]
+    try:
+        for flag, name, (x, y) in snorlax:
+            across = (name, (x, y - 1), name, (x, y + 1))
+            maps.show(planner, set())
+            assert not planner.planToTile(*across)["found"], name
+            maps.show(planner, {flag})
+            assert (name, x, y) in planner.planToTile(*across)["path"], name
+    finally:
+        maps.show(planner, set())
