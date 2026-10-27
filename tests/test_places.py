@@ -81,6 +81,22 @@ def test_rockTunnelOffersTheWayOnNotOnlyTheWayBack(planner):
     assert sum(name.startswith("Rock Tunnel 1F, ") for name in offered) == 4
 
 
+def test_aSplitExitListsEveryPartPastTheLimit(planner):
+    """B1F listed Route 10's near north part and cut its south part, 211 steps off, at destinationLimit: the
+    model took the one Route 10 it saw, out the way it came in (run turn 11662)."""
+    curMap = "1-82-RockTunnel_B1F"
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(
+        nav=SimpleNamespace(pf=planner, inferCapabilities=lambda _s: set(), warpStack=[]),
+        cfg=SimpleNamespace(destinationLimit=player_ai.Config().destinationLimit)))
+    near = [{"kind": "npc", "category": "npc", "name": f"Hiker {i}", "map": curMap, "tile": (0, 0),
+             "found": True, "steps": i} for i in range(1, ai.cfg.destinationLimit + 1)]
+    found = near + player_ai.PlayerAI._exits(ai, {"mapName": curMap, "tile": (41, 28)}, {}, near)
+    obs = player_ai.Observation(turn=1, state={}, fix=None)
+    obs.destinations = player_ai.PlayerAI._keepOwnExits(ai, found, curMap)
+    shown = obs._places(ai.cfg.destinationLimit)
+    assert "  Route 10, north part  " in shown and "  Route 10, south part  " in shown
+
+
 def test_everyPartOfAMapAnExitLandsInHasANameGotoPicks(planner):
     """Each map's exits to one map, in the parts _parts splits them into, named as if every part were reachable:
     goto's _bestMatch gives each name back, so each part can be walked to."""

@@ -773,7 +773,7 @@ def _nameParts(pf, entries: list) -> None:
         if len(same) > 1:
             rank = sorted(same, key=lambda x: (x["tile"][1], x["tile"][0])).index(e)
             word = f"{ORDINALS[rank]} {word}"
-        e["name"] = f"{e['name']}, {word} part"
+        e["name"], e["part"] = f"{e['name']}, {word} part", True
 
 
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
@@ -4486,12 +4486,13 @@ class PlayerAI:
     def _keepOwnExits(self, found: list, curMap: str) -> list:
         """Put this map's own exits first and mark them "own", which _places lists past destinationLimit: nearer
         houses pushed Route 4 off Route 3's list and the S.S. Anne off Vermilion's. Every door counts, dead ends
-        too: keeping only the doors that lead on dropped the S.S. Anne captain's office. Nothing is dropped."""
+        too: keeping only the doors that lead on dropped the S.S. Anne captain's office. Nothing is dropped.
+        Every part of a split exit is kept too: Rock Tunnel B1F listed Route 10's north part and cut its south part."""
         conns = [c for c in self.nav.pf.connections.get(curMap, [])
                  if c.get("toTile") and c.get("toMap") not in (None, curMap, RETURN_TARGET)]
         own = {c["toMap"] for c in conns}
         reach = [e for e in found if e["found"]]
-        keep = [e for e in reach if e["category"] == EXIT_CATEGORY and e["map"] in own]
+        keep = [e for e in reach if e["category"] == EXIT_CATEGORY and (e["map"] in own or e.get("part"))]
         for e in keep:
             e["own"] = True
         rest = [e for e in reach if not any(e is k for k in keep)]
