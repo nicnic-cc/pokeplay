@@ -193,6 +193,8 @@ class Navigator:
         # {"map", "tile", "from", "left"}: the first fix on this map, the map before it and the last fix there,
         # for the places list's way back
         self.cameIn = None
+        # Every map a fix landed on since the walkthrough last took them (takeEntered): one command can cross a town.
+        self.entered = []
         # (map, tile) -> direction that crosses it: each ROM warp's press, else _enterWarp guesses it
         self._warpEntry = {(name, tuple(c["fromTile"])): c["press"]
                            for name, conns in self.pf.connections.items() for c in conns if "press" in c}
@@ -317,13 +319,19 @@ class Navigator:
     def loaded(self):
         """A state was loaded: the maps walked before it and the warps taken were in another game. Kept, the next
         fix read as a walk in from the old map, and the places list marked an exit "the way you came in"."""
-        self.warpStack, self.cameIn, self.facing = [], None, None
+        self.warpStack, self.cameIn, self.facing, self.entered = [], None, None, []
         self._lastMap = self._lastTile = None
+
+    def takeEntered(self) -> list:
+        """The maps entered since the last call, emptied."""
+        entered, self.entered = self.entered, []
+        return entered
 
     def _trackWarp(self, mapName, tile):
         """Maintain the warp stack across shared-interior entries/exits."""
         if mapName == self._lastMap:
             return
+        self.entered.append(mapName)
         if self._lastMap is not None:
             self.cameIn = {"map": mapName, "tile": tile, "from": self._lastMap, "left": self._lastTile}
         if (mapName in self.sharedInteriors and self._lastMap is not None

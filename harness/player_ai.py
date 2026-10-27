@@ -4665,7 +4665,7 @@ class PlayerAI:
             return ""
         self.book.sync(state, self.memory, turn=self.turn,
                        trainerReady=lambda tid: self._ready(state, tid),
-                       setFlags=lambda: readSetFlags(self.client))
+                       setFlags=lambda: readSetFlags(self.client), passed=self.nav.takeEntered())
         objective = self.book.current(self.memory)
 
         readiness = ""

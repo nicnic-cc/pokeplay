@@ -35,7 +35,8 @@ game state, numbers mean "at least", and dicts combine with all/any/not:
     {"lacks": "OAK'S PARCEL"}
     {"species": "IVYSAUR"}                 in the party
     {"knows": "CUT"}                       a party member knows the move
-    {"map": "4-3-PalletTown_ProfessorOaksLab"}    by name, or [bank, num]
+    {"map": "4-3-PalletTown_ProfessorOaksLab"}    by name, or [bank, num]; also a map walked
+                                           through since the last check (Navigator.takeEntered)
     {"flag": "rival_route22"}              a named story flag out of the save
     {"flag": "visited_mt_moon"}            a fly-map flag: lasting proof of a visit
     {"flag": "FLAG_GOT_HM01"}              any flag by its decomp name (flag_ids.json), also a
@@ -199,10 +200,12 @@ def _moveBook():
 class Context:
     """Everything a condition is allowed to look at."""
 
-    def __init__(self, state: dict, trainerReady=None, setFlags=None):
+    def __init__(self, state: dict, trainerReady=None, setFlags=None, passed=()):
         """setFlags: the set flag ids, or a function that reads them, called the first time a name needs it.
-        Without it the state's own "set_flags" list, and without that a flag name the state lacks reads false and says so."""
+        Without it the state's own "set_flags" list, and without that a flag name the state lacks reads false and says so.
+        passed: names of maps walked through since the last check, which a map condition counts as well as this one."""
         self.state = state or {}
+        self.passed = tuple(passed)
         self.player = self.state.get("player", {}) or {}
         self.party = self.state.get("party", []) or []
         self.flags = self.state.get("flags", {}) or {}
@@ -238,6 +241,12 @@ class Context:
     @property
     def mapId(self) -> tuple:
         return (self.player.get("map_bank"), self.player.get("map_number"))
+
+    def _beenOn(self, bankNum: tuple) -> bool:
+        if self.mapId == bankNum:
+            return True
+        mapIds = self._mapIds() if self.passed else {}
+        return any(mapIds.get(name) == bankNum for name in self.passed)
 
     @property
     def partyLevel(self) -> int:
@@ -277,10 +286,10 @@ class Context:
                           f"- that condition can never be true.")
                     return False
                 bankNum = mapIds[close[0]]
-            return self.mapId == bankNum
+            return self._beenOn(bankNum)
         if (isinstance(target, (list, tuple)) and len(target) == 2
                 and all(isinstance(v, int) for v in target)):
-            return self.mapId == tuple(target)
+            return self._beenOn(tuple(target))
         if isinstance(target, (list, tuple)):
             return any(self.onMap(t) for t in target)
         return False
@@ -556,7 +565,7 @@ class ObjectiveBook:
         return self.at(memory.index)
 
     def sync(self, state: dict, memory: Memory, turn: int = 0,
-             trainerReady=None, announce: bool = True, setFlags=None) -> list:
+             trainerReady=None, announce: bool = True, setFlags=None, passed=()) -> list:
         """Advance past every objective whose condition is now met.
 
         Returns the objectives finished by this call. Only the *current* one is
@@ -565,8 +574,9 @@ class ObjectiveBook:
         one exception is a fresh memories.json, which fast-forwards from the
         start so that pointing the harness at a save mid-playthrough lands on
         the right objective instead of the first one.
+        passed: maps walked through since the last sync (Context).
         """
-        ctx = self.ctx = Context(state, trainerReady=trainerReady, setFlags=setFlags)
+        ctx = self.ctx = Context(state, trainerReady=trainerReady, setFlags=setFlags, passed=passed)
         memory.matchPlayer(state, announce=announce)
         memory.learnStarter(state, announce=announce)
         catchingUp = memory.isFresh
