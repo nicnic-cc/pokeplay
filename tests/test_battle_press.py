@@ -3,12 +3,19 @@ On the open map, a press nothing answers names the button pressed, in its result
 A menu over a fainted foe is not told "press A", B on the last page ends the battle as A does, and `yes` to a trainer's "change POKéMON?" does not quote the question back.
 A trainer battle counts the trainer's Pokemon still able to fight, and a trainer's foe fainting says another is coming.
 The A that starts a trainer battle returns once its first page is up, and a move picked straight after is used, not refused.
+The harness presses A through pages that only wait for A and quotes them: a KO's EXP and level-up (its stats window
+too), a trainer's "about to use" but never its question, the pages a command starts on, and the last page with no A
+landing on the map after it (taps counted).
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box, miguel_intro_box (a trainer's challenge box) and
 route3 (nothing ahead), vermilion_city_gym (a trash can's box up, facing that can above, another can below), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
-grunt_route5_start, grunt_change_question and grunt_party_menu (the Route 5 Grunt's battle, its Machop fainted, the question, then the party menu YES opens):
+grunt_route5_start, grunt_change_question and grunt_party_menu (the Route 5 Grunt's battle, its Machop fainted, the question, then the party menu YES opens),
+grunt_before_ko (the Grunt's Machop one hit from fainting), battle_before_level_up and battle_struggle_ko (a Mt Moon Zubat
+one Struggle from fainting, a level-up after; then on "NOODLE used STRUGGLE!"), wild_zubat_fainted, battle_use_next_yesno:
 deploy/test-box.sh run tests/test_battle_press.py
 """
+
+import re
 
 import pytest
 from one_turn import gametime, loadState, newPlayer, play, player_ai, report
@@ -83,15 +90,81 @@ def test_blackout_presses_quote_the_page_on_screen():
     """The last message's three pages sit in one buffer: each A quotes the page it turned to, not the whole buffer."""
     ai = newPlayer()
     loadState(ai, "party_wiped")
-    results = []
-    for _ in range(4):
-        obs = ai.observe()
-        ai.actions.observation = obs
-        results.append(ai._perform("press", ["a"], obs))
-        gametime.sleep(ai.client, 1.5)  # run.py --delay
-    assert "panicked" in results[1] and "whited out" not in results[1], results
-    assert 'moved on: "..' in results[2] and "panicked" not in results[2] and "whited" not in results[2], results
-    assert "whited out!" in results[3], results
+    obs = ai.observe()
+    ai.actions.observation = obs
+    result = ai._perform("press", ["a"], obs)
+    quotes = re.findall(r'"([^"]*)"', result)
+    assert any("panicked" in q and "whited" not in q for q in quotes), result
+    assert any(q.startswith("..") and "panicked" not in q and "whited" not in q for q in quotes), result
+    assert any(q.endswith("whited out!") for q in quotes), result
+
+
+def _countTaps(ai) -> list:
+    """Every button the client sends from now on."""
+    taps, tap = [], ai.client.tap
+    ai.client.tap = lambda button, *args, **kw: (taps.append(button), tap(button, *args, **kw))[1]
+    return taps
+
+
+def test_the_last_battle_page_is_pressed_but_no_a_lands_on_the_map():
+    """The last page's A fades the battle out while every reader still says "same page, waits for A": one A more then
+    lands on the map, where it can skip a trainer's words or talk to someone."""
+    ai = newPlayer()
+    loadState(ai, "wild_zubat_fainted")
+    taps = _countTaps(ai)
+    result = play(ai, ["a"])
+    assert len(taps) == 2, (taps, result)
+    assert '"NOODLE gained 77 EXP. Points!"' in result and "battle is over" in result, result
+
+    loadState(ai, "party_wiped")
+    taps = _countTaps(ai)
+    result = play(ai, ["a"])
+    assert len(taps) == 5, (taps, result)
+    for said in ("is out of usable POKéMON!", "panicked and lost $", '"... ... ... ...', "whited out!"):
+        assert said in result, result
+    gametime.sleep(ai.client, 1.5)  # run.py --delay
+    assert ai.client.peek(0x03000EB1, 1)[0] == 0, result  # dialog.FIELD_BOX: the nurse's box is not up
+    assert player_ai.offmap.scurryState(ai.client) is not None or ai.client.screen().get("callback2") == player_ai.offmap.WHITEOUT_CB2
+
+
+def test_a_level_up_is_pressed_through_its_stats_window():
+    """The stats window keeps the "grew to" page on screen for two more As."""
+    ai = newPlayer()
+    loadState(ai, "battle_before_level_up")
+    result = play(ai, ["use", "razor", "leaf"])
+    for said in ("fainted!", '"NOODLE gained 84 EXP. Points!"', '"NOODLE grew to LV. 27!"'):
+        assert said in result, result
+    assert "battle is over" in result or report(ai).count("What will") > 0, result
+
+
+def test_a_trainers_question_is_never_pressed():
+    """The A on "is about to use" shows "Will X change POKéMON?" at once: one more A there answers YES."""
+    ai = newPlayer()
+    loadState(ai, "grunt_before_ko")
+    result = play(ai, ["use", "razor", "leaf"])
+    assert "EXP. Points!" in result and '"TEAM ROCKET GRUNT is about to use DROWZEE."' in result, result
+    assert player_ai.battleChoice(ai.client)["open"], result
+    assert player_ai.battleMenu(ai.client.screen().get("callback2")) == "", result  # no party menu
+    assert "change POKéMON?" in report(ai)
+
+
+def test_a_watch_leaves_use_next_open():
+    ai = newPlayer()
+    loadState(ai, "battle_use_next_yesno")
+    obs = ai.observe()
+    ai.actions.observation = obs
+    taps = _countTaps(ai)
+    ai.actions._watchBattle("", "", fought=True)
+    assert not taps and player_ai.battleChoice(ai.client)["open"]
+
+
+def test_a_command_mid_chain_presses_the_pages_first():
+    """_requireActionMenu pressed at most 4 times, and a level-up's chain is longer: the command was refused."""
+    ai = newPlayer()
+    loadState(ai, "battle_struggle_ko")
+    result = play(ai, ["use", "razor", "leaf"])
+    assert "still showing a message" not in result, result
+    assert "EXP. Points!" in result, result
 
 
 def test_the_a_that_ends_the_battle_says_so():
@@ -284,12 +357,11 @@ def test_either_button_on_the_last_page_ends_the_battle(button):
     ai = newPlayer()
     loadState(ai, "wild_zubat_fainted")
     results = []
-    for pressed in ("a", button):
+    for pressed in (button,):
         obs = ai.observe()
         ai.actions.observation = obs
         results.append(ai._perform("press", [pressed], obs))
     assert "battle is over" in results[-1] and "same thing" not in results[-1], results
-    assert " EXP. Points" not in results[-1], results
 
 
 def test_a_trainer_battle_says_how_many_foes_are_left():
@@ -309,11 +381,11 @@ def test_a_trainer_foe_fainting_says_another_is_coming():
     loadState(ai, "grunt_route5_start")
     for _ in range(12):
         obs = ai.observe()
-        if obs.foeFainted:
+        if obs.foeFainted or player_ai.battleChoice(ai.client)["open"]:
             break
         play(ai, ["press", "a"] if obs.battleMessage else ["use", "razor", "leaf"])
     text = report(ai)
-    assert "the trainer has 1 more Pokemon to send out" in text and "back on the map" not in text, text
+    assert "about to send out DROWZEE" in text and "back on the map" not in text, text
 
 
 @pytest.mark.parametrize("state", ["greg_intro_box", "miguel_intro_box"])
@@ -326,8 +398,8 @@ def test_a_trainer_battle_waits_for_its_intro_before_the_report(state):
         result = play(ai, ["a"])
         if "a battle started" in result:
             break
-    assert "a battle started" in result, result
+    assert "a battle started" in result and "would like to battle!" in result, result
     obs = ai.observe()
-    assert "would like to battle!" in obs.battleMessage and not obs.foeFainted, obs.render(ai.cfg, ai.history)
+    assert not obs.foeFainted, obs.render(ai.cfg, ai.history)
     result = play(ai, ["use", "leech", "seed"])
     assert "didn't work" not in result and "used LEECH SEED" in result, result

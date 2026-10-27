@@ -117,6 +117,7 @@ from move_learn import (
     CURSOR_ROWS,
     PAGE_BREAK,
     SUMMARY_CALLBACK,
+    TEXT_PRINTER_CHAR,
     LearnError,
     MoveBook,
     battlePages,
@@ -170,7 +171,13 @@ BATTLE_SAID = "the battle said: "
 BATTLE_MOVED = "the battle moved on: "
 # a refused battle command read as its move missing, and the model pressed A and attacked a turn late
 NOTHING_USED = "nothing was used: no move, item or switch"
-BACK_OUT_PRESSES = 4  # A and B taps a battle command spends: messages, then menus (summary, party menu, back to the action menu)
+# The harness presses A itself on a battle page that only waits for A, and quotes it. After an A it waits this long
+# for a different page or the battle's end: the last page's A fades the battle out for 1.3-1.7 s while every reader
+# still says "same page, waits for A", and an A then lands on the map. Only the level-up stats window keeps the same
+# page past it (LeafGreen v1.1).
+PAGE_TURN_WAIT = 2.5
+AUTO_A_PRESSES = 12  # per command; past it the page is the model's
+BACK_OUT_PRESSES = 4  # B taps a battle command spends: messages, then menus (summary, party menu, back to the action menu)
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
@@ -1033,6 +1040,7 @@ class Actions:
         # Battle messages a command waited out or pressed A past before its own taps, for its result: a trainer's
         # defeat line goes by there and was never seen.
         self.battleSaid: list[str] = []
+        self.autoPresses = 0  # A taps on battle pages this command
         self.met = npcs.Met()       # who the model has talked to
         self.looked = npcs.Looked(cfg.memoriesPath.parent / "looked.json", self.client)  # on this visit
         self.boxes = dialog.Conversation()  # what boxes said
@@ -1126,8 +1134,8 @@ class Actions:
         """Get "What will X do?" up with nothing over it, or refuse a battle command.
 
         Taps go wherever the screen is, so wait out a message that moves on by itself, press A through one that
-        waits, and back out of a menu with B: told to `press a` or `press b`, the model kept repeating its command
-        instead. A question (YES/NO) is refused: A would answer it."""
+        waits (_turnPage), and back out of a menu with B: told to `press a` or `press b`, the model kept repeating its
+        command instead. A question (YES/NO) is refused: A would answer it."""
         if self.client is None:
             return
         backedOut, pressed = False, 0
@@ -1150,15 +1158,19 @@ class Actions:
                 if expired():
                     break
                 time.sleep(MENU_TAP_DELAY)
-            if pressed == BACK_OUT_PRESSES:
-                break
             pages, shown = battlePages(self.client)
             if menu == "" and shown is not None and pages[shown].endswith("?"):
                 raise ActionError(f'the battle is asking "{pages[shown]}" - answer that first; {NOTHING_USED}')
             if menu == "" and self._messageWaits():
-                self._menuTap("A")
-                backedOut, pressed = True, pressed + 1
+                if not (pages[shown] and self._pagePrinted()) and not moving():
+                    continue  # the moment right after a tap, or the page still printing
+                if self.autoPresses >= AUTO_A_PRESSES or not pages[shown]:
+                    break
+                self._turnPage()
+                backedOut = True
                 continue
+            if pressed == BACK_OUT_PRESSES:
+                break
             if not (menu or text.startswith("TYPE/")):
                 if not moving() and self._inBattle():
                     continue
@@ -1185,6 +1197,45 @@ class Actions:
         shown = getattr(self.observation, "battleMessage", "")
         if text not in self.battleSaid and text != shown and battlePages(self.client)[0]:
             self.battleSaid.append(text)
+
+    def _turnPage(self):
+        """A on a battle page that waits for A, then wait until a different page shows, a menu, or the battle's end.
+
+        One A per read: a second A sent while the next page is not up yet answers the question that comes next. The
+        same page past PAGE_TURN_WAIT is the level-up stats window, which takes another A. A page read empty is the
+        moment right after a tap, not a new page."""
+        def mark():
+            pages, shown = battlePages(self.client)
+            return shown, pages[shown] if shown is not None and pages else None
+        before = mark()
+        self.client.tap("A", MENU_TAP_FRAMES)
+        self.autoPresses += 1
+        expired = self._gameDeadline(PAGE_TURN_WAIT)
+        while not expired():
+            time.sleep(MENU_TAP_DELAY)
+            try:
+                if not self.client.game_state().get("in_battle"):
+                    return
+                if battleMenu(self.client.screen().get("callback2")) != "" or battleText(self.client).startswith(
+                        ("What will", "TYPE/")):
+                    return
+                now = mark()
+            except (MGBAError, ValueError):
+                return
+            if now != before and now[1]:
+                return
+
+    def _pagePrinted(self) -> bool:
+        """The battle page on screen has printed: the printer is just past a page break or at the buffer's end (a last
+        page ending in a wait for A, the level-up stats window). An A while it prints only finishes the print, and the
+        printer flag stays set on a page waiting for A, so it cannot tell (LeafGreen v1.1)."""
+        try:
+            raw = self.client.peek(BATTLE_TEXT, BATTLE_TEXT_LEN)
+            at = int.from_bytes(self.client.peek(TEXT_PRINTER_CHAR, 4), "little") - BATTLE_TEXT
+        except (MGBAError, ValueError):
+            return False
+        end = raw.find(BATTLE_TEXT_END)
+        return 0 < at <= len(raw) and (0 <= end <= at or raw[at - 1] == PAGE_BREAK)
 
     def _messageWaits(self) -> bool:
         """A battle message waits for A: its page is up and asks nothing (a YES/NO question ends in "?")."""
@@ -2501,7 +2552,7 @@ class Actions:
             raise ActionError(f"unknown command {verb!r}")
         self._requireContext(verb)
         self.lastTarget, self.lastStatus, self.lastItem = "", "", None
-        self.lastForget, self.battleSaid = None, []
+        self.lastForget, self.battleSaid, self.autoPresses = None, [], 0
         before, page, fought = self._battleText(), self._battlePage(), self._inBattle()
         try:
             out = method(args)
@@ -2536,10 +2587,11 @@ class Actions:
         return pages[shown] if pages and shown is not None else ""
 
     def _watchBattle(self, out: str, before: str, page: str = "", fought: bool = False) -> str:
-        """The messages that print after the command and move on by themselves, until the battle waits for input.
+        """The messages that print after the command, until the battle waits for input: each is quoted.
 
-        Waits: "What will X do?", a menu over the battle, a page that waits for A (its buffer has a page break; one
-        that moves on by itself has none), a question, the move menu, or the battle over. `before` is the battle
+        A page that waits for A (its buffer has a page break; one that moves on by itself has none) is pressed past
+        (_turnPage), up to AUTO_A_PRESSES. Waits: "What will X do?", a menu over the battle, a question, the move menu,
+        or the battle over. `before` is the battle
         text when the command began: a move menu the command started on is open, not the one A just left. `page` is the
         page on screen then: it stays in the buffer while a menu opens over it (YES opens the party menu over its
         question), so it is not news until a different page has shown. `fought`: the command began in a battle, so a
@@ -2581,7 +2633,12 @@ class Actions:
                 end = raw.find(BATTLE_TEXT_END)
                 # a message is in the buffer a moment before the printer starts on it, and the report then sees no page
                 if shown is not None and (PAGE_BREAK in raw[:len(raw) if end < 0 else end] or pages[-1].endswith("?")):
-                    break
+                    if said.endswith("?") or self.autoPresses >= AUTO_A_PRESSES:
+                        break
+                    if said and self._pagePrinted():  # empty: the moment right after a tap
+                        self._turnPage()
+                        expired = self._gameDeadline(BATTLE_WATCH)
+                        continue
             last = text
             time.sleep(MENU_TAP_DELAY)
         if heard:
