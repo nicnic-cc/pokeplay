@@ -329,6 +329,11 @@ class Context:
 # --------------------------------------------------------------------------
 
 
+def mapKey(mapName: str) -> str:
+    """"bank-number" of a planner map name (bank-number-Name)."""
+    return "-".join(mapName.split("-", 2)[:2])
+
+
 def _asList(value):
     return value if isinstance(value, list) else [value]
 
@@ -775,6 +780,18 @@ class Memory:
             self.data["notes"] = keep
         self.save()
         return count
+
+    def visit(self, mapNames) -> None:
+        """Record the maps stood on, by planner name (bank-number-Name), as "bank-number". Outside DEFAULTS and
+        PROGRESS like "talked": kept across a restart and a Load, dropped with a new save."""
+        seen = self.data.setdefault("visited", [])
+        new = [k for k in dict.fromkeys(mapKey(n) for n in mapNames) if k not in seen]
+        if new:
+            seen.extend(new)
+            self.save()
+
+    def visited(self) -> set:
+        return set(self.data.get("visited", []))
 
     def save(self):
         self.data["updated"] = datetime.now().isoformat(timespec="seconds")

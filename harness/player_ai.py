@@ -138,6 +138,7 @@ from navigator import Navigator
 from objectives import (
     Memory,
     ObjectiveBook,
+    mapKey,
     readSetFlags,
     renderObjective,
 )
@@ -539,6 +540,7 @@ MAX_PRESSES = 8
 # keeps the survey to a handful of extra route plans per turn.
 EXIT_HOPS = 1
 EXIT_CATEGORY = "exit"
+NOT_BEEN = " (not been there yet)"  # an exit to a map not in Memory.visited
 
 
 # --------------------------------------------------------------------------
@@ -3021,6 +3023,7 @@ class Observation:
     hiddenPlaces: list = field(default_factory=list)   # patterns this objective hides
     hiddenReason: str = ""              # why, told to the model if it asks anyway
     hidden: int = 0                     # how many destinations were filtered out
+    visited: set | None = None          # Memory.visited keys; None marks no exit
     namingOpen: bool = False            # the keyboard screen is asking for a name
     namingSoFar: str = ""               # what is already typed into it
     menuScreen: str = ""                # callback2 of a full screen over the map (PlayerAI._menuScreen)
@@ -3547,8 +3550,10 @@ class Observation:
             lines = ["PLACES YOU CAN WALK TO  (command: goto <name>)"]
             for e in reachable[:max(limit, sum(1 for x in reachable if x.get("own")))]:
                 back = ", the way you came in" if e.get("back") else ""
+                new = (NOT_BEEN if self.visited is not None and e["category"] == EXIT_CATEGORY
+                       and mapKey(e["map"]) not in self.visited else "")  # never in name: goto matches it
                 lines.append(f"  {e['steps']:>4} steps  {e['name']}  "
-                             f"[{e['category']}{back}] on {e['map']}")
+                             f"[{e['category']}{back}] on {e['map']}{new}")
             body = "\n".join(lines)
         # Say that something was withheld and why. Silently shortening the list
         # would leave the model wondering where the lab went and arguing with
@@ -4324,7 +4329,11 @@ class PlayerAI:
 
         # Objectives first: the current one decides which destinations are worth
         # showing, so it has to be settled before the survey is filtered.
-        obs.objectiveText = self._objectiveBlock(state)
+        passed = self.nav.takeEntered()
+        obs.objectiveText = self._objectiveBlock(state, passed)
+        if self.memory is not None:  # after the sync, which drops the record on a new save
+            self.memory.visit(n for n in passed if mapKey(n) != f"{INTRO_RAM[0]}-{INTRO_RAM[1]}")  # a real map too
+            obs.visited = self.memory.visited()
         objective = (self.book.current(self.memory)
                      if self.cfg.useObjectives else None)
 
@@ -4670,13 +4679,13 @@ class PlayerAI:
 
     # ---- objectives -------------------------------------------------------
 
-    def _objectiveBlock(self, state: dict) -> str:
-        """Advance the walkthrough if it's earned, then render where we are."""
+    def _objectiveBlock(self, state: dict, passed=()) -> str:
+        """Advance the walkthrough if it's earned, then render where we are. passed: Navigator.takeEntered."""
         if not self.cfg.useObjectives or not len(self.book):
             return ""
         self.book.sync(state, self.memory, turn=self.turn,
                        trainerReady=lambda tid: self._ready(state, tid),
-                       setFlags=lambda: readSetFlags(self.client), passed=self.nav.takeEntered())
+                       setFlags=lambda: readSetFlags(self.client), passed=passed)
         objective = self.book.current(self.memory)
 
         readiness = ""
