@@ -132,3 +132,18 @@ def test_battle_history_is_this_battle_only():
     block = obs._history(history, 6)
     assert "turn 4:" in block and "turn 5:" in block, block
     assert "PIDGEY" not in block and "battle is over" not in block, block
+
+
+def test_a_dialog_turn_forgets_the_ways_tried():
+    """Up before a box and Left twice after it are one wall: observe's reset for a known box clears the ways tried too."""
+    ai = player_ai.PlayerAI.__new__(player_ai.PlayerAI)
+    ai.history, ai._lastRam, ai._immobileStreak = [], None, 0
+    said = []
+    for action, result in [("note here", 'wrote it down: "here"'), ("move up", BLOCKED.format("Up")), ("press a", None),
+                           ("move left", BLOCKED.format("Left")), ("move left", BLOCKED.format("Left"))]:
+        ai.history.append({"action": action, "result": result})
+        if result is None:
+            ai._standDownStuck(STATE)
+            continue
+        said.append(player_ai.PlayerAI._stuckOnDialog(ai, {**STATE, "in_battle": False}))
+    assert said[-1] is False

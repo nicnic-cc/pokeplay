@@ -3985,6 +3985,8 @@ class PlayerAI:
             obs.noDialogNotice = ""
             if obs.held:  # gStringVar4 is no box's words here, but a menu's help may be drawn in the box
                 obs.dialogText, obs.dialogTextLive = dialog.drawn(self.client), False
+        # a box the game drew, before the overrides below guess one: a held menu and a guess are no talk
+        boxDrawn = obs.dialogOpen and not obs.held
         if not inBattle and not obs.namingOpen and not obs.menuScreen:
             obs.menu = self.actions._readMenu()
         obs.partyMenu = partySubmenu(self.client, screen.get("callback2"))
@@ -4020,10 +4022,7 @@ class PlayerAI:
             # `press a` this turn re-triggers Mom's whole line by facing her -
             # forever, since the harness never let the model risk stepping
             # away to find out it could.
-            self._immobileStreak = 0
-            self._stuckOverrideTurns = 0
-            self._stuckNote = ""
-            self._lastRam = _ramTuple(state)
+            self._standDownStuck(state)
         elif not obs.menuScreen and self._stuckOnDialog(state):
             obs.dialogOpen = True
             obs.dialogText = (
@@ -4116,8 +4115,7 @@ class PlayerAI:
             ram = self.nav._ramPos(state)
             people = npcs.read(self.nav.client, ram)
             met = self.actions.met
-            # held is dialogOpen with no box drawn (START): nobody is talking
-            met.check(self.nav.client, self.memory, people, ram, obs.dialogOpen and not obs.held)
+            met.check(self.nav.client, self.memory, people, ram, boxDrawn)
             if ram:
                 obs.people = npcs.report(people, ram, npcs.names(self.nav, people, ram, obs.fix),
                                          met.ids(self.memory, ram), follow.signs(ram),
@@ -4170,6 +4168,18 @@ class PlayerAI:
         except MGBAError:
             return ""
 
+    def _resetImmobile(self):
+        """No walk has gone nowhere any more: the count and the ways tried start over together."""
+        self._immobileStreak = 0
+        vars(self).setdefault("_frozenTried", set()).clear()
+
+    def _standDownStuck(self, state: dict):
+        """A box is known to be up (not guessed), so the frozen-tile check starts over and drops its note."""
+        self._resetImmobile()
+        self._stuckOverrideTurns = 0
+        self._stuckNote = ""
+        self._lastRam = _ramTuple(state)
+
     def _stuckOnDialog(self, state: dict) -> bool:
         """True once walking commands have moved the player exactly nowhere
         for STUCK_ALERT_TURNS turns in a row, in two different directions.
@@ -4195,15 +4205,13 @@ class PlayerAI:
         moved = (re.search(r"after [1-9]\d* step|walked [1-9]", lastResult)
                  and not re.search(r": stuck after", lastResult))
         if "nothing responded" in lastResult or TURNED in lastResult or moved or state.get("in_battle"):
-            self._immobileStreak = 0
+            self._resetImmobile()
         before = self._immobileStreak
         fired = self._frozenStreak(ram, lastEntry)
         # One wall bumped again is not a hidden box: it fires only once walks
         # went nowhere in two different directions.
         tried = vars(self).setdefault("_frozenTried", set())
-        if self._immobileStreak == 0:
-            tried.clear()
-        elif self._immobileStreak > before:  # only a walk that went nowhere names a way tried
+        if self._immobileStreak > before:  # only a walk that went nowhere names a way tried
             tried.add(_frozenWay(last))
         return fired and len(tried) > 1
 
@@ -4225,7 +4233,7 @@ class PlayerAI:
         if ram == self._lastRam and walked:
             self._immobileStreak += 1
         elif ram != self._lastRam:
-            self._immobileStreak = 0
+            self._resetImmobile()
         # else: unchanged position but nothing tried to walk (`note`, `check`,
         # `wait`) - leaves the streak exactly where it was, neither growing
         # nor being cleared by a turn that was never going to move anyone.
