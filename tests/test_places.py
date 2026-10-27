@@ -66,6 +66,41 @@ def test_shipCorridorListsTheCaptainsOffice(planner):
     assert "  SS Anne Captains Office  " in _shown(planner, "1-6-SSAnne_2F_Corridor")
 
 
+def _offered(pf, curMap, tile):
+    """The exits _exits offers from tile on curMap, with no field move, as {name: found}."""
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(
+        pf=pf, inferCapabilities=lambda _s: set(), warpStack=[])))
+    return {e["name"]: e["found"] for e in player_ai.PlayerAI._exits(ai, {"mapName": curMap, "tile": tile}, {}, [])}
+
+
+def test_rockTunnelOffersTheWayOnNotOnlyTheWayBack(planner):
+    """At the ladder down from 1F's north part, B1F offered one 1F ladder and one Route 10, both the way back,
+    for 680 turns (run turn 11609)."""
+    offered = _offered(planner, "1-82-RockTunnel_B1F", (41, 28))
+    assert offered.get("Route 10, south part")
+    assert sum(name.startswith("Rock Tunnel 1F, ") for name in offered) == 4
+
+
+def test_everyPartOfAMapAnExitLandsInHasANameGotoPicks(planner):
+    """Each map's exits to one map, in the parts _parts splits them into, named as if every part were reachable:
+    goto's _bestMatch gives each name back, so each part can be walked to."""
+    wrong = {}
+    for curMap in planner.connections:
+        landings = {}
+        for c in _exits(planner, curMap):
+            landings.setdefault(c["toMap"], []).append(tuple(c["toTile"]))
+        for toMap, tiles in landings.items():
+            entries = [{"map": toMap, "tile": part[0], "name": player_ai.friendlyMapName(toMap)}
+                       for part in player_ai._parts(planner, toMap, tiles, set())]
+            if len(entries) > 1:
+                player_ai._nameParts(planner, entries)
+            pool = [(e["name"], e["name"]) for e in entries]
+            lost = [n for n, _ in pool if player_ai._bestMatch(n, pool) != (n, n)]
+            if lost:
+                wrong[(curMap, toMap)] = lost
+    assert not wrong
+
+
 def test_mapNamesSplitGluedCapitals(planner):
     glued = [n for n in map(player_ai.friendlyMapName, planner.connections) if re.search(r"[A-Z]{2}[a-z]", n)]
     assert not glued

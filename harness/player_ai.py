@@ -710,6 +710,46 @@ def friendlyMapName(mapName: str) -> str:
     return " ".join(name.split())
 
 
+def _parts(pf, mapName: str, landings: list, caps) -> list:
+    """`landings` on mapName in groups, two in one group when each can walk to the other."""
+    parts = []
+    for tile in landings:
+        reach = pf._reachableFrom(mapName, tile, caps)
+        for part in parts:
+            other = pf._reachableFrom(mapName, part[0], caps)
+            if reach is None or other is None or (part[0] in reach and tile in other):
+                part.append(tile)
+                break
+        else:
+            parts.append([tile])
+    return parts
+
+
+def _compass(width: int, height: int, tile: tuple) -> str:
+    """The ninth of a map `tile` is in, as one word: 'north', 'southeast', 'middle'."""
+    col, row = tile
+    ns = ("north", "", "south")[min(3 * row // max(height, 1), 2)]
+    ew = ("west", "", "east")[min(3 * col // max(width, 1), 2)]
+    return ns + ew or "middle"
+
+
+def _nameParts(pf, entries: list) -> None:
+    """Name exits to one map that land in different parts of it apart: 'Route 10, south part'. Words, not
+    tiles: a tile's digits clash with the route's in _bestMatch. Parts in the same ninth add a word each."""
+    grid = pf._mapGrid(entries[0]["map"])
+    width, height = (grid[1], grid[2]) if grid else (1, 1)
+    words = [_compass(width, height, e["tile"]) for e in entries]
+    for e, word in zip(entries, words):
+        same = [x for x, w in zip(entries, words) if w == word]
+        if len(same) > 1:
+            rank = sorted(same, key=lambda x: (x["tile"][1], x["tile"][0])).index(e)
+            word = f"{ORDINALS[rank]} {word}"
+        e["name"] = f"{e['name']}, {word} part"
+
+
+ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
+
+
 class _CachedState:
     """Hands live_calc's Snapshot the GAME_STATE we already fetched this turn.
 
@@ -4348,18 +4388,25 @@ class PlayerAI:
         results = []
         sink = io.StringIO()
         for target, landings in candidates.items():
-            with contextlib.redirect_stdout(sink):
-                plan = pf.planToTiles(curMap, curTile, target, landings,
-                                      capabilities=caps,
-                                      warpStack=self.nav.warpStack)
-            name, tile = friendlyMapName(target), tuple(plan["target"]["tile"])
-            results.append({
-                "kind": "exit", "category": EXIT_CATEGORY, "name": name,
-                "map": target, "tile": tile, "interact": False,
-                "found": plan["found"],
-                "steps": pf.surveySteps(plan) if plan["found"] else None,
-                "reason": plan["reason"],
-            })
+            # One entry per part of the target a walk can't cross: with one entry, aimed at the nearest
+            # landing, Rock Tunnel B1F offered only the ladder back and the Route 10 the model came in by.
+            entries = []
+            for part in _parts(pf, target, landings, caps):
+                with contextlib.redirect_stdout(sink):
+                    plan = pf.planToTiles(curMap, curTile, target, part,
+                                          capabilities=caps,
+                                          warpStack=self.nav.warpStack)
+                entries.append({
+                    "kind": "exit", "category": EXIT_CATEGORY, "name": friendlyMapName(target),
+                    "map": target, "tile": tuple(plan["target"]["tile"]), "interact": False,
+                    "found": plan["found"],
+                    "steps": pf.surveySteps(plan) if plan["found"] else None,
+                    "reason": plan["reason"],
+                })
+            found = [e for e in entries if e["found"]]
+            if len(found) > 1:
+                _nameParts(pf, found)
+            results += found or entries[:1]
         return results
 
     def _keepOwnExits(self, found: list, curMap: str) -> list:
