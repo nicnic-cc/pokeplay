@@ -5,7 +5,7 @@ A trainer battle counts the trainer's Pokemon still able to fight, and a trainer
 The A that starts a trainer battle returns once its first page is up, and a move picked straight after is used, not refused.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box, miguel_intro_box (a trainer's challenge box) and
-route3 (nothing ahead), vermilion_city_gym (a trash can's box up, facing it below), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
+route3 (nothing ahead), vermilion_city_gym (a trash can's box up, facing that can above, another can below), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
 grunt_route5_start, grunt_change_question and grunt_party_menu (the Route 5 Grunt's battle, its Machop fainted, the question, then the party menu YES opens):
 deploy/test-box.sh run tests/test_battle_press.py
 """
@@ -217,12 +217,12 @@ def test_nothing_responded_names_the_button_pressed(button):
 
 
 def test_a_direction_that_only_turns_says_it_turned():
-    """Vermilion Gym between the cans: up turns to face the can above, and up again is the press nothing answers."""
+    """Vermilion Gym between the cans: down turns to face the can below, and down again is the press nothing answers."""
     ai = newPlayer()
     loadState(ai, "vermilion_city_gym")
     play(ai, ["b"])
-    turned, again = play(ai, ["up"]), play(ai, ["up"])
-    assert player_ai.TURNED + "up" in turned and "nothing responded" not in turned, turned
+    turned, again = play(ai, ["down"]), play(ai, ["down"])
+    assert player_ai.TURNED + "down" in turned and "nothing responded" not in turned, turned
     assert "nothing responded" in again, again
     assert "a text box is up" in play(ai, ["a"])
 
