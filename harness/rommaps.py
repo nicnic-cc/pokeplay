@@ -400,10 +400,12 @@ class RomMaps:
         return _tileType((block >> 10) & 3, tiles.attrOf(self.rom, bank, number, block & 0x3FF))
 
     def _blockedSteps(self, bank, number) -> list:
-        """The steps the game refuses between open tiles, from the rule the "hit ..." words use, so the two agree."""
+        """The steps the game refuses between open tiles, from the rule the "hit ..." words use, so the two agree,
+        and the ways a current does not let a surfer steer."""
         layout = tiles.layoutNow(self.rom, bank, number)
-        return [[x, y, way] for x, y, way in tiles.refusedSteps(self.rom, bank, number)
-                if not layout[x, y][0] and not layout[x + tiles.STEP[way][0], y + tiles.STEP[way][1]][0]]
+        steps = {*tiles.refusedSteps(self.rom, bank, number), *tiles.currentSteps(self.rom, bank, number)}
+        return [[x, y, way] for x, y, way in sorted(steps)
+                if not layout[x, y][0] and not layout.get((x + tiles.STEP[way][0], y + tiles.STEP[way][1]), (1,))[0]]
 
     def _map(self, bank, number, name) -> dict:
         w, h = self._size(bank, number)

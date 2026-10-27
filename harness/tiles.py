@@ -344,6 +344,26 @@ def _refused(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
     return out
 
 
+CARRIES = {0x50: "Right", 0x51: "Left", 0x52: "Up", 0x53: "Down"}  # a current's behaviour: the way it pushes a surfer
+
+
+def currentSteps(rom: bytes, bank: int, number: int) -> frozenset:
+    """(x, y, direction) for each way a surfer on a current cannot steer: the push takes them on its way until a solid
+    tile stops it, and only there do they steer (pokefirered DoForcedMovement). Per map and its changed tiles."""
+    return _currents(rom, bank, number, changed(bank, number))
+
+
+@_romCache
+def _currents(rom: bytes, bank: int, number: int, changes: frozenset) -> frozenset:
+    layout, out = _layoutWith(rom, bank, number, changes), set()
+    for (x, y), (collision, behaviour) in layout.items():
+        way = CARRIES.get(behaviour)
+        ahead = way and layout.get((x + STEP[way][0], y + STEP[way][1]))
+        if way and not collision and not (ahead and ahead[0]):
+            out |= {(x, y, d) for d in STEP if d != way}
+    return frozenset(out)
+
+
 def _trusted(ram: tuple, rom: bytes | None) -> dict | None:
     """The layout of ram's map as the game has it now, or None if there is no ROM or ram stands on a wall in it."""
     rom = _rom() if rom is None else rom
