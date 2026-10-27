@@ -2561,7 +2561,64 @@ class Actions:
                 raise ActionError(f"{exc}{self._battleSaidLine()}") from exc
             raise
         out = out + self._battleSaidLine() if self.battleSaid else out
-        return self._watchBattle(out, before, page, fought)
+        return self._watchBattle(self._throughChallenge(out), before, page, fought)
+
+    def _throughChallenge(self, out: str) -> str:
+        """A trainer's challenge box up on the map: press A through it into the battle, quoting it.
+
+        Only a box that is sure to start a battle: its words are the ROM intro of an unbeaten trainer on this map.
+        The game's last talked id is no witness, since it outlives the talk. As in battle (_turnPage), one A per
+        read, only on a page waiting for A, then a wait for a change: never on a question, a menu or a page printing."""
+        if (self.client is None or self._inBattle() or dialog.battleStarting(self.client)
+                or not (said := self._challengeWords())):
+            return out
+        client, started, taps = self.client, False, 0
+        printing = self._gameDeadline(BOX_WAIT)
+        while self.autoPresses < AUTO_A_PRESSES:
+            if dialog.battleStarting(client) or self._inBattle():
+                started = True
+                break
+            state = dialog.boxState(client)
+            if state == "printing" and not printing():
+                time.sleep(MENU_TAP_DELAY)
+                continue
+            if state not in ("waiting", "shown"):  # a challenge's last page waits for A in its script: "shown"
+                break
+            mark = dialog.boxMark(client)
+            client.tap("A", MENU_TAP_FRAMES)
+            self.autoPresses, taps = self.autoPresses + 1, taps + 1
+            expired, printing = self._gameDeadline(PAGE_TURN_WAIT), self._gameDeadline(BOX_WAIT)
+            while not expired():
+                time.sleep(MENU_TAP_DELAY)
+                if (dialog.battleStarting(client) or self._inBattle() or not dialog.Conversation.fieldByte(client)
+                        or dialog.boxMark(client) != mark):
+                    break
+        obs = self.observation
+        if f'"{said}"' not in out and not (obs is not None and obs.dialogOpen
+                                           and " ".join((obs.dialogText or "").split()) == said):
+            out += f'{dialog.SAID}"{said}"'
+        if started:
+            return out + (" - a battle started" if "a battle started" not in out else "")
+        if taps:
+            return out + (f" - I pressed A {taps} time(s) through the trainer's challenge but no battle started: "
+                          "the box is yours")
+        return out
+
+    def _challengeWords(self) -> str:
+        """The words of the box up on the map when they are an unbeaten trainer's challenge here, else ""."""
+        client = self.client
+        try:
+            if not dialog.Conversation.fieldByte(client):
+                return ""
+            player = client.game_state().get("player") or {}
+            said = " ".join((client.screen().get("dialog_text") or "").split())
+        except (MGBAError, ValueError):
+            return ""
+        maps, beaten = rommaps.load(), self.nav.beatenTrainers()
+        if not said or maps is None or beaten is None:
+            return ""
+        intros = tiles.trainerIntros(maps.rom, player.get("map_bank"), player.get("map_number"))
+        return said if any(text == said and trainer not in beaten for trainer, text in intros.items()) else ""
 
     def _battleSaidLine(self) -> str:
         said = " / ".join(f'"{t}"' for t in self.battleSaid)
@@ -2628,7 +2685,8 @@ class Actions:
                 said = pages[0 if shown is None else shown]
                 if said != page:
                     page = ""
-                    if said not in heard and f'"{said}"' not in out:
+                    # the prompt can print between the text's read and the pages'
+                    if said not in heard and f'"{said}"' not in out and not said.startswith("What will"):
                         heard.append(said)
                 end = raw.find(BATTLE_TEXT_END)
                 # a message is in the buffer a moment before the printer starts on it, and the report then sees no page

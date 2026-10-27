@@ -5,13 +5,15 @@ A trainer battle counts the trainer's Pokemon still able to fight, and a trainer
 The A that starts a trainer battle returns once its first page is up, and a move picked straight after is used, not refused.
 The harness presses A through pages that only wait for A and quotes them: a KO's EXP and level-up (its stats window
 too), a trainer's "about to use" but never its question, the pages a command starts on, and the last page with no A
-landing on the map after it (taps counted).
+landing on the map after it (taps counted). A trainer's challenge box on the map is pressed through to "What will",
+from a press or a walk into its sight, and no other box is.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box, miguel_intro_box (a trainer's challenge box) and
 route3 (nothing ahead), vermilion_city_gym (a trash can's box up, facing that can above, another can below), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
 grunt_route5_start, grunt_change_question and grunt_party_menu (the Route 5 Grunt's battle, its Machop fainted, the question, then the party menu YES opens),
 grunt_before_ko (the Grunt's Machop one hit from fainting), battle_before_level_up and battle_struggle_ko (a Mt Moon Zubat
-one Struggle from fainting, a level-up after; then on "NOODLE used STRUGGLE!"), wild_zubat_fainted, battle_use_next_yesno:
+one Struggle from fainting, a level-up after; then on "NOODLE used STRUGGLE!"), wild_zubat_fainted, battle_use_next_yesno,
+route3_south_ledge (below Route 3's ledges, Greg on the way to Mt Moon), vermilion_gym_cans, nurse_welcome:
 deploy/test-box.sh run tests/test_battle_press.py
 """
 
@@ -141,7 +143,10 @@ def test_a_trainers_question_is_never_pressed():
     """The A on "is about to use" shows "Will X change POKéMON?" at once: one more A there answers YES."""
     ai = newPlayer()
     loadState(ai, "grunt_before_ko")
-    result = play(ai, ["use", "razor", "leaf"])
+    for _ in range(3):  # Razor Leaf can miss
+        result = play(ai, ["use", "razor", "leaf"])
+        if "fainted" in result:
+            break
     assert "EXP. Points!" in result and '"TEAM ROCKET GRUNT is about to use DROWZEE."' in result, result
     assert player_ai.battleChoice(ai.client)["open"], result
     assert player_ai.battleMenu(ai.client.screen().get("callback2")) == "", result  # no party menu
@@ -403,3 +408,40 @@ def test_a_trainer_battle_waits_for_its_intro_before_the_report(state):
     assert not obs.foeFainted, obs.render(ai.cfg, ai.history)
     result = play(ai, ["use", "leech", "seed"])
     assert "didn't work" not in result and "used LEECH SEED" in result, result
+
+
+def test_a_challenge_box_is_pressed_through_to_what_will():
+    """A trainer's challenge always ends in a battle: one A reads it and the battle's pages, and a move is next."""
+    ai = newPlayer()
+    loadState(ai, "greg_intro_box")
+    result = play(ai, ["a"])
+    assert "a battle started" in result and '"BUG CATCHER GREG sent out WEEDLE!"' in result, result
+    assert player_ai.battleText(ai.client).startswith("What will"), result
+    result = play(ai, ["use", "leech", "seed"])
+    assert "didn't work" not in result and "used LEECH SEED" in result, result
+
+
+def test_a_walk_into_a_trainers_sight_ends_in_the_battle():
+    """route3_south_ledge: the way to Mt Moon passes Bug Catcher Greg, who sees two tiles below him."""
+    ai = newPlayer()
+    loadState(ai, "route3_south_ledge")
+    result = play(ai, ["goto", "Mt", "Moon"])
+    assert '"Are you a TRAINER? Let\'s get with it right away!"' in result and "a battle started" in result, result
+    assert player_ai.battleText(ai.client).startswith("What will"), result
+
+
+@pytest.mark.parametrize("state, command, model", [
+    ("vermilion_gym_cans", ["a"], 1),  # the A opens the can's box
+    ("nurse_welcome", ["wait", "0.1"], 0),
+    ("miguel_intro_box", ["wait", "0.1"], 0),
+])
+def test_other_boxes_are_left_to_the_model(state, command, model):
+    """A trash can (the last talked id is a beaten trainer's), the nurse's YES/NO, and a story battle's challenge
+    (Miguel's script is no trainerbattle): no A from the harness past the model's own."""
+    ai = newPlayer()
+    loadState(ai, state)
+    taps = _countTaps(ai)
+    result = play(ai, command)
+    assert len(taps) == model, (taps, result)
+    assert player_ai.dialog.Conversation.fieldByte(ai.client), result
+

@@ -294,6 +294,21 @@ def mapEvents(rom: bytes, bank: int, number: int) -> dict:
     return out
 
 
+@_romCache
+def trainerIntros(rom: bytes, bank: int, number: int) -> dict:
+    """Trainer id -> the words of its challenge, for each trainer object on the map: trainerbattle's first text
+    pointer, at script + 6 for every battle type (pokefirered asm/macros/event.inc). Words as the box shows them:
+    whitespace runs made one space."""
+    from mgba_client import gen3_decode_text  # mGBA/ is on the path only where a client is: tests import tiles alone
+    out = {}
+    for obj in mapEvents(rom, bank, number)["objects"]:
+        if obj["trainer"] is None:
+            continue
+        text = _u32(rom, obj["script"] + 6) - ROM_BASE
+        out[obj["trainer"]] = " ".join(gen3_decode_text(rom[text:text + 1024]).split())
+    return out
+
+
 _MAP_NAMES = json.loads(Path(__file__).with_name("mapnames.json").read_text())
 _SIGN_WORDS = json.loads(Path(__file__).with_name("sign_words.json").read_text())  # built by sign_words.py
 
