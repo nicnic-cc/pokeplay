@@ -551,6 +551,11 @@ class Pathfinder:
         `fromTile` is optional so callers that only care about map adjacency
         keep the old cheap behaviour; without it no reachability is consulted.
 
+        A wall goal can be a place to stand (a warp pad or ladder you arrive
+        on) or a thing to face (a person, a sign). _goalReachable can't tell
+        them apart, so a route that lands on the goal beats one as short that
+        only gets beside it. Beside a pad, the next step fires the pad.
+
         Returns:
             list of (currentMap, nextMap, connection) tuples, or None.
         """
@@ -580,9 +585,7 @@ class Pathfinder:
         # them reaches nothing new, so it is not searched again: an edge is one
         # crossing per tile, and most of a seam lands in the same place.
         reached = defaultdict(list)
-        # A wall goal reached only from beside it waits out the routes as short that land on it: from beside a
-        # warp pad, the walk steps onto the pad and is sent back where it came from (Silph Co).
-        beside = None
+        beside = None  # the first route that only gets beside a wall goal: see the docstring
 
         while queue:
             (mapName, entry), path = queue.popleft()
@@ -754,6 +757,8 @@ class Pathfinder:
             return True
         # An interactable goal is approached, not stood on, so it is never in
         # `reach` itself; it counts as reached if we can stand next to it.
+        # A warp landing painted as wall passes here too: _findMapRoute prefers
+        # a route that lands on it.
         grid = self._mapGrid(mapName)
         if grid is None:
             return False
