@@ -178,6 +178,19 @@ def _noSetFlags():
     raise RuntimeError("the caller gave no set flags")
 
 
+@functools.cache
+def _moveBook():
+    """The ROM's move names, to catch a misspelled `knows`. None without the dump: the condition still evaluates."""
+    try:
+        from move_learn import LearnError, MoveBook
+    except ImportError:
+        return None
+    try:
+        return MoveBook.load()
+    except LearnError:
+        return None
+
+
 # --------------------------------------------------------------------------
 # Evaluation context
 # --------------------------------------------------------------------------
@@ -238,6 +251,10 @@ class Context:
         return False
 
     def knowsMove(self, name: str) -> bool:
+        book = _moveBook()
+        if book is not None and book.move(name) is None:
+            print(f"objectives: no move called {name!r} in the ROM - that condition can never be true.")
+            return False
         return any(_squash(name) == _squash(m.get("name")) for p in self.party for m in p.get("moves") or [])
 
     def hasSpecies(self, name: str) -> bool:

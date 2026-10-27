@@ -36,6 +36,15 @@ def test_knows_holds_when_a_party_member_knows_the_move():
     assert describeCondition({"knows": "SURF"}) == "a Pokemon in your party knows SURF"
 
 
+@pytest.mark.noemu
+def test_a_misspelled_move_says_so(capsys):
+    """A typo in a `knows` would leave its objective undone forever without a word."""
+    assert not isSatisfied({"knows": "CUTT"}, Context(party("CUT")))
+    assert "CUTT" in capsys.readouterr().out
+    assert isSatisfied({"knows": "CUT"}, Context(party("CUT")))
+    assert not capsys.readouterr().out
+
+
 def giveItem(client, item: int):
     """Put one of item in the first free TM case slot (RAM only): the quantity is stored XORed with the save's key."""
     sb1 = struct.unpack("<I", client.peek(SAVE_BLOCK1, 4))[0] + TMS_HMS
