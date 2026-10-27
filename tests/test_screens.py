@@ -52,6 +52,12 @@ def ai(tmp_path_factory):
     return player_ai.PlayerAI(cfg)
 
 
+@pytest.fixture(autouse=True)
+def loaded(ai):
+    """Each test loads its own state into the one PlayerAI: the walk before it was in another game."""
+    ai.nav.loaded()
+
+
 def test_intro_offers_no_walking(ai):
     load("intro_oak")
     obs = ai.observe()

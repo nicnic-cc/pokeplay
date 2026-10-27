@@ -314,6 +314,12 @@ class Navigator:
         """Observe the world: returns a fix dict or None (battle/dialog/unknown)."""
         return self.observe()[0]
 
+    def loaded(self):
+        """A state was loaded: the maps walked before it and the warps taken were in another game. Kept, the next
+        fix read as a walk in from the old map, and the places list marked an exit "the way you came in"."""
+        self.warpStack, self.cameIn, self.facing = [], None, None
+        self._lastMap = self._lastTile = None
+
     def _trackWarp(self, mapName, tile):
         """Maintain the warp stack across shared-interior entries/exits."""
         if mapName == self._lastMap:
