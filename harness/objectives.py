@@ -638,6 +638,8 @@ class Memory:
                       f"starting a fresh memory.")
         else:
             data["fresh"] = True
+        seen = set()  # a memories.json written before complete() refused a repeat
+        data["completed"] = [e for e in data["completed"] if not (e.get("id") in seen or seen.add(e.get("id")))]
         return cls(path=path, data=data)
 
     # ---- accessors --------------------------------------------------------
@@ -706,7 +708,11 @@ class Memory:
             print(f"objectives: this save started with {starter.upper()}.")
 
     def complete(self, objective: Objective, turn: int):
-        self.data.setdefault("completed", []).append({
+        # The stored index is a list position: an entry inserted earlier in objectives.json brings a finished one back.
+        done = self.data.setdefault("completed", [])
+        if any(e.get("id") == objective.id for e in done):
+            return
+        done.append({
             "id": objective.id, "title": objective.title, "turn": turn,
             "time": datetime.now().isoformat(timespec="seconds"),
         })
