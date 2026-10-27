@@ -165,7 +165,13 @@ def blockedStepsOf(info):
     return {(c, r, d) for c, r, d in info.get('blockedSteps', ())}
 
 
-def encounterTilesFor(tiles, widthTiles, heightTiles, method, blockedSteps=()):
+def forcedOf(info):
+    """A map's ``forced`` tiles as {(col, row): what}: a spin arrow's way, "ice" or
+    "stop" (tiles.forcedTiles). A map without the field has none."""
+    return {(c, r): what for c, r, what in info.get('forced', ())}
+
+
+def encounterTilesFor(tiles, widthTiles, heightTiles, method, blockedSteps=(), forced=None):
     """Tiles of a map grid where `method` encounters can actually be triggered.
 
     Module-level and grid-only.  Two rules:
@@ -196,6 +202,8 @@ def encounterTilesFor(tiles, widthTiles, heightTiles, method, blockedSteps=()):
                       if tiles[r][c] in DERIVED_GRASS_TYPES}
     else:
         return []
+    # pacing onto a spin arrow or ice slides the player off the pair
+    candidates = {t for t in candidates if (forced or {}).get(t, 'stop') == 'stop'}
 
     usable = []
     for (c, r) in candidates:
@@ -281,7 +289,7 @@ class Pathfinder:
             return []
         return encounterTilesFor(info['tiles'], info['widthTiles'],
                                  info['heightTiles'], method,
-                                 blockedStepsOf(info))
+                                 blockedStepsOf(info), forcedOf(info))
 
     def _reportUnpaintedEncounterMaps(self):
         """List maps that have an encounter table but no tiles to trigger it on.
@@ -600,13 +608,13 @@ class Pathfinder:
     # ── Tile-Level A* ────────────────────────────────────────────────────
 
     def _mapGrid(self, mapName):
-        """(tiles, widthTiles, heightTiles, walkThroughTiles, blockedSteps), or None."""
+        """(tiles, widthTiles, heightTiles, walkThroughTiles, blockedSteps, forced), or None."""
         info = self.tileData.get(mapName)
         if info is None:
             return None
         return (info['tiles'], info['widthTiles'], info['heightTiles'],
                 self.walkableObjectTiles.get(mapName, set()),
-                blockedStepsOf(info))
+                blockedStepsOf(info), forcedOf(info))
 
     def _walkableNeighbors(self, grid, tile, capabilities, extraGoals=(),
                            avoid=()):
@@ -625,39 +633,70 @@ class Pathfinder:
 
         ``avoid`` holds tiles that are open on the map but occupied right now; one
         is entered only as an interactable goal, like any other thing you talk to.
+
+        A step onto a spin arrow or ice yields the tile the slide ends on, which
+        may be several tiles away (_slide).
         """
-        tiles, tw, th, passable, blocked = grid
+        forced = grid[5]
+        for dName in DIRECTIONS:
+            step = self._stepTo(grid, tile, dName, capabilities, extraGoals, avoid)
+            if step is None or step[0] not in forced:
+                if step is not None:
+                    yield step
+                continue
+            # A spin arrow or ice moves the player on by itself: the step lands where that stops.
+            landing = self._slide(grid, step[0], dName, capabilities, avoid)
+            if landing is not None:
+                yield landing, grid[0][landing[1]][landing[0]]
+
+    def _stepTo(self, grid, tile, dName, capabilities, extraGoals=(), avoid=()):
+        """(tile, tileType) one step from ``tile`` going ``dName``, or None when that step is not legal."""
+        tiles, tw, th, passable, blocked, _forced = grid
         col, row = tile
-        currentType = tiles[row][col]
-        for dName, (dc, dr) in DIRECTIONS.items():
-            nc, nr = col + dc, row + dr
-            if not (0 <= nc < tw and 0 <= nr < th):
-                continue
-            tileType = tiles[nr][nc]
-            if tileType in LEDGE_HOP_DIRECTION:
-                # A ledge is not walkable terrain you may approach from any
-                # side - it is enterable only from the direction it hops, which
-                # is the whole of the rule. Deciding this by _isWalkable instead
-                # is what kept ledges out of every route: they are absent from
-                # WALKABLE_TYPES, so A* read a painted ledge as a wall and
-                # walked the long way round.
-                enterable = (LEDGE_HOP_DIRECTION[tileType] == dName)
-            else:
-                enterable = (self._isWalkable(tileType, capabilities)
-                             or (nc, nr) in passable
-                             or ((nc, nr) in extraGoals
-                                 and tileType in INTERACTABLE_TYPES))
-            if enterable and (nc, nr) in avoid and not (
-                    (nc, nr) in extraGoals and tileType in INTERACTABLE_TYPES):
-                enterable = False
-            if not enterable:
-                continue
-            # Ledge restrictions are a property of the tile being left, too.
-            if not self._canMoveDirection(currentType, dName):
-                continue
-            if (col, row, dName) in blocked:
-                continue
-            yield (nc, nr), tileType
+        dc, dr = DIRECTIONS[dName]
+        nc, nr = col + dc, row + dr
+        if not (0 <= nc < tw and 0 <= nr < th):
+            return None
+        tileType = tiles[nr][nc]
+        if tileType in LEDGE_HOP_DIRECTION:
+            # A ledge is not walkable terrain you may approach from any
+            # side - it is enterable only from the direction it hops, which
+            # is the whole of the rule. Deciding this by _isWalkable instead
+            # is what kept ledges out of every route: they are absent from
+            # WALKABLE_TYPES, so A* read a painted ledge as a wall and
+            # walked the long way round.
+            enterable = (LEDGE_HOP_DIRECTION[tileType] == dName)
+        else:
+            enterable = (self._isWalkable(tileType, capabilities)
+                         or (nc, nr) in passable
+                         or ((nc, nr) in extraGoals
+                             and tileType in INTERACTABLE_TYPES))
+        if enterable and (nc, nr) in avoid and not (
+                (nc, nr) in extraGoals and tileType in INTERACTABLE_TYPES):
+            enterable = False
+        # Ledge restrictions are a property of the tile being left, too.
+        if not enterable or not self._canMoveDirection(tiles[row][col], dName) or (col, row, dName) in blocked:
+            return None
+        return (nc, nr), tileType
+
+    def _slide(self, grid, tile, dName, capabilities, avoid=()):
+        """Where a player who stepped onto forced ``tile`` going ``dName`` comes to rest, or None if never. Ice slips
+        on its way until off the ice, a spin goes on over any floor until a stop tile, and what blocks a step stops
+        both (pokefirered ForcedMovement_Slip, TryUpdatePlayerSpinDirection, DoForcedMovement)."""
+        forced, spinning, seen = grid[5], False, set()
+        while True:
+            what = forced.get(tile)
+            if what in DIRECTIONS:
+                dName, spinning = what, True
+            elif what == 'stop' or not (what == 'ice' or spinning):
+                return tile
+            if (tile, dName) in seen:
+                return None  # arrows in a ring
+            seen.add((tile, dName))
+            step = self._stepTo(grid, tile, dName, capabilities, avoid=avoid)
+            if step is None:
+                return tile
+            tile = step[0]
 
     def _reachableFrom(self, mapName, start, capabilities=None):
         """Every tile actually gettable from ``start`` on one map.
@@ -679,7 +718,7 @@ class Pathfinder:
         grid = self._mapGrid(mapName)
         if grid is None:
             return None
-        _tiles, tw, th, _passable, _blocked = grid
+        _tiles, tw, th, _passable, _blocked, _forced = grid
         col, row = start
         if not (0 <= col < tw and 0 <= row < th):
             return frozenset()
@@ -710,7 +749,7 @@ class Pathfinder:
         grid = self._mapGrid(mapName)
         if grid is None:
             return False
-        tiles, tw, th, _passable, _blocked = grid
+        tiles, tw, th, _passable, _blocked, _forced = grid
         for col, row in goals:
             if not (0 <= col < tw and 0 <= row < th):
                 continue
@@ -760,7 +799,7 @@ class Pathfinder:
             return self._directPath(start, min(goals))
 
         grid = self._mapGrid(mapName)
-        _tiles, tw, th, _passable, _blocked = grid
+        _tiles, tw, th, _passable, _blocked, _forced = grid
 
         startCol, startRow = start
         if not (0 <= startCol < tw and 0 <= startRow < th):
@@ -794,7 +833,8 @@ class Pathfinder:
             # (an item, an NPC) can be stepped onto as the final move.
             for neighbor, tileType in self._walkableNeighbors(
                     grid, current, capabilities, extraGoals=goals, avoid=avoid):
-                moveCost = TILE_COSTS.get(tileType, 1.0)
+                # a slide costs the tiles it crosses, at least
+                moveCost = TILE_COSTS.get(tileType, 1.0) + self._heuristic(current, neighbor) - 1
                 tentativeG = gScore[current] + moveCost
 
                 if tentativeG < gScore.get(neighbor, float('inf')):
@@ -853,12 +893,13 @@ class Pathfinder:
 
     # ── Path to Directions ───────────────────────────────────────────────
 
-    def _pathToDirections(self, path):
+    def _pathToDirections(self, path, capabilities=None):
         """
         Convert a list of (map, col, row) waypoints to direction commands.
 
         Args:
             path: list of (mapName, col, row) tuples.
+            capabilities: the search's, so a slide between two waypoints replays the same.
 
         Returns:
             list of direction strings.
@@ -886,8 +927,20 @@ class Pathfinder:
                 directions.append('Down')
             elif dr == -1:
                 directions.append('Up')
+            elif way := self._slideWay(currMap, (prevCol, prevRow), (currCol, currRow), capabilities):
+                directions.append(way)
 
         return directions
+
+    def _slideWay(self, mapName, start, landing, capabilities):
+        """The step from ``start`` whose slide ends on ``landing``, or None."""
+        grid = self._mapGrid(mapName)
+        avoid = self.avoid.get(mapName, ())
+        for dName in DIRECTIONS:
+            step = grid and self._stepTo(grid, start, dName, capabilities, avoid=avoid)
+            if step and step[0] in grid[5] and self._slide(grid, step[0], dName, capabilities, avoid) == landing:
+                return dName
+        return None
 
     @staticmethod
     def surveySteps(plan):
@@ -930,7 +983,7 @@ class Pathfinder:
             "found": True,
             "target": {"map": toMap, "tile": list(toTile)},
             "path": path,
-            "directions": self._pathToDirections(path),
+            "directions": self._pathToDirections(path, capabilities),
             "interact": {"face": facing, "press": "A"} if interact else None,
             "reason": "ok",
         }
@@ -943,7 +996,7 @@ class Pathfinder:
         if path is None:
             return self._failPlan(toMap, next(iter(toTiles), None), "no route found")
         return {"found": True, "target": {"map": toMap, "tile": list(path[-1][1:])}, "path": path,
-                "directions": self._pathToDirections(path), "interact": None, "reason": "ok"}
+                "directions": self._pathToDirections(path, capabilities), "interact": None, "reason": "ok"}
 
     def planToLandmark(self, landmarkId, fromMap, fromTile, **kwargs):
         """Plan a route to a named place.
@@ -1059,7 +1112,7 @@ class Pathfinder:
             if path is None:
                 reasons.append(f"{mapName}: no route")
                 continue
-            directions = self._pathToDirections(path)
+            directions = self._pathToDirections(path, capabilities)
             if best is not None and len(directions) >= len(best[0]):
                 continue
             landing = path[-1]

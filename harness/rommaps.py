@@ -408,6 +408,10 @@ class RomMaps:
         return [[x, y, way] for x, y, way in sorted(steps)
                 if not layout[x, y][0] and not layout.get((x + tiles.STEP[way][0], y + tiles.STEP[way][1]), (1,))[0]]
 
+    def _forced(self, bank, number) -> list:
+        """[x, y, what] for each tile that moves the player by itself or stops a spin: the planner slides over them."""
+        return [[x, y, what] for (x, y), what in sorted(tiles.forcedTiles(self.rom, bank, number).items())]
+
     def _map(self, bank, number, name) -> dict:
         w, h = self._size(bank, number)
         grid = [[pf.UNKNOWN] * w for _ in range(h)]
@@ -425,7 +429,7 @@ class RomMaps:
             if layout[(x, y)][1] == HOLE:
                 self.holes[name].add((x, y))
         data = {"mapName": name, "widthTiles": w, "heightTiles": h, "tiles": grid,
-                "blockedSteps": self._blockedSteps(bank, number),
+                "blockedSteps": self._blockedSteps(bank, number), "forced": self._forced(bank, number),
                 "items": {}, "objects": {}, "objectCategories": {}, "objectTrainers": {}}
 
         def put(tile, label, category, ids=()):
@@ -586,6 +590,7 @@ class RomMaps:
                                                          and (name, x, y) in self.switchTiles else kind)
         for name in {name for name, _ in floor.keys() | was}:
             planner.tileData[name]["blockedSteps"] = self._blockedSteps(*self.maps[name])
+            planner.tileData[name]["forced"] = self._forced(*self.maps[name])
         planner._romChanged = set(floor)
 
         def on(name, tile, ground):

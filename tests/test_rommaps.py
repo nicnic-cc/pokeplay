@@ -108,7 +108,6 @@ def test_plannerStepsAreTheGames(planner, maps):
         for (x, y), (collision, behaviour) in layout.items():
             if collision or painted[y][x] not in WALKABLE_TYPES:
                 continue  # a wall, water, ledge, or a tile the planner paints over
-            allowed = {tile for tile, _ in planner._walkableNeighbors(grid, (x, y), set())}
             for direction, (dx, dy) in tiles.STEP.items():
                 ahead = layout.get((x + dx, y + dy))
                 if ahead is None or ahead[0] or painted[y + dy][x + dx] not in WALKABLE_TYPES:
@@ -116,7 +115,8 @@ def test_plannerStepsAreTheGames(planner, maps):
                 if painted[y + dy][x + dx] in LEDGE_HOP_DIRECTION or painted[y][x] == BLOCKED:
                     continue
                 game = (x, y, direction) not in refused
-                if game != ((x + dx, y + dy) in allowed):
+                # the one-step rule: a step onto a spin arrow or ice goes on to where the slide stops (test_forced.py)
+                if game != (planner._stepTo(grid, (x, y), direction, set()) is not None):
                     wrong.append((name, (x, y), direction, "game allows" if game else "game refuses"))
     assert not wrong, f"{len(wrong)} steps differ, first: {wrong[:5]}"
 

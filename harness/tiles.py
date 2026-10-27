@@ -386,6 +386,23 @@ def _fastWater(rom: bytes, bank: int, number: int, changes: frozenset) -> frozen
     return frozenset(out)
 
 
+SPINS = {0x54: "Right", 0x55: "Left", 0x56: "Up", 0x57: "Down"}  # a spin arrow's behaviour: the way it spins
+ICE, STOP_SPIN = 0x23, 0x58
+
+
+def forcedTiles(rom: bytes, bank: int, number: int) -> dict:
+    """(x, y) -> a spin arrow's way, "ice" or "stop" for each open tile that moves the player by itself or ends that
+    (pokefirered sForcedMovementFuncs, TryUpdatePlayerSpinDirection). Per map and its changed tiles."""
+    return _forced(rom, bank, number, changed(bank, number))
+
+
+@_romCache
+def _forced(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
+    words = {**SPINS, ICE: "ice", STOP_SPIN: "stop"}
+    return {tile: words[behaviour] for tile, (collision, behaviour) in _layoutWith(rom, bank, number, changes).items()
+            if behaviour in words and not collision}
+
+
 def _trusted(ram: tuple, rom: bytes | None) -> dict | None:
     """The layout of ram's map as the game has it now, or None if there is no ROM or ram stands on a wall in it."""
     rom = _rom() if rom is None else rom

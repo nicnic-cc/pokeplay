@@ -39,7 +39,7 @@ import time
 
 import boulders
 from locationTracker import LocationTracker
-from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
+from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder, forcedOf
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import dialog
@@ -140,6 +140,7 @@ STEP_SETTLE = 1.2       # enough for a door warp
 # Route 1, 36 steps per interval: at 0.20s a third of the steps were still
 # being dropped, at 0.25s and beyond none were. 0.30 keeps a margin.
 STEP_ANIMATION = 0.30
+SLIDE_LIMIT = 15.0  # game seconds a spin or an ice slide may run before the walk replans anyway
 
 # The longest hold that turns the player without walking. Measured on this ROM
 # from rest on open ground: 2-8 frames turn, 10 and up turn and walk, 1 does
@@ -382,6 +383,23 @@ class Navigator:
         # the next attempt re-probes instead of re-deciding "blocked" forever.
         self.facing = None
         return 'blocked'
+
+    def _slides(self, mapName, tile, direction):
+        """Whether the step from ``tile`` lands on a spin arrow or ice, which move the player on by themselves."""
+        dx, dy = STEP_DELTA[direction]
+        return forcedOf(self.pf.tileData.get(mapName, {})).get((tile[0] + dx, tile[1] + dy), 'stop') != 'stop'
+
+    def _awaitRest(self):
+        """Wait out a slide: replanned from a tile passed on the way, the next tap is swallowed and reads as a wall.
+        A spin moves a tile every 8 frames, well inside one STEP_ANIMATION."""
+        expired = gametime.deadline(self.client, SLIDE_LIMIT)
+        pos = self._ramPos()
+        while not expired():
+            gametime.sleep(self.client, STEP_ANIMATION)
+            now = self._ramPos()
+            if now == pos:
+                return
+            pos = now
 
     def _awaitChange(self, before, seconds):
         """Poll the RAM position until it changes, or we run out of patience.
@@ -907,6 +925,8 @@ class Navigator:
             # Take exactly one step, then let the next pass re-observe.
             outcome = self._step(plan['directions'][0])
             steps += 1
+            if outcome == 'moved' and self._slides(curMap, curTile, plan['directions'][0]):
+                self._awaitRest()
             if outcome == 'blocked':
                 # a plan crosses a cut tree only with 'cut' in caps; the grid may say ground for one that grew
                 # back after a map load in this walk, so the object ahead decides
