@@ -20,12 +20,6 @@ from pathfinder import DIRECTIONS, WALKABLE_TYPES, Pathfinder
 CAPS = {"strength", "surf"}
 # FLAG_HIDE_VICTORY_ROAD_2F_BOULDER: Route 23 sets it, and 3F's boulder clears it by falling through the hole
 FRESH_HIDDEN = {0x58}
-# Maps where a fall through a hole lands on floor ringed by water: boulders.py walks, it never surfs. Off the
-# main story (Route 21 goes round Seafoam).
-WALLED_BY_WATER = {
-    "SeafoamIslands_B3F": "a fall from B2F lands between its currents",
-    "SeafoamIslands_B4F": "a fall from B3F lands between its currents",
-}
 SCENES = {0x4064: 0, 0x4065: 0, 0x4066: 0, 0x4067: 0}  # VAR_MAP_SCENE_VICTORY_ROAD_*: 100 once a switch is pressed
 
 
@@ -109,7 +103,8 @@ def test_victoryRoadFromItsEntrance(maps, planner):
 
 def test_everyBoulderMapFromEachWayIn(maps, planner):
     """Every map with a boulder, from each open tile a warp or edge lands on: its puzzle builds and some way off it
-    is found within the budget, but on the maps WALLED_BY_WATER."""
+    is found within the budget. A landing on water (a fall between Seafoam's currents) is not open floor: its way
+    off is the plain plan's, checked in tests/test_boulder_water.py."""
     maps.show(planner, set())
     stranded = set()
     try:
@@ -123,4 +118,4 @@ def test_everyBoulderMapFromEachWayIn(maps, planner):
                     stranded.add(name.split("-", 2)[2])
     finally:
         tiles.setChanged({})
-    assert stranded == WALLED_BY_WATER.keys()
+    assert not stranded

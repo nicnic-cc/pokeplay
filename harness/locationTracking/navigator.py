@@ -970,15 +970,23 @@ class Navigator:
         if (curMap, stones, target) not in self._legs:
             legs = boulders.route(maps, self.pf, (curMap, curTile), stones, target, hidden, caps)
             if legs is None:
-                return 'no_route'
-            _, pushes, _, after = legs[0]
-            self._legs, now = {}, list(stones)
-            for k, (stand, direction, i) in enumerate(pushes):
-                self._legs[curMap, tuple(now), target] = pushes[k:], after
-                dx, dy = STEP_DELTA[direction]
-                to = (now[i][0] + dx, now[i][1] + dy)
-                now[i] = None if to in puzzle.holes else to
-            self._legs[curMap, tuple(now), target] = [], after
+                # route walks dry floor only, so a way over water (or any way no push opens) is the plain plan's.
+                # Cached like a leg, or every step of that walk would search the puzzles again.
+                self.pf.avoid = {curMap: walls}
+                free = planFn(curMap, curTile, caps)['found']
+                self.pf.avoid = {curMap: crowd | walls}
+                if not free:
+                    return 'no_route'
+                self._legs[curMap, stones, target] = [], None
+            else:
+                _, pushes, _, after = legs[0]
+                self._legs, now = {}, list(stones)
+                for k, (stand, direction, i) in enumerate(pushes):
+                    self._legs[curMap, tuple(now), target] = pushes[k:], after
+                    dx, dy = STEP_DELTA[direction]
+                    to = (now[i][0] + dx, now[i][1] + dy)
+                    now[i] = None if to in puzzle.holes else to
+                self._legs[curMap, tuple(now), target] = [], after
         pushes, after = self._legs[curMap, stones, target]
         if pushes:
             stand, direction, i = pushes[0]
