@@ -13,7 +13,8 @@ route3 (nothing ahead), vermilion_city_gym (a trash can's box up, facing that ca
 grunt_route5_start, grunt_change_question and grunt_party_menu (the Route 5 Grunt's battle, its Machop fainted, the question, then the party menu YES opens),
 grunt_before_ko (the Grunt's Machop one hit from fainting), battle_before_level_up and battle_struggle_ko (a Mt Moon Zubat
 one Struggle from fainting, a level-up after; then on "NOODLE used STRUGGLE!"), wild_zubat_fainted, battle_use_next_yesno,
-route3_south_ledge (below Route 3's ledges, Greg on the way to Mt Moon), vermilion_gym_cans, nurse_welcome:
+route3_south_ledge (below Route 3's ledges, Greg on the way to Mt Moon), vermilion_gym_cans, nurse_welcome,
+greg_defeated (on "Player defeated BUG CATCHER GREG!"):
 deploy/test-box.sh run tests/test_battle_press.py
 """
 
@@ -444,4 +445,16 @@ def test_other_boxes_are_left_to_the_model(state, command, model):
     result = play(ai, command)
     assert len(taps) == model, (taps, result)
     assert player_ai.dialog.Conversation.fieldByte(ai.client), result
+
+
+def test_a_trainers_defeat_line_is_pressed_through():
+    """The defeat line waits for A with a wait code and no page break: the watch read it as moving on by itself, sat
+    out its 20 s, and left it to the model."""
+    ai = newPlayer()
+    loadState(ai, "greg_defeated")
+    start = _frame(ai)
+    result = play(ai, ["a"])
+    assert '"If I had new POKéMON, I would\'ve won!"' in result and "got $108 for winning!" in result, result
+    assert "battle is over" in result, result
+    assert _frame(ai) - start < 15 * gametime.FPS, result
 

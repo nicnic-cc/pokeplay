@@ -168,6 +168,8 @@ BATTLE_WATCH = 20.0
 MOVE_MENU_QUIET = 2.0
 # a result that quotes the battle keeps all its words in the history: the model reads every page the harness passed
 BATTLE_SAID = "the battle said: "
+# EXT_CTRL_CODE_PAUSE_UNTIL_PRESS: a trainer's defeat line waits for A with it and no page break (LeafGreen v1.1)
+PAUSE_UNTIL_PRESS = bytes([0xFC, 0x09])
 BATTLE_MOVED = "the battle moved on: "
 # a refused battle command read as its move missing, and the model pressed A and attacked a turn late
 NOTHING_USED = "nothing was used: no move, item or switch"
@@ -2646,7 +2648,8 @@ class Actions:
     def _watchBattle(self, out: str, before: str, page: str = "", fought: bool = False) -> str:
         """The messages that print after the command, until the battle waits for input: each is quoted.
 
-        A page that waits for A (its buffer has a page break; one that moves on by itself has none) is pressed past
+        A page that waits for A (its buffer has a page break or ends in PAUSE_UNTIL_PRESS; one that moves on by itself
+        has neither) is pressed past
         (_turnPage), up to AUTO_A_PRESSES. Waits: "What will X do?", a menu over the battle, a question, the move menu,
         or the battle over. `before` is the battle
         text when the command began: a move menu the command started on is open, not the one A just left. `page` is the
@@ -2690,7 +2693,9 @@ class Actions:
                         heard.append(said)
                 end = raw.find(BATTLE_TEXT_END)
                 # a message is in the buffer a moment before the printer starts on it, and the report then sees no page
-                if shown is not None and (PAGE_BREAK in raw[:len(raw) if end < 0 else end] or pages[-1].endswith("?")):
+                body = raw[:len(raw) if end < 0 else end]
+                if shown is not None and (PAGE_BREAK in body or body.endswith(PAUSE_UNTIL_PRESS)
+                                          or pages[-1].endswith("?")):
                     if said.endswith("?") or self.autoPresses >= AUTO_A_PRESSES:
                         break
                     if said and self._pagePrinted():  # empty: the moment right after a tap
@@ -3587,10 +3592,7 @@ class Observation:
             # Only the battle going on now. Training battles come back to back,
             # one `train` turn apart, and the last one's "fainted" and "the
             # battle is over" read as this foe's.
-            start = len(history)
-            while start and history[start - 1].get("inBattle"):
-                start -= 1
-            mine = history[start:]
+            mine = history[self._battleStart(history):]
         else:
             mine = [e for e in history if not e.get("inBattle")]
         lines = [self._line(e) for e in mine[-limit:]]
@@ -3610,6 +3612,15 @@ class Observation:
                   else "WHAT YOU JUST DID")
         return "\n".join([header] + lines)
 
+    @staticmethod
+    def _battleStart(history: list) -> int:
+        """Where the battle going on now begins in the history: its turns and the command before them that started
+        it, logged out of battle since an entry holds the state its command began in."""
+        start = len(history)
+        while start and history[start - 1].get("inBattle"):
+            start -= 1
+        return max(0, start - 1)
+
     def _recall(self, history: list, limit: int) -> str:
         """In battle, the last few overworld turns: why you are standing here.
 
@@ -3619,7 +3630,7 @@ class Observation:
         """
         if not self.inBattle or limit <= 0:
             return ""
-        before = [e for e in history if not e.get("inBattle")][-limit:]
+        before = [e for e in history[:self._battleStart(history)] if not e.get("inBattle")][-limit:]
         if not before:
             return ""
         lines = ["WHAT YOU WERE DOING BEFORE THE BATTLE STARTED"]

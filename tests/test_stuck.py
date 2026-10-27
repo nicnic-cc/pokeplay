@@ -1,8 +1,8 @@
 """player_ai's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
 is, and an A that found nothing or a turn in place clears it, and a talk, examine or goto that arrived without a step tried no way) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
 and player_ai._boxToNote (the harness's own sentence in dialogText goes to NOTE, not the quoted box text),
-and Observation._history (in battle it lists only the current battle's turns, never an earlier battle's, and a result
-that quotes the battle is never cut).
+and Observation._history (in battle it lists only the current battle's turns, never an earlier battle's, with the command
+that started it, and a result that quotes the battle is never cut).
 
 Pure logic on fake turns, no emulator: deploy/test-box.sh run tests/test_stuck.py
 """
@@ -144,6 +144,19 @@ def test_battle_history_is_this_battle_only():
     block = obs._history(history, 6)
     assert "turn 4:" in block and "turn 5:" in block, block
     assert "PIDGEY" not in block and "battle is over" not in block, block
+
+
+def test_the_command_that_started_the_battle_is_in_its_history():
+    """Its entry is logged out of battle (the state its command began in): a goto stopped by a trainer and pressed
+    into the battle was listed only as what came before it, and the battle's first report had no battle history."""
+    def turn(n, action, result, inBattle):
+        return {"turn": n, "action": action, "result": result, "inBattle": inBattle}
+    history = [turn(1, "heal", "healed", False),
+               turn(2, "goto LEADER", 'stopped you - a battle started - then the battle said: "Go! NOODLE!"', False)]
+    obs = player_ai.Observation(turn=3, state={}, fix=None, inBattle=True)
+    block, recall = obs._history(history, 6), obs._recall(history, 6)
+    assert block.startswith("WHAT YOU HAVE DONE IN THIS BATTLE") and "turn 2:" in block, block
+    assert "turn 1:" in recall and "turn 2:" not in recall, recall
 
 
 def test_a_battle_quote_is_never_cut():
