@@ -199,7 +199,8 @@ def test_a_failed_goto_is_kept_said_on_a_retry_and_cleared_by_arriving(tmp_path)
 
     def turn(typed, status, state=STATE):
         ai.turn += 1
-        ai.actions = SimpleNamespace(lastTarget="Viridian City", lastStatus=status)
+        ai.actions = player_ai.Actions.__new__(player_ai.Actions)
+        ai.actions.lastTarget, ai.actions.lastStatus = "Viridian City", status
         ai._recordMove("goto", typed.split(), STUCK.format("Up"), state)
         return ai._failNote
 
@@ -207,7 +208,8 @@ def test_a_failed_goto_is_kept_said_on_a_retry_and_cleared_by_arriving(tmp_path)
     assert turn("viridian city", "interrupted") == ""
     assert "failed 2 times from this map" in turn("Viridian City", "gave_up")
     assert turn("Viridian City", "arrived", state={"player": {**STATE["player"], "map_number": 1}}) == ""
-    assert ai.memory.failedMove("3-19", "goto viridian city", ai.turn)["n"] == 2  # arriving from elsewhere
+    kept = ai.memory.failedMove("3-19", "goto viridian city", ai.turn)
+    assert kept is not None and kept["n"] == 2  # arriving from elsewhere
     assert turn("Viridian City", "arrived") == ""
     assert ai.memory.failedMove("3-19", "goto viridian city", ai.turn) is None
 
@@ -217,8 +219,8 @@ def test_a_failed_goto_is_kept_said_on_a_retry_and_cleared_by_arriving(tmp_path)
 
 def test_a_recorded_failure_drops_run_it_again():
     pursuit = player_ai.Pursuit(verb="goto", target="Viridian City", turn=5)
-    obs = SimpleNamespace(pursuit=pursuit, turn=9, inBattle=False, pursuitFailed=None)
-    assert "Run `goto Viridian City` again" in player_ai.Observation._pursuitBlock(obs, None)
+    obs, cfg = player_ai.Observation(turn=9, state=STATE, fix=None, pursuit=pursuit), player_ai.Config()
+    assert "Run `goto Viridian City` again" in obs._pursuitBlock(cfg)
     obs.pursuitFailed = {"n": 2, "turn": 8, "why": "gave up after 60 steps"}
-    block = player_ai.Observation._pursuitBlock(obs, None)
+    block = obs._pursuitBlock(cfg)
     assert "failed 2 time(s) from this map" in block and "again" not in block
