@@ -184,6 +184,14 @@ DIALOG_TEXT_CAP = 512
 #                 POKEMON 2 RUN 3                   slot2  slot3
 ACTION_FIGHT, ACTION_BAG, ACTION_POKEMON, ACTION_RUN = 0, 1, 2, 3
 ACTION_NAMES = ("FIGHT", "BAG", "POKEMON", "RUN")
+# A Safari battle's menu is BALL BAIT / ROCK RUN on the same cursor (pokefirered battle_controller_safari.c), so
+# FIGHT's taps throw a ball there: gBattleTypeFlags' BATTLE_TYPE_SAFARI tells the two apart.
+BATTLE_TYPE_FLAGS, BATTLE_TYPE_SAFARI = 0x02022B4C, 0x80
+SAFARI_ACTIONS = (("SAFARI BALL", ACTION_FIGHT), ("BAIT", ACTION_BAG), ("ROCK", ACTION_POKEMON))
+SAFARI_VERBS = ("bag", "run")
+# gNumSafariBalls (u8), then gSafariZoneStepCounter (u16). The steps count down from 600 only while the Safari is
+# on, and both drop to 0 as it ends (pokefirered src/safari_zone.c), so steps above 0 means the player is in it.
+SAFARI_COUNTS = 0x02039994
 EDGE_WORDS = {"Up": "above", "Down": "below", "Left": "left of", "Right": "right of"}
 
 # gActionSelectionCursor and gMoveSelectionCursor, 4 bytes each, one per battler
@@ -266,6 +274,27 @@ SEND_OUT_HINT = ("the game is asking who goes out next, and B does not close it 
 def battleMenu(callback2: str | None) -> str | None:
     """The menu open over the battle, "" for none, None between screens."""
     return "" if callback2 == BATTLE_MAIN else BATTLE_MENUS.get(callback2)
+
+
+def safariCounts(client) -> dict | None:
+    """{"balls", "steps"} left while the player is in the Safari Zone, else None."""
+    raw = client.peek(SAFARI_COUNTS, 4)
+    steps = int.from_bytes(raw[2:4], "little")
+    return {"balls": raw[0], "steps": steps} if steps else None
+
+
+def safariBattle(client) -> bool:
+    """Whether the battle on screen is a Safari battle. gBattleTypeFlags outlives its battle: ask only in one."""
+    return bool(client.peek(BATTLE_TYPE_FLAGS, 1)[0] & BATTLE_TYPE_SAFARI)
+
+
+def beyondSafariSteps(destinations: list, steps: int):
+    """Mark the places a walk can't reach in the Safari Zone's steps left: the game ends the Safari on the way."""
+    for e in destinations:
+        if e["found"] and e["steps"] > steps:
+            e["found"], e["beyondSafari"] = False, True
+            e["reason"] = (f"{e['steps']} steps away, and the Safari Zone has {steps} left: the game sends you back "
+                           "to the gate when they run out")
 
 
 def battleOrder(client) -> list:
@@ -927,6 +956,8 @@ CONTEXT_REFUSALS = {
                "button except A and B until it is cleared. `press a` to "
                "advance it"),
     "battle": "you are in a battle, and that only works out on the map",
+    "safari": ("this is a Safari Zone battle: your Pokemon do not fight, and its menu is BALL, BAIT, ROCK and "
+               "RUN. Use `bag safari ball`, `bag bait`, `bag rock` or `run`"),
     "menu": ("a full screen is open over the map (the report's first block "
              "says which), and walking, talking and battle commands do nothing "
              "in it. Use `press`"),
@@ -1996,6 +2027,8 @@ class Actions:
         unexpected.
         """
         obs = self._requireBattle()
+        if obs.safariBattle:
+            return self._safariThrow(args)
         if not args:
             self._chooseAction(ACTION_BAG)
             return ("opened the bag, on the pocket it was last left at. "
@@ -2088,6 +2121,16 @@ class Actions:
                 f"{entry['itemIndex'] + 1} down the list). An item from the "
                 f"ITEMS pocket goes to the Pokemon in battle. Check the next "
                 f"screenshot: a text box may need A.")
+
+    def _safariThrow(self, args: list) -> str:
+        """A Safari battle has no bag: `bag` picks BALL, BAIT or ROCK off its menu."""
+        hit = _bestMatch(" ".join(args), list(SAFARI_ACTIONS)) if args else None
+        if hit is None:
+            raise ActionError("a Safari battle has no bag, only BALL, BAIT, ROCK and RUN: `bag safari ball`, "
+                              "`bag bait` or `bag rock`")
+        name, slot = hit
+        self._chooseAction(slot)
+        return f"picked {name} on the Safari battle menu"
 
     @staticmethod
     def _usableInBattle(entry: dict) -> bool:
@@ -2866,6 +2909,8 @@ class Observation:
     changeOffer: str = ""               # a trainer's offer to change Pokemon: "question", "list" (changeOffer) or ""
     nextFoe: str = ""                   # the Pokemon that trainer sends out next (nextFoe)
     balls: int = 0                      # Poke Balls in the bag, all kinds
+    safari: dict | None = None          # Safari Balls and steps left in the Safari Zone (safariCounts)
+    safariBattle: bool = False          # the battle's menu is BALL, BAIT, ROCK and RUN
     learn: object = None                # move_learn.Pending, if a prompt is up
     learnBlock: str = ""                # the ranked advice for that prompt
     teachBlock: str = ""                # teach.block: an HM nobody knows, and whom to teach it
@@ -2924,6 +2969,9 @@ class Observation:
             # TUNOIJDEXM. So while the screen is covered, the battle is not
             # asking you anything, and the report does not pretend otherwise.
             pass
+        elif self.inBattle and self.safariBattle:
+            # No damage table, party or bag: none of them takes part, and `use` would throw a ball.
+            blocks.append(self._safariBlock())
         elif self.inBattle:
             blocks.append(self.battleReport)
             if self.trainerBattle:
@@ -2988,6 +3036,7 @@ class Observation:
         """Whether this turn's report offers the command: its context, a list menu for a listmenu one, or switch at a
         trainer's change question."""
         return (command.context in ("any", self.context) or (command.context == "listmenu" and bool(self.menu))
+                or (self.context == "safari" and command.name in SAFARI_VERBS)
                 or (command.name == "switch" and self.changeOffer == "question"))
 
     @property
@@ -3019,8 +3068,19 @@ class Observation:
         if self.dialogOpen:
             return "dialog"
         if self.inBattle:
-            return "battle"
+            return "safari" if self.safariBattle else "battle"
         return "overworld"
+
+    def _safariBlock(self) -> str:
+        balls = (self.safari or {}).get("balls", 0)
+        foe = f"the wild {self.foeSpecies}" if self.foeSpecies else "the wild Pokemon"
+        return "\n".join([
+            "SAFARI ZONE BATTLE",
+            "  Your Pokemon do not fight here. The battle menu is BALL, BAIT, ROCK and RUN.",
+            f"  `bag safari ball` throws one of your {balls} Safari Balls at {foe}.",
+            "  `bag bait`: it is less likely to run away, and harder to catch.",
+            "  `bag rock`: it is easier to catch, and more likely to run away.",
+            "  `run` leaves the battle. The foe may run away after any turn."])
 
     def _menuBlock(self) -> str:
         name, leave = FIELD_MENUS.get(self.menuScreen, ("", ""))
@@ -3225,6 +3285,9 @@ class Observation:
         lines.append(f"  RAM:   position ({p.get('x')}, {p.get('y')})  "
                      f"map id ({p.get('map_bank')}, {p.get('map_number')})")
         lines.append(f"  Money: ${p.get('money', 0):,}   Badges: {p.get('badges', 0)}")
+        if self.safari:
+            lines.append(f"  Safari Zone: {self.safari['steps']} steps and {self.safari['balls']} Safari Balls left. "
+                         "When either runs out, the game sends you back to the gate.")
 
         # The message text deliberately isn't repeated here: gStringVar4 keeps
         # the last thing said long after its box has closed, so quoting it
@@ -3354,6 +3417,10 @@ class Observation:
         # its own memory; one sentence turns a missing option into information.
         if self.hidden and self.hiddenReason:
             body += f"\n  Not listed right now: {self.hiddenReason}"
+        beyond = sum(1 for e in self.destinations if e.get("beyondSafari"))
+        if beyond and self.safari:
+            body += (f"\n  Not listed: {beyond} place(s) farther than the {self.safari['steps']} steps the Safari "
+                     "Zone has left.")
         return body
 
     @staticmethod
@@ -4007,6 +4074,11 @@ class PlayerAI:
         obs = Observation(turn=self.turn, state=state, fix=None, screen=screen,
                           inBattle=inBattle,
                           screenshotPath=self.cfg.screenshotPath)
+        try:
+            obs.safari = safariCounts(self.client)
+            obs.safariBattle = inBattle and safariBattle(self.client)
+        except (MGBAError, ValueError, IndexError):
+            pass  # unread: an ordinary battle and no Safari, as before
         obs.sendOut = inBattle and sendOutMenu(self.client, battleMenu(screen.get("callback2")))
         # The keyboard screen has its own callback2.
         obs.namingOpen = namingScreenOpen(screen)
@@ -4124,7 +4196,7 @@ class PlayerAI:
             obs.fix = self.nav.tracker.locateFromState(self.nav._positionState())
             # The battle table is skipped while a learn prompt is up - see
             # render() - but who we are fighting is still worth knowing.
-            if obs.learn is None:
+            if obs.learn is None and not obs.safariBattle:
                 self._fillBattle(obs, state)
             pages, shown = battlePages(self.client)
             message = pages[shown] if shown is not None else ""
@@ -4148,6 +4220,8 @@ class PlayerAI:
                     and not obs._screenCovered()):
                 found = self.nav.nearby(fix=obs.fix, gameState=state)
                 found += self._exits(obs.fix, state, found)
+                if obs.safari:
+                    beyondSafariSteps(found, obs.safari["steps"])
                 found.sort(key=lambda e: (not e["found"],
                                           e["steps"] if e["found"] else 0,
                                           e["name"].lower()))
