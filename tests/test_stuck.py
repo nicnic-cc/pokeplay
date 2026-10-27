@@ -1,5 +1,5 @@
 """player_ai's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
-is, and an A that found nothing or a turn in place clears it) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
+is, and an A that found nothing or a turn in place clears it, and a talk, examine or goto that arrived without a step tried no way) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
 and player_ai._boxToNote (the harness's own sentence in dialogText goes to NOTE, not the quoted box text),
 and Observation._history (in battle it lists only the current battle's turns, never an earlier battle's).
 
@@ -76,6 +76,17 @@ def test_a_walk_into_a_battle_is_not_a_text_box():
     after = ("move up", BLOCKED.format("Up"))
     assert run([("move up", BLOCKED.format("Up")), into, *battle, after]) == [False] * 6
 
+
+
+@pytest.mark.parametrize("first", [
+    ("talk", "walked 0 step(s) to a hiker and pressed A - there is a text box on screen now; keep pressing A"),
+    ("goto Mart", ("go to Mart: you were already there, so nothing happened. Running it again does the same "
+                   "nothing: pick another place"))])
+def test_arriving_without_a_step_tries_no_way(first):
+    """A talk, examine or goto that started where it was going pressed A or did nothing: no direction refused it."""
+    note = ("note here", 'wrote it down: "here"')
+    look = ("examine", "walked 0 step(s) to a sign, faced it and pressed A: no text box opened")
+    assert run([note, first, look, ("move up", BLOCKED.format("Up"))]) == [False] * 4
 
 def test_stuck_gotos_in_two_directions_are_a_hidden_box():
     """Same verdict as frozen moves, through goto's wording: a stuck run counts its bumps as steps."""

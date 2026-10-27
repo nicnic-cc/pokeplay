@@ -2644,6 +2644,9 @@ def healReasons(party: list, watcher: PPWatcher | None = None) -> list:
 # A press that turned the player in place: the controls answered, so _stuckOnDialog's streak clears.
 TURNED = " - you turned to face "
 WALK_VERBS = {"move", "goto", "talk", "examine", "heal", "train", "catch", "collect"}
+# A walk that started where it was going (follow.py's talk and examine, _describeRun): it pressed A or did nothing,
+# so no direction refused it.
+ARRIVED_IN_PLACE = re.compile(r"^walked 0 step\(s\) to |: you were already there, so nothing happened")
 
 def _frozenWay(entry: dict) -> str:
     """The direction a walk that went nowhere tried: move's own, a goto's "heading X", else its verb."""
@@ -4225,7 +4228,8 @@ class PlayerAI:
             result = str(lastEntry.get("result", ""))
             walked = (bool(verb) and verb[0].lower() in WALK_VERBS
                      and not result.startswith("that didn't work")
-                     and not result.startswith("the emulator refused that"))
+                     and not result.startswith("the emulator refused that")
+                     and not ARRIVED_IN_PLACE.search(result))
 
         if ram is None:
             # No position feed to compare with; leave the streak as it was
