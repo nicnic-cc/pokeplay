@@ -570,13 +570,19 @@ class ObjectiveBook:
         memory.matchPlayer(state, announce=announce)
         memory.learnStarter(state, announce=announce)
         catchingUp = memory.isFresh
+        done = {e.get("id") for e in memory.data.get("completed", [])}
+        anchor = self._realign(memory, done) if done and not catchingUp else 0
 
         finished = []
         while True:
             objective = self.current(memory)
             if objective is None:
                 break
-            reached = (objective.looksPast(ctx) if catchingUp
+            if objective.id in done:
+                memory.index += 1
+                continue
+            # Behind the anchor sits only an entry objectives.json gained behind the player: caught up like a load.
+            reached = (objective.looksPast(ctx) if catchingUp or memory.index < anchor
                        else objective.isDone(ctx))
             if not reached:
                 break
@@ -594,6 +600,17 @@ class ObjectiveBook:
         memory.data["objective_id"] = nxt.id if nxt else None
         memory.data["objective_title"] = nxt.title if nxt else "walkthrough finished"
         return finished
+
+    def _realign(self, memory: Memory, done: set) -> int:
+        """Put the index on the first entry not done, from ids: an edit to objectives.json shifts every index after it.
+
+        Returns the anchor, where play had got to: the remembered objective, else just past the last one completed."""
+        anchor = self.indexOf(memory.data.get("objective_id") or "")
+        if anchor is None:
+            past = [i for i, o in enumerate(self.objectives) if o.id in done]
+            anchor = past[-1] + 1 if past else memory.index
+        memory.index = next((i for i in range(anchor) if self.objectives[i].id not in done), anchor)
+        return anchor
 
 
 # --------------------------------------------------------------------------
