@@ -247,6 +247,9 @@ INPUT_QUIET = 0.4  # the PC's menu starts its fade-in ~0.25 s after callback2 re
 # holds that order: 3 bytes, one party index per nibble, high nibble first
 # (01 23 45 at the start of a battle, 10 23 45 after slot 1 and 2 swap).
 BATTLE_PARTY_ORDER = 0x0203B0DC
+# gBattlerPartyIndexes[0], u16: the party slot the player's battler is. gBattlePartyCurrentOrder is only
+# brought up to date when the party menu opens (it still read 10 23 45 with slot 0 out, before the menu).
+BATTLER_PARTY_INDEX = 0x02023BCE
 # gBattleMons[0].status2, the player's battler: confusion and infatuation, which
 # GAME_STATE's status leaves out (pokefirered include/constants/battle.h).
 BATTLER_STATUS2 = 0x02023BE4 + 0x50
@@ -268,6 +271,11 @@ def battleMenu(callback2: str | None) -> str | None:
 def battleOrder(client) -> list:
     """Party slots in battle order, the one out first (see BATTLE_PARTY_ORDER)."""
     return [n for b in client.peek(BATTLE_PARTY_ORDER, 3) for n in (b >> 4, b & 0x0F)]
+
+
+def slotOut(client) -> int:
+    """The party slot of the Pokemon out now."""
+    return int.from_bytes(client.peek(BATTLER_PARTY_INDEX, 2), "little")
 
 
 def fieldOrderParty(client, state: dict, menu: str | None):
@@ -1831,17 +1839,15 @@ class Actions:
             raise ActionError("switch needs a party member, e.g. `switch bulbasaur`")
 
         party = obs.state.get("party") or []
-        active = (obs.state.get("battle") or {}).get("player_active") or {}
-
-        def isOut(pk):
-            return all(pk.get(k) == active.get(k) for k in ("species", "nickname", "level"))
+        # The slot, not a field match: two party members can be identical (RATTATA Lv5 twice).
+        out = slotOut(self.client)
 
         # The report prints "NOODLE (ZUBAT)", and two party members can share a
         # nickname: the whole label is listed so that an exact copy of it wins,
         # and the one already out goes last so a tie on the nickname alone
         # picks someone who can actually be sent out.
         table = []
-        for i, pk in sorted(enumerate(party), key=lambda e: isOut(e[1])):
+        for i, pk in sorted(enumerate(party), key=lambda e: e[0] == out):
             nick, species = pk.get("nickname") or pk.get("species", "?"), pk.get("species", "?")
             table.append((f"{nick} ({species})", i))
             table.append((nick, i))
@@ -1853,7 +1859,7 @@ class Actions:
         name, index = hit
         if party[index].get("hp", 0) <= 0:
             raise ActionError(f"{name} has fainted and can't be sent out")
-        if active and isOut(party[index]):
+        if index == out:
             raise ActionError(f"{name} is already out - name another party member")
 
         try:
@@ -1875,7 +1881,13 @@ class Actions:
         # per-Pokemon menu that follows opens on SEND OUT / SHIFT. The screen
         # fades in like the bag, and the taps sent during the fade are dropped.
         self._gameSleep(BAG_FADE)
-        self._menuTap("DOWN", self._battleMenuRow(index))
+        row = self._battleMenuRow(index)
+        try:
+            here = self.client.peek(teaching.PARTY_SLOT, 1)[0]
+        except (MGBAError, ValueError, IndexError):
+            here = 0
+        # an open menu keeps the cursor the model left on it
+        self._menuTap("DOWN" if row > here else "UP", abs(row - here))
         self._menuTap("A")
         self._gameSleep(BAG_MENU_DELAY)
         self._menuTap("A")
@@ -1884,13 +1896,16 @@ class Actions:
         wanted, now = party[index], {}
         expired = self._gameDeadline(SWITCH_WAIT)
         while not expired():
+            landed = False
             time.sleep(MENU_TAP_DELAY)
             try:
                 state = self.client.game_state()
             except (MGBAError, ValueError):
                 continue
             now = (state.get("battle") or {}).get("player_active") or {}
-            if all(wanted.get(k) == now.get(k) for k in ("species", "nickname", "level")):
+            with contextlib.suppress(MGBAError, ValueError, IndexError):
+                landed = slotOut(self.client) == index
+            if landed:
                 label = f"{wanted.get('nickname') or wanted.get('species', '?')} ({wanted.get('species', '?')})"
                 return f"switched: {label} (party slot {index + 1}) is out now"
             if not state.get("in_battle"):
