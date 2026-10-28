@@ -262,6 +262,7 @@ from objectives import (
     ObjectiveBook,
     mapKey,
     readSetFlags,
+    readVars,
     renderObjective,
 )
 from observation import (
@@ -1132,7 +1133,8 @@ class PlayerAI:
             return ""
         self.book.sync(state, self.memory, turn=self.turn,
                        trainerReady=lambda tid: self._ready(state, tid),
-                       setFlags=lambda: readSetFlags(self.client), passed=passed)
+                       setFlags=lambda: readSetFlags(self.client), setVars=lambda: readVars(self.client),
+                       passed=passed)
         objective = self.book.current(self.memory)
 
         readiness = ""

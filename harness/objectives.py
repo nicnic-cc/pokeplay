@@ -41,6 +41,10 @@ game state, numbers mean "at least", and dicts combine with all/any/not:
     {"flag": "visited_mt_moon"}            a fly-map flag: lasting proof of a visit
     {"flag": "FLAG_GOT_HM01"}              any flag by its decomp name (flag_ids.json), also a
                                            trainer's: "TRAINER_LEADER_BROCK" is set once he is beaten
+    {"var": {"VAR_MAP_SCENE_POKEMON_TOWER_6F": 1}}
+                                           a game variable by its decomp name (flag_ids.json "vars") is at
+                                           least that number: for an event that sets no flag, and a var that
+                                           only counts up. Every name in the dict has to hold
     {"ready_for": "brock"}                 the damage calculator says you'd win
     {"all": [...]}  {"any": [...]}  {"not": {...}}
 
@@ -76,6 +80,7 @@ import copy
 import difflib
 import functools
 import json
+import struct
 import sys
 from dataclasses import dataclass
 from dataclasses import field as dc_field
@@ -91,6 +96,8 @@ HERE = Path(__file__).resolve().parent
 OBJECTIVES_FILE = HERE / "objectives.json"
 FLAG_IDS_FILE = HERE / "flag_ids.json"
 MEMORIES_FILE = HERE / "memories.json"
+# gSaveBlock1Ptr, and pokefirered's SaveBlock1.vars (include/global.h) with the id of its first var.
+SAVE_BLOCK1_PTR, VARS_AT, VARS_START, VARS_COUNT = 0x03005008, 0x1000, 0x4000, 0x100
 
 # Bag item names come out of the ROM's own character set, where the accented
 # characters have no ASCII equivalent - POKe BALL arrives as "POK? BALL". Names
@@ -175,13 +182,29 @@ def flagIds(name: str) -> list[int] | None:
     return None
 
 
+def varId(name: str) -> int | None:
+    """The var id behind a decomp name (VAR_MAP_SCENE_POKEMON_TOWER_6F), or None when the name is not one."""
+    return _flagTable()["vars"].get(name)
+
+
 def readSetFlags(client) -> set[int]:
     """Every flag id set in the game behind client, 0x000-0x8FF: story, trainer and system flags."""
     return {int(f, 16) for f in client.flags()["set"]}
 
 
+def readVars(client) -> dict[int, int]:
+    """Every saved var by id, 0x4000-0x40FF: the u16 vars[] of SaveBlock1, which moves between saves."""
+    (block1,) = struct.unpack("<I", bytes(client.read_range(SAVE_BLOCK1_PTR, 4)))
+    raw = bytes(client.read_range(block1 + VARS_AT, 2 * VARS_COUNT))
+    return {VARS_START + i: v for i, (v,) in enumerate(struct.iter_unpack("<H", raw))}
+
+
 def _noSetFlags():
     raise RuntimeError("the caller gave no set flags")
+
+
+def _noVars():
+    raise RuntimeError("the caller gave no vars")
 
 
 @functools.cache
@@ -205,9 +228,11 @@ def _moveBook():
 class Context:
     """Everything a condition is allowed to look at."""
 
-    def __init__(self, state: dict, trainerReady=None, setFlags=None, passed=()):
+    def __init__(self, state: dict, trainerReady=None, setFlags=None, passed=(), setVars=None):
         """setFlags: the set flag ids, or a function that reads them, called the first time a name needs it.
         Without it the state's own "set_flags" list, and without that a flag name the state lacks reads false and says so.
+        setVars: var id -> value, or a function that reads them, called the first time a var name needs it. Without it
+        the state's own "vars" dict, and without that a var condition reads false and says so.
         passed: names of maps walked through since the last check, which a map condition counts as well as this one."""
         self.state = state or {}
         self.passed = tuple(passed)
@@ -216,6 +241,7 @@ class Context:
         self.flags = self.state.get("flags", {}) or {}
         self._trainerReady = trainerReady
         self._setFlags = setFlags if setFlags is not None else self.state.get("set_flags", _noSetFlags)
+        self._vars = setVars if setVars is not None else self.state.get("vars", _noVars)
 
     def _setIds(self) -> set | None:
         """The set flag ids, read once per context. None when the game can't be read."""
@@ -227,6 +253,16 @@ class Context:
                       f"a condition on a flag name the state does not carry reads false.")
                 self._setFlags = None
         return None if self._setFlags is None else {int(i) for i in self._setFlags}
+
+    def _varValues(self) -> dict | None:
+        """The vars by id, read once per context. None when the game can't be read."""
+        if callable(self._vars):
+            try:
+                self._vars = self._vars()
+            except (RuntimeError, OSError) as exc:  # MGBAError is a RuntimeError
+                print(f"objectives: could not read the game's vars ({exc}) - a var condition reads false.")
+                self._vars = None
+        return None if self._vars is None else {int(i): int(v) for i, v in self._vars.items()}
 
     @staticmethod
     def _mapIds() -> dict:
@@ -323,6 +359,19 @@ class Context:
         setIds = self._setIds()
         return setIds is not None and any(i in setIds for i in ids)
 
+    def varsAtLeast(self, wanted) -> bool:
+        """wanted: {decomp name: number}. Every var is at least its number. An unknown name reads false and says so."""
+        if not isinstance(wanted, dict) or not wanted:
+            print(f"objectives: a var condition is {{name: number}}, got {wanted!r} - that condition can never be true.")
+            return False
+        ids = {name: varId(name) for name in wanted}
+        unknown = [name for name, i in ids.items() if i is None]
+        if unknown:
+            print(f"objectives: no var called {unknown[0]!r} in {FLAG_IDS_FILE.name} - that condition can never be true.")
+            return False
+        values = self._varValues()
+        return values is not None and all(values.get(ids[name], 0) >= int(number) for name, number in wanted.items())
+
     def readyFor(self, trainerId: str) -> bool:
         if self._trainerReady is None:
             return False
@@ -384,6 +433,8 @@ def isSatisfied(condition, ctx: Context) -> bool:
             checks.append(ctx.onMap(value))
         elif key == "flag":
             checks.append(all(ctx.flagSet(v) for v in _asList(value)))
+        elif key == "var":
+            checks.append(ctx.varsAtLeast(value))
         elif key == "ready_for":
             checks.append(ctx.readyFor(value))
         else:
@@ -396,7 +447,7 @@ def _flagWords(name: str) -> str:
     """got ss ticket for FLAG_GOT_SS_TICKET or got_ss_ticket, beat leader misty for TRAINER_LEADER_MISTY."""
     if name.startswith("TRAINER_"):
         name = "beat_" + name.removeprefix("TRAINER_")
-    return name.removeprefix("FLAG_").replace("_", " ").lower()
+    return name.removeprefix("FLAG_").removeprefix("VAR_").replace("_", " ").lower()
 
 
 def describeCondition(condition) -> str:
@@ -433,6 +484,8 @@ def describeCondition(condition) -> str:
             parts.append("you are on " + " or ".join(names))
         elif key == "flag":
             parts.append("the game has recorded " + " and ".join(_flagWords(str(v)) for v in _asList(value)))
+        elif key == "var" and isinstance(value, dict):
+            parts.append(" and ".join(f"the game's {_flagWords(name)} is {number}+" for name, number in value.items()))
         elif key == "ready_for":
             parts.append(f"the damage calculator says you can beat {value}")
         else:
@@ -575,7 +628,7 @@ class ObjectiveBook:
         return self.at(memory.index)
 
     def sync(self, state: dict, memory: Memory, turn: int = 0,
-             trainerReady=None, announce: bool = True, setFlags=None, passed=()) -> list:
+             trainerReady=None, announce: bool = True, setFlags=None, passed=(), setVars=None) -> list:
         """Advance past every objective whose condition is now met.
 
         Returns the objectives finished by this call. Only the *current* one is
@@ -584,9 +637,9 @@ class ObjectiveBook:
         one exception is a fresh memories.json, which fast-forwards from the
         start so that pointing the harness at a save mid-playthrough lands on
         the right objective instead of the first one.
-        passed: maps walked through since the last sync (Context).
+        passed: maps walked through since the last sync (Context). setFlags and setVars are read lazily there.
         """
-        ctx = self.ctx = Context(state, trainerReady=trainerReady, setFlags=setFlags, passed=passed)
+        ctx = self.ctx = Context(state, trainerReady=trainerReady, setFlags=setFlags, passed=passed, setVars=setVars)
         memory.matchPlayer(state, announce=announce)
         memory.learnStarter(state, announce=announce)
         catchingUp = memory.isFresh
@@ -903,11 +956,11 @@ def renderObjective(book: ObjectiveBook, memory: Memory, turn: int,
 
 
 def _liveState(host="127.0.0.1", port=54321):
-    """The game state, with every set flag id under "set_flags" for a flag name the state does not carry."""
+    """The game state, with every set flag id under "set_flags" and the saved vars under "vars", for names the state does not carry."""
     sys.path.insert(0, str(HERE / "mGBA"))
     from mgba_client import MGBAClient
     with MGBAClient(host=host, port=port) as client:
-        return {**client.game_state(), "set_flags": sorted(readSetFlags(client))}
+        return {**client.game_state(), "set_flags": sorted(readSetFlags(client)), "vars": readVars(client)}
 
 
 def _trainerReadyFn():

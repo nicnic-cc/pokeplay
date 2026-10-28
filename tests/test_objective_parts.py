@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/mGBA")]
 import gametime
 import player_ai
-from objectives import OBJECTIVES_FILE, Context, ObjectiveBook, isSatisfied
+from objectives import OBJECTIVES_FILE, Context, ObjectiveBook, isSatisfied, readVars
 
 STATES, BOX_STATES = Path(__file__).parent / "states", Path("/data/states")
 SWITCHES = "the lock on his door opens when you find two switches"
@@ -33,10 +33,11 @@ def _namedFlags() -> set:
 
 @pytest.mark.noemu
 def test_everyConditionalPartCanShowAndHide():
-    """Each part's `until` is read without a warning, holds with every named flag set and fails with none."""
+    """Each part's `until` is read without a warning, holds with every named flag set and var raised, and fails with none."""
     flags = _namedFlags()
     table = json.loads((REPO / "harness/flag_ids.json").read_text())  # decomp names need the set ids, not the state's
     allIds = set(table["flags"].values()) | {i for ids in table["short"].values() for i in ids}
+    raised, zero = dict.fromkeys(table["vars"].values(), 0xFFFF), dict.fromkeys(table["vars"].values(), 0)
     parts = [(o["id"], p) for o in json.loads(OBJECTIVES_FILE.read_text())["objectives"]
              for p in (o["detail"] if isinstance(o["detail"], list) else []) if isinstance(p, dict)]
     assert parts
@@ -44,8 +45,8 @@ def test_everyConditionalPartCanShowAndHide():
         assert part.get("text") and part.get("until"), (oid, part)
         warnings = io.StringIO()
         with contextlib.redirect_stdout(warnings):
-            held = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, True)}, setFlags=allIds))
-            unheld = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, False)}, setFlags=set()))
+            held = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, True)}, setFlags=allIds, setVars=raised))
+            unheld = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, False)}, setFlags=set(), setVars=zero))
         assert not warnings.getvalue(), (oid, warnings.getvalue())
         assert held and not unheld, (oid, part["until"])
 
@@ -80,39 +81,66 @@ def test_theSwitchSentenceGoesOnceTheDoorIsOpen(ai, state, shown):
     assert (SWITCHES in text) == shown
 
 
-def _shown(objectiveId: str, setIds: set) -> str:
+def _shown(objectiveId: str, setIds: set, setVars=None) -> str:
     book = ObjectiveBook.load()
     objective = book.at(book.indexOf(objectiveId))
-    return objective.detailText(Context({}, setFlags=set(setIds)))
+    return objective.detailText(Context({}, setFlags=set(setIds), setVars={} if setVars is None else setVars))
 
 
 @pytest.mark.noemu
 def test_everyPartShowsWithNoFlagAndHidesWithAll():
-    """With no flag set every part shows, with all set only the plain text stays: the existing sweep cannot say so for decomp names."""
+    """With no flag set and every var 0 every part shows, with all set and every var raised only the plain text stays: the existing sweep cannot say so for decomp names."""
     table = json.loads((REPO / "harness/flag_ids.json").read_text())
     allIds = set(table["flags"].values()) | {i for ids in table["short"].values() for i in ids}
+    raised, zero = dict.fromkeys(table["vars"].values(), 0xFFFF), dict.fromkeys(table["vars"].values(), 0)
     for objective in ObjectiveBook.load().objectives:
         if not isinstance(objective.detail, list):
             continue
         plain = " ".join(p for p in objective.detail if isinstance(p, str))
         warnings = io.StringIO()
         with contextlib.redirect_stdout(warnings):
-            none = objective.detailText(Context({}, setFlags=set()))
-            everything = objective.detailText(Context({}, setFlags=allIds))
+            none = objective.detailText(Context({}, setFlags=set(), setVars=zero))
+            everything = objective.detailText(Context({}, setFlags=allIds, setVars=raised))
         assert not warnings.getvalue(), (objective.id, warnings.getvalue())
         assert none == " ".join(p if isinstance(p, str) else p["text"] for p in objective.detail), objective.id
         assert everything == plain, objective.id
 
 
 @pytest.mark.noemu
-def test_theGhostSentenceGoesOnceARocketOnTheSeventhFloorIsBeaten():
-    """A trainer's flag stays set, and the stairs are only reachable once the ghost is calmed, which the game keeps in a var no until reads."""
-    flags = json.loads((REPO / "harness/flag_ids.json").read_text())["flags"]
+def test_theGhostSentenceGoesOnceTheGhostIsCalmed():
+    """The game sets VAR_MAP_SCENE_POKEMON_TOWER_6F to 1 when the ghost is calmed (PokemonTower_6F scripts.inc) and no script sets it back."""
+    var = json.loads((REPO / "harness/flag_ids.json").read_text())["vars"]["VAR_MAP_SCENE_POKEMON_TOWER_6F"]
     ghost = "a ghost blocks the stairs"
     assert ghost in _shown("rescue-mr-fuji", set())
-    for grunt in ("TRAINER_TEAM_ROCKET_GRUNT_19", "TRAINER_TEAM_ROCKET_GRUNT_20", "TRAINER_TEAM_ROCKET_GRUNT_21"):
-        text = _shown("rescue-mr-fuji", {flags[grunt]})
+    assert ghost in _shown("rescue-mr-fuji", set(), {var: 0})
+    for value in (1, 2):
+        text = _shown("rescue-mr-fuji", set(), {var: value})
         assert ghost not in text and "On the seventh floor beat the three Rockets" in text
+
+
+@pytest.mark.noemu
+def test_theGhostSentenceStaysWhenTheVarsCannotBeRead():
+    """A game that cannot be read must not drop a step: it shows, and the warning says why."""
+    def unreadable():
+        raise RuntimeError("no emulator")
+    warnings = io.StringIO()
+    with contextlib.redirect_stdout(warnings):
+        book = ObjectiveBook.load()
+        text = book.at(book.indexOf("rescue-mr-fuji")).detailText(Context({}, setFlags=set(), setVars=unreadable))
+    assert "a ghost blocks the stairs" in text and "could not read the game's vars" in warnings.getvalue()
+
+
+@pytest.mark.parametrize("state, value", [("pallet_out", False), ("lab_starters", True)])
+def test_aVarConditionReadsTheSavedGame(ai, state, value):
+    """Oak sets VAR_MAP_SCENE_PALLET_TOWN_OAK to 1 when he stops the player in the grass: 0 in pallet_out, 1 in lab_starters.
+    No saved state is past the Pokemon Tower ghost (route12_snorlax_flute has the flute without FLAG_RESCUED_MR_FUJI), so its var is 0 in both."""
+    load(ai, state)
+    ctx = Context(ai.client.game_state(), setVars=lambda: readVars(ai.client))
+    warnings = io.StringIO()
+    with contextlib.redirect_stdout(warnings):
+        assert isSatisfied({"var": {"VAR_MAP_SCENE_PALLET_TOWN_OAK": 1}}, ctx) == value
+        assert not isSatisfied({"var": {"VAR_MAP_SCENE_POKEMON_TOWER_6F": 1}}, ctx)
+    assert not warnings.getvalue()
 
 
 @pytest.mark.noemu

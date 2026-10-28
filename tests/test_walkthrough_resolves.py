@@ -23,7 +23,7 @@ import player_ai
 import rommaps
 import tiles
 from notes import squash
-from objectives import OBJECTIVES_FILE, Objective, flagIds
+from objectives import OBJECTIVES_FILE, Objective, flagIds, varId
 from trainer_dump import MOVE_NAMES
 
 TRAINERS_FILE = REPO / "harness/battle/trainers.json"
@@ -34,7 +34,7 @@ DETAIL_PART_KEYS = {"text", "until"}
 NUMBER_KEYS = {"badges", "party", "level", "money"}
 NAME_KEYS = {"has", "lacks", "species", "knows", "flag"}
 NESTED_KEYS = {"all", "any", "not"}
-CONDITION_KEYS = NUMBER_KEYS | NAME_KEYS | NESTED_KEYS | {"map", "ready_for"}
+CONDITION_KEYS = NUMBER_KEYS | NAME_KEYS | NESTED_KEYS | {"map", "ready_for", "var"}
 
 
 def asList(value):
@@ -100,12 +100,22 @@ def conditionProblems(condition, known: Known, where: str) -> list[str]:
             problems += [f"{here}: no map {t!r} in mapnames.json" for t in targets if not known.isMap(t)]
         elif key in NAME_KEYS:
             problems += nameProblems(key, asList(value), known, here)
+        elif key == "var":
+            problems += varProblems(value, here)
         elif key == "ready_for":
             if value not in known.trainers:
                 problems.append(f"{here}: no trainer {value!r} in trainers.json")
         else:
             problems.append(f"{here}: unknown condition {key!r}, teach this test about it")
     return problems
+
+
+def varProblems(value, where: str) -> list[str]:
+    if not isinstance(value, dict) or not value:
+        return [f"{where}: {value!r} is not {{var name: number}}"]
+    problems = [f"{where}: no var {n!r} in flag_ids.json" for n in value if varId(n) is None]
+    return problems + [f"{where}.{n}: {v!r} is not a whole number from 0 to 65535" for n, v in value.items()
+                       if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 0xFFFF]
 
 
 def nameProblems(key: str, names: list, known: Known, where: str) -> list[str]:
@@ -157,6 +167,8 @@ MUTATIONS = {
     "a map bank that is not there": ("done", {"map": [99, 0]}, "[99, 0]"),
     "a map in a list that is not there": ("done", {"map": ["4-3-PalletTown", "nowhere"]}, "nowhere"),
     "a misspelled flag": ("skip_if", {"flag": "FLAG_GOT_HM011"}, "FLAG_GOT_HM011"),
+    "a misspelled var": ("done", {"var": {"VAR_MAP_SCENE_POKEMON_TOWER_6": 1}}, "VAR_MAP_SCENE_POKEMON_TOWER_6"),
+    "a var with no number": ("done", {"var": {"VAR_MAP_SCENE_POKEMON_TOWER_6F": "calmed"}}, "calmed"),
     "a misspelled item": ("done", {"has": "OAKS PARCLE"}, "OAKS PARCLE"),
     "a species that is not there": ("done", {"all": [{"not": {"species": "BULBASOUR"}}]}, "BULBASOUR"),
     "a move that is not there": ("done", {"knows": "SURFF"}, "SURFF"),

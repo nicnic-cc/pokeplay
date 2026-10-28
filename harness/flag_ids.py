@@ -1,8 +1,9 @@
-"""Builds flag_ids.json: every flag name in pokefirered's constants/flags.h with its id, for objectives.py.
+"""Builds flag_ids.json: every flag and var name in pokefirered's constants with its id, for objectives.py.
 
 `flags` is the decomp name -> id, FLAG_* from flags.h with its START and SYS_FLAGS offsets resolved, and TRAINER_*
 from opponents.h at TRAINER_FLAGS_START + the trainer's id (beating a trainer sets that bit, and flags.h names none).
 Unnamed ids (FLAG_0x...) and the special flags at 0x4000 are left out: FLAGS in mgba_server.lua reads 0x000-0x8FF.
+`vars` is the decomp name -> id of every saved VAR_* in vars.h, 0x4000-0x40FF (the save's vars[]), unnamed VAR_0x... left out.
 `short` is NAMED_FLAGS from mgba_server.lua, the names the objectives already use, name -> ids (any one set counts).
 Run from the repo root, with pokefirered cloned in .research/repos: python3 harness/flag_ids.py
 """
@@ -16,6 +17,7 @@ CONSTANTS = REPO / ".research/repos/pokefirered/include/constants"
 LUA = Path(__file__).with_name("mGBA") / "mgba_server.lua"
 OUT = Path(__file__).with_name("flag_ids.json")
 FLAGS_COUNT = 0x900
+VARS_START, VARS_END = 0x4000, 0x40FF
 
 
 def defines(path: Path) -> dict:
@@ -68,16 +70,21 @@ def build() -> dict:
     for name, trainer in opponents.items():
         if name.startswith("TRAINER_") and name != "TRAINER_NONE":
             flags[name] = trainerStart + trainer
-    return {"flags": dict(sorted(flags.items(), key=lambda kv: (kv[1], kv[0]))), "short": luaShortNames()}
+    varsH = resolve(defines(CONSTANTS / "vars.h"))
+    saved = {n: v for n, v in varsH.items() if n.startswith("VAR_") and not n.startswith("VAR_0x")
+             and VARS_START <= v <= VARS_END}
+    return {"flags": dict(sorted(flags.items(), key=lambda kv: (kv[1], kv[0]))),
+            "vars": dict(sorted(saved.items(), key=lambda kv: (kv[1], kv[0]))), "short": luaShortNames()}
 
 
 def render(data: dict) -> str:
     rows = ",\n".join(f"    {json.dumps(n)}: {v}" for n, v in data["flags"].items())
+    varRows = ",\n".join(f"    {json.dumps(n)}: {v}" for n, v in data["vars"].items())
     short = ",\n".join(f"    {json.dumps(n)}: {json.dumps(ids)}" for n, ids in data["short"].items())
-    return f'{{\n  "flags": {{\n{rows}\n  }},\n  "short": {{\n{short}\n  }}\n}}\n'
+    return f'{{\n  "flags": {{\n{rows}\n  }},\n  "vars": {{\n{varRows}\n  }},\n  "short": {{\n{short}\n  }}\n}}\n'
 
 
 if __name__ == "__main__":
     data = build()
     OUT.write_text(render(data))
-    print(f"{OUT.name}: {len(data['flags'])} flags, {len(data['short'])} short names")
+    print(f"{OUT.name}: {len(data['flags'])} flags, {len(data['vars'])} vars, {len(data['short'])} short names")

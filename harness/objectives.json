@@ -294,7 +294,7 @@
       "title": "Rescue Mr. Fuji at the top of the Pokemon Tower",
       "detail": [
         "Mr. Fuji is held by Team Rocket on the tower's top floor. Climb the tower:",
-        { "text": "on the sixth floor a ghost blocks the stairs, and with the Silph Scope in your bag it shows itself as a MAROWAK. Beat it to calm it.", "until": { "any": [{ "flag": "TRAINER_TEAM_ROCKET_GRUNT_19" }, { "flag": "TRAINER_TEAM_ROCKET_GRUNT_20" }, { "flag": "TRAINER_TEAM_ROCKET_GRUNT_21" }] } },
+        { "text": "on the sixth floor a ghost blocks the stairs, and with the Silph Scope in your bag it shows itself as a MAROWAK. Beat it to calm it.", "until": { "var": { "VAR_MAP_SCENE_POKEMON_TOWER_6F": 1 } } },
         "On the seventh floor beat the three Rockets, then talk to Mr. Fuji."
       ],
       "hint": "Heal before the climb. On each floor, `goto` the floor above when it shows in the list, up to 7F.",
