@@ -202,7 +202,7 @@ from commands import (
 from damage_calc import GameData
 from heal import (
     HEAL_HP_FRACTION,  # noqa: F401
-    HEAL_PP_FRACTION,  # noqa: F401
+    HEAL_PP_FRACTION,
     PPWatcher,
     healReasons,
 )
@@ -529,13 +529,47 @@ _LOST = re.compile(r'"Player lost against ([^"]+?)!"')
 _WON = re.compile(r'"Player defeated ([^"]+?)!"')
 
 
-def recordLosses(losses: dict, result: str, turn: int, party: list) -> None:
-    """Count the losses to each trainer until the player beats them, with the party's levels at the last one."""
+def partyAtStart(party: list, watcher: PPWatcher) -> list:
+    """Each member's HP and the moves under half their PP, as the LOST BATTLES block states them.
+
+    Only the moves the HEALING block would flag: four moves on six members would bury the one that ran dry."""
+    out = []
+    for mon in party or []:
+        if mon.get("is_egg"):
+            continue
+        nick, species = mon.get("nickname") or "", mon.get("species") or "?"
+        low = []
+        for move in mon.get("moves") or []:
+            full = watcher.maxFor(mon, move) or 0
+            pp = int(move.get("pp") or 0)
+            if move.get("name") and (pp <= 0 or (full and pp < full * HEAL_PP_FRACTION)):
+                low.append([move["name"], pp, full])
+        out.append({"name": f"{nick} ({species})" if nick and nick != species else species,
+                    "hp": int(mon.get("hp") or 0), "max_hp": int(mon.get("max_hp") or 0), "low": low})
+    return out
+
+
+def recordLosses(losses: dict, result: str, turn: int, party: list, start: list | None = None) -> None:
+    """Count the losses to each trainer until the player beats them, with the party's levels at the last one.
+
+    start is partyAtStart for that fight. A record from before it was kept has none."""
     for name in _WON.findall(result or ""):
         losses.pop(name, None)
     for name in _LOST.findall(result or ""):
         entry = losses.setdefault(name, {"n": 0})
+        entry.pop("start", None)  # the last loss's, never an older fight's
         entry.update(n=entry["n"] + 1, turn=turn, levels=[p.get("level") or 0 for p in party])
+        if start:
+            entry["start"] = start
+
+
+def _startedWith(start: list) -> str:
+    parts = []
+    for mon in start:
+        facts = [f"{mon['hp']}/{mon['max_hp']} HP"]
+        facts += [f"{name} {pp}/{full} PP" if full else f"{name} {pp} PP" for name, pp, full in mon["low"]]
+        parts.append(f"{mon['name']}: {', '.join(facts)}.")
+    return "When that fight began, " + " ".join(parts)
 
 
 def lossBlock(losses: dict, party: list) -> str:
@@ -555,6 +589,8 @@ def lossBlock(losses: dict, party: list) -> str:
         levels = f"Your party's levels then: {', '.join(map(str, then))}. Now: {', '.join(map(str, now))}."
         if sum(now) <= sum(then):
             levels += " No levels gained since."
+        if e.get("start"):
+            levels += " " + _startedWith(e["start"])
         if n == 1:
             push = ("The same party will most likely lose the same way. Train with `train` before you go back. "
                     "A READINESS line is the calculator's guess, and this loss is what happened.")
@@ -833,6 +869,11 @@ class PlayerAI:
         # whatever else is going on - but it is only rendered out of battle,
         # where walking to a nurse is a thing the player can actually do.
         self._pp.observe(state.get("party") or [])
+        if self.memory is not None:  # kept across a restart mid-fight, dropped when the fight is over
+            if inBattle:
+                self.memory.data.setdefault("fight_start", partyAtStart(state.get("party") or [], self._pp))
+            else:
+                self.memory.data.pop("fight_start", None)
         obs.healReasons = healReasons(state.get("party") or [], self._pp)
 
         # The hunt ends when the party says it ended, the same way objectives do
@@ -1531,7 +1572,8 @@ class PlayerAI:
         self._setPursuit(verb, args, result, obs.state)
         self._recordMove(verb, args, result, obs.state)
         if self.memory is not None:  # outside Memory.DEFAULTS: kept across a restart, dropped with a new save
-            recordLosses(self.memory.data.setdefault("losses", {}), result, self.turn, obs.state.get("party") or [])
+            recordLosses(self.memory.data.setdefault("losses", {}), result, self.turn, obs.state.get("party") or [],
+                         self.memory.data.get("fight_start"))
 
         # Tagged with the context it was chosen in, not the one it produced: a
         # `catch` that ends in a battle is still a thing you did on the map, and

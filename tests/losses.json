@@ -18,5 +18,24 @@
  {
   "turn": 12409,
   "result": "attacking with LEECH SEED (move slot 3) - then the battle said: \"Foe VILEPLUME used ACID!\" / \"NOODLE fainted!\" / \"AAAAAAA is out of usable POK\u00e9MON!\" / \"Player lost against LEADER ERIKA!\" / \"AAAAAAA paid $1764 as the prize money...\" / \"... ... ... ...\" / \"AAAAAAA whited out!\" - the battle is over"
+ },
+ {
+  "turn": 13279,
+  "result": "attacking with ASTONISH (move slot 2) - then the battle said: \"Foe GOLBAT used ASTONISH!\" / \"NOODLE fainted!\" / \"AAAAAAA is out of usable POK\u00e9MON!\" / \"Player lost against TEAM ROCKET GRUNT!\" / \"AAAAAAA paid $2496 as the prize money...\" / \"... ... ... ...\" / \"AAAAAAA whited out!\" - the battle is over",
+  "start_party": [
+   "  1. NOODLE (VENUSAUR) Lv52  HP 10/156 (6%)  Grass/Poison",
+   "     moves: RAZOR LEAF(2pp), SLEEP POWDER(15pp), LEECH SEED(10pp), VINE WHIP(10pp)",
+   "  2. NOODLE (ZUBAT) Lv14  HP 17/39 (44%)  Poison/Flying",
+   "     moves: LEECH LIFE(15pp), ASTONISH(15pp), SUPERSONIC(20pp)",
+   "  3. SANDSHREW (SANDSHREW) Lv15  HP 41/41 (100%)  Ground",
+   "     moves: SCRATCH(35pp), DEFENSE CURL(40pp), CUT(30pp), SAND-ATTACK(15pp)"
+  ],
+  "start_full_pp": {
+   "RAZOR LEAF": 25
+  }
+ },
+ {
+  "turn": 13435,
+  "result": "attacking with RAZOR LEAF (move slot 1) - then the battle said: \"NOODLE used RAZOR LEAF!\" / \"A critical hit!\" / \"It's not very effective...\" / \"Foe GOLBAT fainted!\" / \"NOODLE gained 915 EXP. Points!\" / \"Player defeated TEAM ROCKET GRUNT!\" / \"I give up!\" / \"AAAAAAA got $800 for winning!\" - the battle is over"
  }
 ]
