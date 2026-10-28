@@ -43,7 +43,8 @@ local function tick()
                 end
                 buffers[c] = buffers[c]:match("[^\n]*$")
             else
-                table.remove(clients, i); buffers[c] = nil
+                -- Unclosed, it outlives the client and pushes new fds past select()'s 1024.
+                table.remove(clients, i); buffers[c] = nil; c:close()
             end
         end
     end

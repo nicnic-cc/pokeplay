@@ -984,6 +984,8 @@ local function removeClient(client)
         if c == client then
             table.remove(clients, i)
             recvBuffers[client] = nil
+            -- Lua's GC seldom collects it, and hasdata's select() fails for fd 1024 and up.
+            client:close()
             log("Client disconnected (total: " .. (#clients) .. ")")
             return
         end
