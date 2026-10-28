@@ -1024,15 +1024,39 @@ class PlayerAI:
             if leaves or lands:
                 e["back"] = True
 
+    @staticmethod
+    def _inPart(pf, mapName: str, arrival: tuple, landing: tuple, caps) -> bool:
+        """Whether an arrival is in the part of mapName an exit line's landing is in. A landing can be a wall in the
+        grid (a cave mouth, a ladder), which no walk reaches, and the game walks the player off it: _parts kept the
+        two apart, and Route 10's line read "not taken yet" after 29 arrivals. So a tile no neighbour walks back
+        onto stands for the tiles beside it that it reaches too, and two parts join when tiles of theirs walk to
+        each other both ways. A floor tile does not borrow its neighbours: above a ledge, that would reach the
+        ledge's tile and join the part below it, which cannot walk back up."""
+        def stand(tile):
+            reach = pf._reachableFrom(mapName, tile, caps)
+            near = [(tile[0] + dx, tile[1] + dy) for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))]
+            beside = [n for n in near if reach is not None and n in reach]
+            if any(tile in (pf._reachableFrom(mapName, n, caps) or ()) for n in beside):
+                return [tile]
+            return [tile, *beside]
+
+        for a in stand(arrival):
+            reachA = pf._reachableFrom(mapName, a, caps)
+            for b in stand(landing):
+                reachB = pf._reachableFrom(mapName, b, caps)
+                if a == b or reachA is None or reachB is None or (b in reachA and a in reachB):
+                    return True
+        return False
+
     def _markTaken(self, found: list, caps) -> None:
-        """Set "taken" on each exit: how often this objective arrived in the part of its map the exit lands in, by
-        the same same-part test as _markWayBack. Kept out of the name, which goto matches."""
+        """Set "taken" on each exit: how often this objective arrived in the part of its map the exit lands in
+        (_inPart). Kept out of the name, which goto matches."""
         if self.memory is None:
             return
         for e in found:
             if e.get("category") == EXIT_CATEGORY:
                 e["taken"] = sum(n for tile, n in self.memory.arrivals(mapKey(e["map"])).items()
-                                 if len(_parts(self.nav.pf, e["map"], [tile, tuple(e["tile"])], caps)) == 1)
+                                 if self._inPart(self.nav.pf, e["map"], tile, tuple(e["tile"]), caps))
 
     def _keepOwnExits(self, found: list, curMap: str) -> list:
         """Put this map's own exits first and mark them "own", which _places lists past destinationLimit: nearer
