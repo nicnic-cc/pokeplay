@@ -159,3 +159,11 @@ def test_vermilionGymCansAndStatues(rom):
     me = next((r, c) for r, row in enumerate(marks) for c, m in enumerate(row) if m == "@")
     assert marks[me[0] + 1][me[1] - 2] == "?" and marks[me[0] - 2][me[1] - 2] == "?"  # (3, 17) and (3, 14)
     assert (blockedBy((9, 6, 1, 11), "Up", rom) or "").startswith("hit something to check with A (trash can)")
+
+
+def test_openRunsCountWhatTheScreenShows(rom):
+    """Route 12 at (14, 27), on the bank below its gate (run turn 13645): water south, the bank runs 5 each way,
+    and the path north leaves the screen after 4. A person two tiles left ends that run at 1."""
+    from tiles import openRuns
+    assert openRuns((3, 30, 14, 27), (), rom) == {"Up": 4, "Down": 0, "Left": 5, "Right": 5}
+    assert openRuns((3, 30, 14, 27), {(12, 27)}, rom)["Left"] == 1

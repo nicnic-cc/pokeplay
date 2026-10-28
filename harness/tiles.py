@@ -566,6 +566,29 @@ def _mark(collision: int, behaviour: int, sign: bool = False) -> str:
     return "=" if behaviour in BARRIER_SIDE else '"' if behaviour in GRASS else "."
 
 
+def openRuns(ram: tuple, people=(), rom: bytes | None = None) -> dict:
+    """How many open tiles (. and " on the screen map) run straight from the player each way, within what the
+    screen shows; empty if the position can't be trusted. A person ends a run. A model that can't read a route
+    off the screen map still reads "left 5" (decided 2026-10-28, user)."""
+    layout = _trusted(ram, rom)
+    if not layout:
+        return {}
+    bank, number, px, py = ram
+    signs = signWords(_rom() if rom is None else rom, bank, number)
+    reach = {"Up": SEEN_UP, "Down": SEEN_DOWN, "Left": SEEN_X, "Right": SEEN_X}
+    runs = {}
+    for direction, (dx, dy) in STEP.items():
+        n = 0
+        while n < reach[direction]:
+            x, y = px + dx * (n + 1), py + dy * (n + 1)
+            tile = layout.get((x, y))
+            if tile is None or (x, y) in people or _mark(tile[0], tile[1], (x, y) in signs) not in ('.', '"'):
+                break
+            n += 1
+        runs[direction] = n
+    return runs
+
+
 def screenMap(ram: tuple, people=(), rom: bytes | None = None) -> str:
     """The tiles the screen shows around the player as characters, with a legend of the marks used;
     empty if the position can't be trusted. people are RAM (x, y) tiles. Off this map's layout is blank."""

@@ -781,8 +781,17 @@ class Actions:
             if fix := self.nav.locate():
                 self.lastRefused = (fix["mapName"], tuple(fix["tile"]), direction)
             return (f"walked {walked} of {steps} tile(s) {direction}, then "
-                    f"{self.nav.blockedBy(direction)}. {where}")
+                    f"{self.nav.blockedBy(direction)}.{self._openFromHere()} {where}")
         return f"walked {walked} tile(s) {direction}. {where}"
+
+    def _openFromHere(self) -> str:
+        """tiles.openRuns as a sentence for a refused step's result. People on screen end a run."""
+        ram = self.nav._ramPos()
+        runs = tiles.openRuns(ram, {p.tile for p in npcs.read(self.nav.client, ram)}) if ram else {}
+        if not runs:
+            return ""
+        open_ = ", ".join(f"{way.lower()} {n}" for way, n in runs.items() if n)
+        return f" Open from here: {open_}." if open_ else " Nothing next to you is open."
 
     def _whereNow(self) -> str:
         fix = self.nav.locate()
