@@ -280,3 +280,73 @@ def test_anOffsetPicksAmongPeopleThatShareAName():
     near = [("a youngster", (3, 0), "east"), ("a nurse", (0, -4), "nurse"), ("a youngster", (-1, 3), "south")]
     assert player_ai._pickNear("youngster 3 down 1 left", near) == ("a youngster (3 down, 1 left)", "south")
     assert player_ai._pickNear("nurse", near) == ("a nurse", "nurse")
+
+
+def _gotoAmong(pf, destinations, asked):
+    """Actions.goto from Pallet Town, or from Route 1 when asked names Pallet Town, with destinations as the list."""
+    curMap = "3-19-Route1" if player_ai._tokens(asked) == player_ai._tokens("Pallet Town") else "3-0-PalletTown"
+    obs = player_ai.Observation(turn=1, state={}, fix={"mapName": curMap, "tile": (0, 0)})
+    obs.destinations = destinations
+    walked = SimpleNamespace(goToTile=lambda *a, **k: k["label"], goTo=lambda name, **k: f"go to {name}", pf=pf)
+    ai = cast(player_ai.Actions, SimpleNamespace(
+        observation=obs, nav=walked, cfg=SimpleNamespace(moveBudget=1), lastTarget=None, lastStatus=None,
+        _requireNoDialog=lambda: None, _onScreen=lambda: (None, []), _describeRun=lambda r: r,
+        _blockedBy=lambda entry: ""))
+    try:
+        return player_ai.Actions.goto(ai, asked.split())
+    except player_ai.ActionError as e:
+        return str(e)
+
+
+def _exitEntry(m, tile, found, steps):
+    return {"kind": "exit", "category": player_ai.EXIT_CATEGORY, "name": player_ai.friendlyMapName(m), "map": m,
+            "tile": tile, "interact": False, "found": found, "steps": steps if found else None, "reason": "no path"}
+
+
+def _splitAndContainers(pf, m, containersFound):
+    """m in two parts named as _nameParts names them, 5 steps away, and every map whose name holds m's name
+    as whole words (a gate, a house), 1 step away: the nearer and shorter name loses to the map's own."""
+    _, width, height, *_ = pf._mapGrid(m)
+    parts = [_exitEntry(m, (0, 0), True, 5), _exitEntry(m, (width - 1, height - 1), True, 5)]
+    player_ai._nameParts(pf, parts)
+    name = player_ai._tokens(player_ai.friendlyMapName(m))
+    holders = [_exitEntry(c, (0, 0), containersFound, 1) for c in pf.connections
+               if player_ai._tokens(player_ai.friendlyMapName(c)) != name
+               and player_ai._spans(player_ai._tokens(player_ai.friendlyMapName(c)), name)]
+    return parts, holders
+
+
+@pytest.mark.parametrize("containersFound", [True, False])
+def test_aMapsNameGoesToThatMapNotOneNamedAfterIt(planner, containersFound):
+    """Route 12's gate refused `goto Route 12` 12 times as "Route 12 Fishing House is known but not reachable"
+    (2026-10-28): the house's name has fewer extra words than "Route 12, second north part"."""
+    wrong, checked = {}, set()
+    for m in planner.connections:
+        if planner._mapGrid(m) is None:
+            continue
+        parts, holders = _splitAndContainers(planner, m, containersFound)
+        checked |= {(player_ai.friendlyMapName(m), h["name"]) for h in holders}
+        asked = player_ai.friendlyMapName(m)
+        reply = _gotoAmong(planner, holders + parts, asked)
+        if reply not in {f"go to {p['name']}" for p in parts}:
+            wrong[asked] = reply
+    assert ("Route 12", "Route 12 Fishing House") in checked
+    assert not wrong, f"{len(wrong)} maps, e.g. {list(wrong.items())[:5]}"
+
+
+def test_aMapNotListedIsNeverWalkedToByAMapNamedAfterIt(planner):
+    planner.objectIndex = {}
+    wrong, checked = {}, 0
+    for m in planner.connections:
+        if planner._mapGrid(m) is None:
+            continue
+        _, holders = _splitAndContainers(planner, m, True)
+        if not holders:
+            continue
+        checked += 1
+        asked = player_ai.friendlyMapName(m)
+        reply = _gotoAmong(planner, holders, asked)
+        if reply.startswith("go to"):
+            wrong[asked] = reply
+    assert checked
+    assert not wrong, f"{len(wrong)} maps, e.g. {list(wrong.items())[:5]}"

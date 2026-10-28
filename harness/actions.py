@@ -99,6 +99,7 @@ from move_learn import TEXT_END as BATTLE_TEXT_END
 from naming_screen import Keyboard, NamingError
 from navigator import Navigator
 from observation import (
+    EXIT_CATEGORY,
     FIELD_MENUS,
     Observation,
 )
@@ -815,8 +816,17 @@ class Actions:
         if named is not None and here is not None and named == friendlyMapName(here):
             raise ActionError(f"you are already on {named}")
         cutoff = 1.0 if named is not None else LOOSE_MATCH
-        listed = _sharingAWord(name, [(e["name"], e) for e in (obs.destinations if obs else [])])
-        hit = _bestMatch(name, listed, cutoff=cutoff)
+        destinations = obs.destinations if obs else []
+        if named is not None:
+            # A map's name means that map: by fewest extra words, "Route 12 Fishing House" beat "Route 12, second
+            # north part", and the gate refused `goto Route 12` over a house behind the Snorlax.
+            ids = {m for m in self.nav.pf.connections if friendlyMapName(m) == named}
+            own = [e for e in destinations if e["map"] in ids and e.get("category") == EXIT_CATEGORY]
+            found = [e for e in own if e["found"]]
+            entry = min(found, key=lambda e: e["steps"]) if found else own[0] if own else None
+            hit = entry and (entry["name"], entry)
+        else:
+            hit = _bestMatch(name, _sharingAWord(name, [(e["name"], e) for e in destinations]), cutoff=cutoff)
         if hit is not None:
             label, entry = hit
             if not entry["found"]:
@@ -847,7 +857,10 @@ class Actions:
         objects = [(entryName, entryName)
                    for entries in self.nav.pf.objectIndex.values()
                    for (_m, _c, _r, entryName) in entries]
-        hit = _bestMatch(name, _sharingAWord(name, landmarks + objects), cutoff=cutoff)
+        pool = landmarks + objects
+        if named is not None:
+            pool = [c for c in pool if _tokens(c[0]) == _tokens(name)]
+        hit = _bestMatch(name, _sharingAWord(name, pool), cutoff=cutoff)
         if hit is None and named is not None:
             raise ActionError(f"{named} is not one of the places listed this turn. Pick one of "
                               f"the places listed in the report.")
