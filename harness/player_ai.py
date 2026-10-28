@@ -154,6 +154,10 @@ from battle_ram import (
     sendOutMenu,
     slotOut,
 )
+from brain import (
+    SYSTEM_PROMPT,  # noqa: F401
+    Brain,
+)
 from commands import (
     ACTION_RE,  # noqa: F401
     CLEAN_RE,  # noqa: F401
@@ -3055,158 +3059,6 @@ class Observation:
             if self.offers(cmd):
                 lines.append(f"  {cmd.usage:<34} {cmd.help}")
         return "\n".join(lines)
-
-
-# --------------------------------------------------------------------------
-# Brain: the ollama side, and the parser that makes text into a command
-# --------------------------------------------------------------------------
-
-SYSTEM_PROMPT = """You are playing Pokemon Leaf Green on a Game Boy Advance.
-
-Each turn you get a screenshot and a written report of the game state, and you
-choose exactly ONE action. Tools handle the hard parts for you: `goto` walks
-whole routes, `bag <item>` finds an item in the right pocket and uses it, and
-the battle table already tells you what each move will do. Prefer those over
-pressing buttons one at a time - menus in particular are much harder to read
-off a screenshot than they look, so name what you want and let the tool steer.
-
-You are always working towards the objective at the top of the report. It is
-marked done automatically when the game says so, so you never need to claim it
-is finished - just work on it. If you have tried the same thing several times
-and the report has not changed, that approach is not working: try a different
-one, and `note` what you learned so you do not repeat it.
-
-A battle is an interruption, not a new plan. Whatever you were walking towards
-when it started is still waiting for you afterwards, and the report will keep
-telling you what it was - finish the fight, then pick it back up. The one case
-where the battle IS the plan is catching: if the report says the Pokemon in
-front of you is one you came to catch, weaken it and throw a ball, and do not
-knock it out.
-
-Answer in exactly this format and nothing else:
-
-THINK: <one short sentence about what you are doing and why>
-ACTION: <one command from the list you were given>
-
-Examples of well-formed answers:
-
-THINK: The nurse can heal my hurt party, so I will walk to the Pokemon Center.
-ACTION: goto pokemon center
-
-THINK: I need four more levels before the rival, so I will go find a wild fight.
-ACTION: train
-
-THINK: Ember is super effective and should knock it out this turn.
-ACTION: use ember
-
-THINK: The wild Pidgey I came for is nearly out of HP, so it is ball time.
-ACTION: bag poke ball
-
-THINK: The clerk's box says the bridge north is closed until noon, so I will take the east road.
-ACTION: press a
-
-THINK: The keyboard is up for my new Charmander, and TOASTY suits it.
-ACTION: name toasty
-
-THINK: Growl is the weakest of the four and dropping it keeps both my attacks.
-ACTION: forget growl
-"""
-
-
-class Brain:
-    """One model call per turn, plus the retries that get a parseable answer."""
-
-    def __init__(self, cfg: Config):
-        self.cfg = cfg
-        self.client = ollama.Client(host=cfg.ollamaHost) if cfg.ollamaHost else ollama
-        self.lastReply = ""
-        self.asks = []  # what Ollama said about each ask of this turn's decide, for the run log
-        # Cleared the first time the server rejects `think` - not every model
-        # accepts the parameter, and the harness is meant to be model-agnostic.
-        self._supportsThink = True
-
-    def preload(self):
-        """Pay the model's load time once, at startup, not on turn one."""
-        print(f"Loading {self.cfg.model} ...")
-        started = time.time()
-        reply = self._chat([{"role": "user", "content":
-                             "Reply with exactly: ready"}])
-        print(f"  model says: {reply.strip()[:60]}  ({time.time() - started:.1f}s)")
-
-    def decide(self, report: str, imagePath: Path | None, legal: set | None = None):
-        """Ask for a command. Returns (verb, args, rawReply) - verb may be None.
-
-        `legal` is the set of verbs the report offered this turn. A command
-        outside it is treated exactly like an unparseable reply - re-asked here
-        and now, with the reason - rather than passed on to be refused by the
-        harness. Both end in a correction; the difference is that this one costs
-        a second or two and that one costs a whole turn of the game, and a model
-        that has settled on the wrong command tends to settle on it repeatedly.
-        """
-        user = {"role": "user",
-                "content": report + "\n\nWhat is your next action?"}
-        if imagePath is not None and self.cfg.sendImage and imagePath.exists():
-            user["images"] = [str(imagePath)]
-
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}, user]
-        self.asks = []
-        for attempt in range(self.cfg.parseRetries + 1):
-            reply = self._chat(messages)
-            self.lastReply = reply
-            parsed = parseCommand(reply)
-            if parsed is not None and (not legal or parsed[0] in legal):
-                return parsed[0], parsed[1], reply
-            if attempt < self.cfg.parseRetries:
-                if parsed is None:
-                    print("  (reply had no usable ACTION line, re-asking)")
-                    correction = ("That reply had no usable ACTION line. Answer "
-                                  "with only one line, in the form:\n"
-                                  "ACTION: <command>")
-                else:
-                    print(f"  (`{parsed[0]}` isn't available this turn, re-asking)")
-                    correction = (
-                        f"`{parsed[0]}` is not one of the commands available "
-                        f"this turn - the game is on a screen that does not "
-                        f"accept it, and pressing its buttons anyway would go "
-                        f"somewhere you don't want them to. Choose one of: "
-                        f"{', '.join(sorted(legal))}. Answer with only one "
-                        f"line:\nACTION: <command>")
-                messages += [
-                    {"role": "assistant", "content": reply},
-                    {"role": "user", "content": correction},
-                ]
-        return None, [], self.lastReply
-
-    def _chat(self, messages: list) -> str:
-        kwargs = {
-            "model": self.cfg.model,
-            "messages": messages,
-            "keep_alive": self.cfg.keepAlive,
-            "options": {"temperature": self.cfg.temperature,
-                        "num_predict": self.cfg.numPredict},
-        }
-        if self._supportsThink:
-            kwargs["think"] = self.cfg.think
-
-        try:
-            response = self.client.chat(**kwargs)
-        except (ollama.ResponseError, TypeError) as exc:
-            if not self._supportsThink or "think" not in str(exc).lower():
-                raise
-            print("  (this model doesn't take a `think` setting; continuing "
-                  "without it)")
-            self._supportsThink = False
-            kwargs.pop("think")
-            response = self.client.chat(**kwargs)
-        # a think-fallback calls client.chat twice: one ask, the last answer
-        self.asks.append({key: response.get(key) for key in ("done_reason", "prompt_eval_count", "eval_count")})
-        message = response["message"]
-
-        content = (message.get("content") or "").strip()
-        # A thinking model that runs out of budget mid-thought answers with an
-        # empty content field. The command is usually sitting in the reasoning
-        # anyway, so read that rather than throw the turn away.
-        return content or (message.get("thinking") or "")
 
 
 # --------------------------------------------------------------------------
