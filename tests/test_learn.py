@@ -1,7 +1,8 @@
 """Navigator._walk learns a step the game refused on ground the planner calls open: the next plan goes round it, and
-the learned step is dropped once the player is on another map.
+the learned step is dropped once the player is on another map. A tap swallowed once, as the first after a door, is
+not a wall.
 
-Runs in the box against the live emulator, from tests/states/bedroom.ss0:
+Runs in the box against the live emulator, from tests/states/bedroom.ss0 and game_corner_prize_noroute.ss0:
 deploy/test-box.sh run tests/test_learn.py
 """
 
@@ -63,3 +64,21 @@ def test_a_refused_step_is_learned_and_walked_round(nav):
     result = nav.goToTile(downstairs["toMap"], downstairs["toTile"])
     assert result["status"] == "arrived", result
     assert HIDDEN not in nav.pf.tileData[BEDROOM]["blockedSteps"]
+
+
+def test_the_first_step_out_of_a_door_is_not_learned_as_a_wall():
+    """The Game Corner's door leaves the player on a strip whose only way on is right: a tap swallowed there once,
+    learned as a wall, shut the strip off from the rest of Celadon City (2026-10-28)."""
+    if not (STATES / "game_corner_prize_noroute.ss0").exists():
+        pytest.skip("no tests/states/game_corner_prize_noroute.ss0: a state from a played game, not remade")
+    BOX_STATES.mkdir(parents=True, exist_ok=True)
+    shutil.copy(STATES / "game_corner_prize_noroute.ss0", BOX_STATES / "test_game_corner.ss0")
+    assert stateCommand("LOAD test_game_corner") == "OK"
+    n = Navigator()
+    try:
+        gametime.sleep(n.client, 0.5)
+        result = n.goToTile("3-6-CeladonCity", (39, 20))
+        assert result["status"] == "arrived", result
+    finally:
+        if n.client is not None:
+            n.client.close()

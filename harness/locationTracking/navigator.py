@@ -893,6 +893,7 @@ class Navigator:
     def _walk(self, planFn, description, maxSteps, onArrive):
         steps = 0
         blocked = 0
+        refused = None  # the last step refused once, retried before it is learned
         pushFails = 0
         # Field-move capabilities come from the bag, which POSITION doesn't
         # carry and which can't change while we're walking, so pay for the full
@@ -1036,6 +1037,12 @@ class Navigator:
                     return self._result("interrupted", description, steps,
                                         BOX_STOP)
                 there = ram and self._occupiedAhead(ram, plan['directions'][0])
+                # a tap the game swallows once, like the first out of a door, reads as a wall, and one false wall
+                # can cut a map in two: only a refusal on the retry is learned
+                if not there and refused != (curMap, curTile, plan['directions'][0]):
+                    refused = (curMap, curTile, plan['directions'][0])
+                    blocked -= 1
+                    continue
                 if blocked >= BLOCKED_LIMIT:
                     if there:
                         return self._result(
