@@ -49,6 +49,7 @@ from battle_ram import (
     changeOffer,
     medicineNeed,
     medicineTargets,
+    ownedSpecies,
     partyMenuLine,
     partySubmenu,
     ramBox,
@@ -978,9 +979,10 @@ class Actions:
         # asking for one you already own is a reasonable thing to do - but the
         # model usually does not know it already owns one, and two hundred turns
         # of hunting something asleep in slot 2 starts right here.
-        owned = self._inParty(hit[1])
-        if owned:
-            outcome += (f" You already have a {hit[1].upper()} ({owned}), so "
+        nickname = self._inParty(hit[1])
+        if nickname or _norm(hit[1]) in map(_norm, ownedSpecies(self.client).values()):
+            held = f" ({nickname})" if nickname else ""
+            outcome += (f" You already have a {hit[1].upper()}{held}, so "
                         f"this was a walk to the grass rather than a hunt - "
                         f"good for training, and nothing is waiting to be "
                         f"caught. Just win the battles.")
@@ -1280,7 +1282,7 @@ class Actions:
         """
         obs = self._requireBattle()
         if obs.safariBattle:
-            return self._safariThrow(args)
+            return self._safariThrow(obs, args)
         if not args:
             self._chooseAction(ACTION_BAG)
             return ("opened the bag, on the pocket it was last left at. "
@@ -1309,6 +1311,8 @@ class Actions:
             raise ActionError(f"you have no {' '.join(args)!r}. What you can "
                               f"use in here: {', '.join(usable[:12]) or 'nothing'}")
         name, entry = hit
+        if entry["pocket"] == "poke_balls":
+            self._refuseOwnedFoe(obs)
         if entry["pocket"] == "key_items":
             raise ActionError(f"{name} is a key item - the game will not let you "
                               f"use one during a battle")
@@ -1388,13 +1392,20 @@ class Actions:
                 return left
             self._gameSleep(BAG_SPENT_POLL)
 
-    def _safariThrow(self, args: list) -> str:
+    @staticmethod
+    def _refuseOwnedFoe(obs: Observation):
+        if obs.foeOwned:
+            raise ActionError(f"no ball thrown: you already have a {obs.foeSpecies.upper()}, and one of each is enough")
+
+    def _safariThrow(self, obs: Observation, args: list) -> str:
         """A Safari battle has no bag: `bag` picks BALL, BAIT or ROCK off its menu."""
         hit = _bestMatch(" ".join(args), list(SAFARI_ACTIONS)) if args else None
         if hit is None:
             raise ActionError("a Safari battle has no bag, only BALL, BAIT, ROCK and RUN: `bag safari ball`, "
                               "`bag bait` or `bag rock`")
         name, slot = hit
+        if slot == ACTION_FIGHT:
+            self._refuseOwnedFoe(obs)
         self._chooseAction(slot)
         return f"picked {name} on the Safari battle menu"
 

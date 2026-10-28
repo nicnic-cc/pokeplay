@@ -65,7 +65,7 @@ The report's blocks, in order. A block shows only when it has something to say.
 4. What covers the screen, if anything: the naming keyboard, a full-screen menu, a text box quoted word for word, a YES/NO question or a list menu.
 5. What the last closed text box said, for 5 turns.
 6. Where you are: map, tile, money and badges, or the battle. Standing on a warp, which the grid's `@` hides: what it is, where it leads and the step that takes it. In the Safari Zone, its steps and balls left.
-7. In battle: a damage table for each move, the calculator's pick, whether the foe is one to catch, the party and the bag. When a new move is offered, a block for that replaces the table. A Safari battle shows its own menu instead.
+7. In battle: a damage table for each move, the calculator's pick, whether the foe is one to catch or a species already caught, the party and the bag. When a new move is offered, a block for that replaces the table. A Safari battle shows its own menu instead.
 8. On the map: the screen as a text grid of tiles, the people and things near you, and the party. Then healing advice, the nearest places to walk to, and an unfinished walk.
 9. NOTE: the harness's warnings, such as a repeated action, a stuck model or a loaded save.
 10. The last 6 actions of this context with their results. In battle, also the last 3 from the map.

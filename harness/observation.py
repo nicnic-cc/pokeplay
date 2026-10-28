@@ -109,6 +109,7 @@ class Observation:
     foeSpecies: str = ""                # who is across from us, in battle
     trainerBattle: bool = False         # more than one enemy Pokemon: not wild
     foeFainted: bool = False            # in battle, the foe across from us is at 0 HP
+    foeOwned: bool = False              # a wild foe of a species the Pokedex marks caught
     foeCount: int = 0                   # a trainer's Pokemon, the balls the game shows
     foeLeft: int = 0                    # ...of those, how many can still fight
     sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
@@ -182,7 +183,7 @@ class Observation:
             pass
         elif self.inBattle and self.safariBattle:
             # No damage table, party or bag: none of them takes part, and `use` would throw a ball.
-            blocks.append(self._safariBlock())
+            blocks += [self._safariBlock(), self._ownedFoe()]
         elif self.inBattle:
             blocks.append(self.battleReport)
             if self.trainerBattle:
@@ -198,7 +199,7 @@ class Observation:
             # the one we came to catch the two blocks disagree - the calculator
             # is advice for winning a fight, and winning this one loses the
             # Pokemon. The one that has to be believed goes last and says so.
-            blocks.append(self._pursuitBlock(cfg))
+            blocks += [self._pursuitBlock(cfg), self._ownedFoe()]
             # The party matters in battle too - `switch` is only a real option
             # if the model can see what else is alive and how healthy it is.
             blocks.append(self._party())
@@ -292,6 +293,13 @@ class Observation:
             "  `bag bait`: it is less likely to run away, and harder to catch.",
             "  `bag rock`: it is easier to catch, and more likely to run away.",
             "  `run` leaves the battle. The foe may run away after any turn."])
+
+    def _ownedFoe(self) -> str:
+        if not self.foeOwned:
+            return ""
+        leave = "`run`, and look for one you do not have" if self.safariBattle else "Win the fight or `run`"
+        return (f"YOU ALREADY HAVE A {self.foeSpecies.upper()}\n  The Pokedex marks it caught, and one of each is "
+                f"enough, so a ball thrown at it is refused. {leave}.")
 
     def _menuBlock(self) -> str:
         name, leave = FIELD_MENUS.get(self.menuScreen, ("", ""))

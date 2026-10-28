@@ -171,6 +171,7 @@ from battle_ram import (
     medicineNeed,  # noqa: F401
     medicineTargets,  # noqa: F401
     nextFoe,
+    ownedSpecies,
     partyMenuLine,  # noqa: F401
     partySubmenu,
     ramBox,
@@ -824,6 +825,8 @@ class PlayerAI:
             # trainer reading as wild is the harmless direction to be wrong in:
             # the ball fails once and the model learns what it is fighting.
             obs.trainerBattle = int(state.get("enemy_party_count") or 0) > 1
+            obs.foeOwned = (not obs.trainerBattle and not obs.foeFainted
+                            and enemy.get("species_id") in ownedSpecies(self.client))
             foes = state.get("enemy_party") or []
             obs.foeCount = len(foes)
             obs.foeLeft = sum(1 for pk in foes if int(pk.get("hp") or 0) > 0)
@@ -1272,7 +1275,7 @@ class PlayerAI:
             return
 
         # A hunt is for a Pokemon you do not have. Asking to catch one already
-        # in the party is not a second hunt - it is the objective's own advice
+        # owned is not a second hunt - it is the objective's own advice
         # being followed ("`catch <species>` walks to grass holding that species
         # and paces until something appears" is how the training objectives tell
         # the model to go find a wild battle). Reading that as a commitment is
@@ -1280,7 +1283,7 @@ class PlayerAI:
         # turns, with every unrelated wild battle interrupted to say so. The
         # walk still happens - it is a good way to find a fight - but nothing is
         # remembered, so nothing nags.
-        if verb == "catch" and self._countInParty(state, target):
+        if verb == "catch" and self._owns(state, target):
             self._clearPursuit()
             return
 
@@ -1338,15 +1341,10 @@ class PlayerAI:
             return
         # One is enough. A hunt cannot be for a second copy of something,
         # because nothing tells a second copy apart from a training run through
-        # the same grass - and if the model really does want another, `bag poke
-        # ball` is right there in the battle it is already standing in.
-        #
-        # Only the party is checked, because only the party is in GAME_STATE. A
-        # Pokemon caught with six already in the party goes to the PC and never
-        # shows up here, which leaves the hunt running until it times out.
+        # the same grass.
         if (self.pursuit.verb == "catch"
-                and self._countInParty(state, self.pursuit.target)):
-            print(f"pursuit: a {self.pursuit.target} is in the party - "
+                and self._owns(state, self.pursuit.target)):
+            print(f"pursuit: a {self.pursuit.target} is owned - "
                   f"hunt complete.")
             self.memory.note(f"caught a {self.pursuit.target}", self.turn)
             self._clearPursuit()
@@ -1356,13 +1354,11 @@ class PlayerAI:
                   f"{self.cfg.pursuitTimeout} turns.")
             self._clearPursuit()
 
-    @staticmethod
-    def _countInParty(state: dict, species: str) -> int:
-        if not species:
-            return 0
+    def _owns(self, state: dict, species: str) -> bool:
+        """In the party or caught by the Pokedex: a Pokemon caught with six in the party goes to the PC."""
         want = _norm(species)
-        return sum(1 for mon in (state.get("party") or [])
-                   if _norm(mon.get("species", "")) == want)
+        held = [mon.get("species", "") for mon in state.get("party") or []] + list(ownedSpecies(self.client).values())
+        return bool(want) and any(_norm(name) == want for name in held)
 
     def _fillBattle(self, obs: Observation, state: dict):
         snap = Snapshot.capture(_CachedState(state))

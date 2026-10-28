@@ -1,4 +1,5 @@
-"""The Safari Zone: its battle menu (BALL, BAIT, ROCK, RUN) and its steps left on the map.
+"""The Safari Zone: its battle menu (BALL, BAIT, ROCK, RUN), no ball at a species already caught, and its steps left
+on the map.
 
 No state reaches the Safari Zone, so these set its flag and counts by POKE, which makes any wild battle a Safari
 battle (pokefirered BattleSetup_StartWildBattle). tests/states/safari_battle_start is tests/states/moon_b2f_hm01 with
@@ -9,10 +10,13 @@ import struct
 
 import player_ai
 import pytest
+from battle_ram import DEX_OWNED
+from offmap import SAVE_BLOCK2_PTR
 from one_turn import loadState, newPlayer, play
 from pathfinder import Pathfinder, safariMap
 
 SAVE_BLOCK1, FLAGS_AT, FLAG_SYS_SAFARI_MODE = 0x03005008, 0xEE0, 0x800
+PARAS = 46  # its species id and national dex number
 
 
 def safariOn(client, steps: int, balls: int = 30):
@@ -56,6 +60,16 @@ def test_bag_picks_its_line_on_the_safari_menu(ai, words, slot, thrown):
     result = play(ai, ["bag", *words.split()])
     assert ai.client.peek(player_ai.BATTLE_CURSORS, 1)[0] == slot, result
     assert player_ai.safariCounts(ai.client)["balls"] == before - thrown, result
+
+
+def test_a_ball_at_a_species_already_caught_is_refused(ai):
+    """The model threw a Safari Ball at a second NIDORINO two turns after catching one (run turn 14016)."""
+    at = struct.unpack("<I", ai.client.peek(SAVE_BLOCK2_PTR, 4))[0] + DEX_OWNED + (PARAS - 1) // 8
+    ai.client.send(f"POKE|{at:08X}|{ai.client.peek(at, 1)[0] | 1 << (PARAS - 1) % 8:02x}")
+    assert "YOU ALREADY HAVE A PARAS" in ai.observe().render(ai.cfg, ai.history)
+    before = player_ai.safariCounts(ai.client)["balls"]
+    result = play(ai, ["bag", "safari", "ball"])
+    assert "already have a PARAS" in result and player_ai.safariCounts(ai.client)["balls"] == before, result
 
 
 def test_run_leaves_a_safari_battle(ai):
