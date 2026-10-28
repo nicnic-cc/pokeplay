@@ -798,6 +798,30 @@ class Memory:
     def visited(self) -> set:
         return set(self.data.get("visited", []))
 
+    def arrive(self, arrivals) -> None:
+        """Count each (planner map name, tile) the player walked onto, for the current objective only: a new
+        objective starts at zero. Kept like "visited", across a restart and a Load, dropped with a new save."""
+        record = self._arrived()
+        for name, tile in arrivals:
+            at = record["at"].setdefault(mapKey(name), {})
+            key = f"{tile[0]},{tile[1]}"
+            at[key] = at.get(key, 0) + 1
+        if arrivals:
+            self.save()
+
+    def arrivals(self, key: str) -> dict:
+        """{(col, row): times} the current objective arrived on the map "bank-number" (mapKey)."""
+        record = self.data.get("arrived") or {}
+        if record.get("objective") != self.data.get("objective_id"):
+            return {}
+        return {tuple(map(int, k.split(","))): n for k, n in record["at"].get(key, {}).items()}
+
+    def _arrived(self) -> dict:
+        record = self.data.get("arrived")
+        if not record or record.get("objective") != self.data.get("objective_id"):
+            record = self.data["arrived"] = {"objective": self.data.get("objective_id"), "at": {}}
+        return record
+
     def failedMove(self, where: str, command: str, turn: int) -> dict | None:
         """The failure record of `command` started on map `where` ("bank-number"), unless FAIL_TURNS old:
         a person moves, a boulder is pushed, so an old failure may not hold."""

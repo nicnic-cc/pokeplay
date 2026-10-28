@@ -754,10 +754,12 @@ class PlayerAI:
 
         # Objectives first: the current one decides which destinations are worth
         # showing, so it has to be settled before the survey is filtered.
-        passed = self.nav.takeEntered()
-        obs.objectiveText = self._objectiveBlock(state, passed)
+        entered = self.nav.takeEntered()
+        obs.objectiveText = self._objectiveBlock(state, [e.map for e in entered])
         if self.memory is not None:  # after the sync, which drops the record on a new save
-            self.memory.visit(n for n in passed if mapKey(n) != f"{INTRO_RAM[0]}-{INTRO_RAM[1]}")  # a real map too
+            real = [e for e in entered if mapKey(e.map) != f"{INTRO_RAM[0]}-{INTRO_RAM[1]}"]  # a real map too
+            self.memory.visit(e.map for e in real)
+            self.memory.arrive([(e.map, e.tile) for e in real if e.walked])  # after the sync, which sets the objective
             obs.visited = self.memory.visited()
         objective = (self.book.current(self.memory)
                      if self.cfg.useObjectives else None)
@@ -814,6 +816,8 @@ class PlayerAI:
                     obs.hidden = len(found) - len(kept)
                     found = kept
                 obs.destinations = self._keepOwnExits(found, obs.fix["mapName"])
+                if objective is not None:
+                    self._markTaken(obs.destinations, self.nav.inferCapabilities(state))
                 self._markObjectiveTrainer(obs.destinations, objective, obs.fix, state)
             ram = self.nav._ramPos(state)
             people = npcs.read(self.nav.client, ram)
@@ -1019,6 +1023,16 @@ class PlayerAI:
                      and len(_parts(self.nav.pf, e["map"], [tuple(left), tuple(e["tile"])], caps)) == 1)
             if leaves or lands:
                 e["back"] = True
+
+    def _markTaken(self, found: list, caps) -> None:
+        """Set "taken" on each exit: how often this objective arrived in the part of its map the exit lands in, by
+        the same same-part test as _markWayBack. Kept out of the name, which goto matches."""
+        if self.memory is None:
+            return
+        for e in found:
+            if e.get("category") == EXIT_CATEGORY:
+                e["taken"] = sum(n for tile, n in self.memory.arrivals(mapKey(e["map"])).items()
+                                 if len(_parts(self.nav.pf, e["map"], [tile, tuple(e["tile"])], caps)) == 1)
 
     def _keepOwnExits(self, found: list, curMap: str) -> list:
         """Put this map's own exits first and mark them "own", which _places lists past destinationLimit: nearer

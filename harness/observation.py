@@ -61,6 +61,14 @@ EXIT_CATEGORY = "exit"
 NOT_BEEN = " (not been there yet)"  # an exit to a map not in Memory.visited
 
 
+def takenMark(count: int, notBeen: bool = False) -> str:
+    """What an exit line ends with after NOT_BEEN: how often the player arrived in its part of the map during this
+    objective. A line that already says it is a map not been to leaves "not taken yet" off."""
+    if count:
+        return f"  taken {count} {'time' if count == 1 else 'times'} on this objective"
+    return "" if notBeen else "  not taken yet"
+
+
 @dataclass
 class Observation:
     turn: int
@@ -630,8 +638,9 @@ class Observation:
                 back = ", the way you came in" if e.get("back") else ""
                 new = (NOT_BEEN if self.visited is not None and e["category"] == EXIT_CATEGORY
                        and mapKey(e["map"]) not in self.visited else "")  # never in name: goto matches it
+                taken = takenMark(e["taken"], bool(new)) if e.get("taken") is not None else ""
                 lines.append(f"  {e['steps']:>4} steps  {e['name']}  "
-                             f"[{e['category']}{back}] on {e['map']}{new}")
+                             f"[{e['category']}{back}] on {e['map']}{new}{taken}")
             body = "\n".join(lines)
         # Say that something was withheld and why. Silently shortening the list
         # would leave the model wondering where the lab went and arguing with

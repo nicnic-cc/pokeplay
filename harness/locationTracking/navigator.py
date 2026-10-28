@@ -37,6 +37,7 @@ import os
 import struct
 import sys
 import time
+from typing import NamedTuple
 
 import boulders
 from locationTracker import LocationTracker
@@ -179,6 +180,13 @@ WARP_LOCK = 3.0          # Rocket Hideout B1F's arrival holds the controls 1.8 s
 DOOR_WAIT = 2.0
 
 
+class Entered(NamedTuple):
+    """A map a fix landed on: the tile it first landed on, and whether the player came from another map."""
+    map: str
+    tile: tuple
+    walked: bool
+
+
 class Navigator:
     def __init__(self, host='127.0.0.1', port=54321, connect=True,
                  pathfinder=None, tracker=None, client=None):
@@ -198,7 +206,7 @@ class Navigator:
         # for the places list's way back
         self.cameIn = None
         # Every map a fix landed on since the walkthrough last took them (takeEntered): one command can cross a town.
-        self.entered = []
+        self.entered: list[Entered] = []
         # (map, tile) -> direction that crosses it: each ROM warp's press, else _enterWarp guesses it
         self._warpEntry = {(name, tuple(c["fromTile"])): c["press"]
                            for name, conns in self.pf.connections.items() for c in conns if "press" in c}
@@ -326,7 +334,7 @@ class Navigator:
         self.warpStack, self.cameIn, self.facing, self.entered = [], None, None, []
         self._lastMap = self._lastTile = None
 
-    def takeEntered(self) -> list:
+    def takeEntered(self) -> list[Entered]:
         """The maps entered since the last call, emptied."""
         entered, self.entered = self.entered, []
         return entered
@@ -335,7 +343,8 @@ class Navigator:
         """Maintain the warp stack across shared-interior entries/exits."""
         if mapName == self._lastMap:
             return
-        self.entered.append(mapName)
+        # The first fix after a start or a Load is no step onto the map: counted as one, a Load would add an arrival.
+        self.entered.append(Entered(mapName, tile, self._lastMap is not None))
         if self._lastMap is not None:
             self.cameIn = {"map": mapName, "tile": tile, "from": self._lastMap, "left": self._lastTile}
         if (mapName in self.sharedInteriors and self._lastMap is not None
