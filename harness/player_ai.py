@@ -612,11 +612,6 @@ class PlayerAI:
         # trick is the one assumption in here the game could still surprise us
         # on, so it gets verified against the PP that actually moved.
         self._pendingMove = None
-        # Same idea for `bag <item>`, checked against the quantity that actually
-        # left the bag. The pocket row is blind in the same way the move cursor
-        # is, and one honest "that did not happen" beats a model rereading a
-        # screenshot for evidence of a ball it never threw.
-        self._pendingItem = None
         # And for `forget`, which has no undo at all - see _checkPendingForget.
         self._pendingForget = None
         # The ROM's move table and learnsets, for the level-up prompt. Optional
@@ -851,7 +846,6 @@ class PlayerAI:
         obs.balls = _ballCount(state)
 
         obs.note = " ".join(n for n in (self._checkPendingMove(state, inBattle),
-                                        self._checkPendingItem(state, inBattle),
                                         self._checkPendingForget(state),
                                         self._repeatAlert(),
                                         self._failNote) if n)
@@ -1481,29 +1475,6 @@ class PlayerAI:
                 f"menu cursor was not where the harness expected. Re-check the "
                 f"move list before attacking again.")
 
-    def _checkPendingItem(self, state: dict, inBattle: bool) -> str:
-        """Confirm an item we picked out of the bag actually left the bag.
-
-        Every item worth using in a battle is spent by using it - a thrown ball
-        is gone whether or not it caught anything, a drunk Potion is gone - so
-        the quantity is the one witness to whether those taps did what they
-        looked like they did. Only checked while the battle is still running:
-        if it ended, something obviously happened, and the likeliest something
-        is that the ball worked.
-        """
-        pending, self._pendingItem = self._pendingItem, None
-        if not pending or not inBattle:
-            return ""
-        pocket = ((state.get("bag") or {}).get(pending["pocket"])) or []
-        now = next((int(e.get("quantity") or 0) for e in pocket
-                    if e.get("name") == pending["name"]), 0)
-        if now < pending["quantity"]:
-            return ""      # one of them is gone: it was used
-        return (f"you still have {now} {pending['name']} - none was used, so "
-                f"those taps did not land where the harness expected and the "
-                f"bag may still be open on screen. `press b` to close it, then "
-                f"try again.")
-
     # ---- one turn ---------------------------------------------------------
 
     def step(self) -> dict:
@@ -1591,10 +1562,6 @@ class PlayerAI:
                         "pp": {m["name"]: m["pp"] for m in active.get("moves", [])},
                     }
             outcome = self.actions.execute(verb, args)
-            # `bag` works out the item and its quantity itself while matching
-            # the name, so it hands the baseline back rather than being asked
-            # to compute it twice.
-            self._pendingItem = self.actions.lastItem
             # Same arrangement for `forget`: the action knows which move it
             # aimed at, and next turn checks the party rather than trusting it.
             self._pendingForget = self.actions.lastForget

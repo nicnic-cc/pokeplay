@@ -138,6 +138,8 @@ PAGE_TURN_WAIT = 2.5
 AUTO_A_PRESSES = 12  # per command; past it the page is the model's
 NURSE = 64  # her sprite: every object in the ROM drawn with it runs the one healing script (call 0x081A65CC)
 BACK_OUT_PRESSES = 4  # B taps a battle command spends: messages, then menus (summary, party menu, back to the action menu)
+BAG_SPENT_WAIT = 5.0  # the game takes the item out at once after the last tap (measured 0.05 s): this is only the cap for a miss
+BAG_SPENT_POLL = 0.25
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
@@ -198,9 +200,6 @@ class Actions:
         self.lastTarget = ""
         self.lastStatus = ""
         self.lastRefused: tuple | None = None  # (map, tile, direction) the walk ended refused at, for sameRefusal
-        # Likewise for `bag <item>`: what it took out, and how many there were
-        # before it did, so the next turn can check one actually left the bag.
-        self.lastItem: dict | None = None
         self.itemEffects: dict | None = None  # readItemEffects, on the first bag
         # And for `forget`: which move was deleted and which arrived, checked
         # next turn against the moves the Pokemon actually has. This is the one
@@ -1273,9 +1272,8 @@ class Actions:
         open, because it cannot: no address the harness knows reports the bag,
         and asking the screenshot is the question the model is already getting
         wrong. Instead it always opens from the action menu, after backing out
-        to it (_requireActionMenu), and the quantity check next turn
-        (PlayerAI._checkPendingItem) says plainly if the taps landed somewhere
-        unexpected.
+        to it (_requireActionMenu), and the bag count after the taps says
+        plainly if they landed somewhere unexpected (_bagLeft).
         """
         obs = self._requireBattle()
         if obs.safariBattle:
@@ -1356,10 +1354,14 @@ class Actions:
             if target is not None:
                 self._menuTap("DOWN", self._battleMenuRow(target))
             self._menuTap("A")
-        # Recorded for the next observation to check against, the same way `use`
-        # is checked against the PP that actually moved.
-        self.lastItem = {"name": name, "pocket": entry["pocket"],
-                         "quantity": entry["quantity"]}
+        # Every battle item is spent by using it, so the count is the one witness that the taps landed. Said in
+        # this result: a check a turn later came after the model had already believed "used it".
+        left = self._bagLeft(entry, name)
+        if left >= entry["quantity"]:
+            return (f"you still have {left} {name} - none was used, so those taps "
+                    f"did not land where the harness expected and the bag may "
+                    f"still be open on screen. `press b` to close it, then try "
+                    f"again.")
         if target is not None:
             pk = (obs.state.get("party") or [])[target]
             return (f"took {name} out of the {entry['label']} pocket and used "
@@ -1372,6 +1374,16 @@ class Actions:
                 f"{entry['itemIndex'] + 1} down the list). An item from the "
                 f"ITEMS pocket goes to the Pokemon in battle. Check the next "
                 f"screenshot: a text box may need A.")
+
+    def _bagLeft(self, entry: dict, name: str) -> int:
+        """How many of an item are in the bag once the game has taken the one used, or what is there at BAG_SPENT_WAIT."""
+        gone = self._gameDeadline(BAG_SPENT_WAIT)
+        while True:
+            pocket = (self.client.game_state().get("bag") or {}).get(entry["pocket"]) or []
+            left = next((int(e.get("quantity") or 0) for e in pocket if e.get("name") == name), 0)
+            if left < entry["quantity"] or gone():
+                return left
+            self._gameSleep(BAG_SPENT_POLL)
 
     def _safariThrow(self, args: list) -> str:
         """A Safari battle has no bag: `bag` picks BALL, BAIT or ROCK off its menu."""
@@ -1740,7 +1752,7 @@ class Actions:
         if method is None:
             raise ActionError(f"unknown command {verb!r}")
         self._requireContext(verb)
-        self.lastTarget, self.lastStatus, self.lastItem = "", "", None
+        self.lastTarget, self.lastStatus = "", ""
         self.lastForget, self.battleSaid, self.autoPresses = None, [], 0
         before, page, fought = self._battleText(), self._battlePage(), self._inBattle()
         try:

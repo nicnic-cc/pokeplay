@@ -171,7 +171,7 @@ class Runner(player_ai.Watcher):
         p.actions.looked.reset()
         p._failNote = ""
         p.memory.data.pop("failed", None)  # walks that failed after the save, or a world the save puts back
-        p._pendingMove = p._pendingItem = p._pendingForget = None
+        p._pendingMove = p._pendingForget = None
         p._clearPursuit()  # an unfinished goto from after the save
         p.nav.loaded()
         p.maps.loaded()
