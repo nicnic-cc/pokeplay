@@ -527,9 +527,9 @@ def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | Non
     if refused == "barrier":
         return f"hit a barrier: this edge can't be crossed going {direction}"
     if kind == WATER:
-        return "hit water: you can't cross it without Surf"
+        return "hit water"
     if kind == WATERFALL:
-        return "hit a waterfall: you can't climb it without Waterfall"
+        return "hit a waterfall"
     # A sign event never stops a step by itself: Silph Co's doors are open in the ROM, drawn shut by a load
     # script (setChanged), and walked through once opened.
     sign = signWords(rom, ram[0], ram[1]).get((x + dx, y + dy))
