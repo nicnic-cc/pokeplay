@@ -579,3 +579,22 @@ def test_aBallIsCrossedAsAPickupOnlyWhereItsGroundIsOpen(planner, maps):
         wrong += [(name, s, sorted(taken[s] - standing[s])) for s in sorted(taken) if taken[s] != standing[s]]
     assert not wrong, f"{len(wrong)} landings reach more exits once balls are taken, first: {wrong[:5]}"
     assert not crossed, f"{len(crossed)} steps onto a ball no pickup opens, first: {crossed[:5]}"
+
+
+def test_aCaveDoorLandingIsWhereTheGameWalksThePlayerOff(maps):
+    """MB_CAVE_DOOR (gates, cave mouths) walks the player one tile on the way they faced (pokefirered
+    Task_ExitNonAnimDoor). Aimed at the warp tile, `goto Route 12` stepped back into its gate (2026-10-28)."""
+    ids = {name: key for key, name in maps.names.items()}
+    left = []
+    for name in maps.connections:
+        for conn in maps.connections[name]:
+            if conn["type"] == "edge":
+                continue
+            layout = tiles._layout(maps.rom, *ids[conn["toMap"]])
+            x, y = conn["toTile"]
+            dx, dy = tiles.STEP[conn["press"]]
+            if layout[x, y][1] == rommaps.CAVE_DOOR and layout.get((x + dx, y + dy), (1, 0))[0] == 0:
+                left.append((name, conn["toMap"], (x, y)))
+    gate = [c["toTile"] for c in maps.connections["23-0-Route12_NorthEntrance_1F"] if c["fromTile"] == [5, 11]]
+    assert gate == [[14, 22]]
+    assert not left, f"{len(left)} landings on a cave door, e.g. {left[:5]}"
