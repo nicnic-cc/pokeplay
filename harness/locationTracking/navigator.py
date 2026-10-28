@@ -170,6 +170,7 @@ TURN_FRAMES = 4
 WARP_ENTRY = 1.2
 WARP_SETTLE = 1.0        # of "has the arrival animation finished yet"
 WARP_STILL = 0.1         # unmoved this long: the arrival animation has finished
+WARP_LOCK = 3.0          # Rocket Hideout B1F's arrival holds the controls 1.8 s after the player stands still
 # A door takes the step onto its tile, then changes the map ~1 s later, past
 # WARP_ENTRY: Pallet's house door changed the map 1.05 s after the step onto it.
 DOOR_WAIT = 2.0
@@ -583,7 +584,11 @@ class Navigator:
             if pos is None or pos != last:
                 last, still = pos, gametime.deadline(self.client, WARP_STILL)
             elif still():
-                return
+                break
+        # an arrival that starts a scene keeps the lock: that is the next report's to show
+        held = gametime.deadline(self.client, WARP_LOCK)
+        while self.controlsLocked() and not held():
+            time.sleep(SETTLE_DELAY)
 
     def _warpCandidates(self, mapName, tile):
         """Directions worth trying to cross a threshold, most likely first.

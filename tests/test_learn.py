@@ -1,8 +1,9 @@
 """Navigator._walk learns a step the game refused on ground the planner calls open: the next plan goes round it, and
 the learned step is dropped once the player is on another map. A tap swallowed once, as the first after a door, is
-not a wall.
+not a wall. A walk through a warp returns only once the arrival lets go of the controls.
 
-Runs in the box against the live emulator, from tests/states/bedroom.ss0 and game_corner_prize_noroute.ss0:
+Runs in the box against the live emulator, from tests/states/bedroom.ss0, game_corner_prize_noroute.ss0 and
+hideout_b1f_stairs.ss0:
 deploy/test-box.sh run tests/test_learn.py
 """
 
@@ -79,6 +80,28 @@ def test_the_first_step_out_of_a_door_is_not_learned_as_a_wall():
         gametime.sleep(n.client, 0.5)
         result = n.goToTile("3-6-CeladonCity", (39, 20))
         assert result["status"] == "arrived", result
+    finally:
+        if n.client is not None:
+            n.client.close()
+
+
+def test_a_walk_down_stairs_returns_once_the_arrival_lets_go():
+    """Rocket Hideout B1F's arrival from the Game Corner holds the controls 1.8 s past the position settling, so the
+    next report read it as a box (2026-10-28)."""
+    if not (STATES / "hideout_b1f_stairs.ss0").exists():
+        pytest.skip("no tests/states/hideout_b1f_stairs.ss0: a state from a played game, not remade")
+    BOX_STATES.mkdir(parents=True, exist_ok=True)
+    shutil.copy(STATES / "hideout_b1f_stairs.ss0", BOX_STATES / "test_hideout_stairs.ss0")
+    assert stateCommand("LOAD test_hideout_stairs") == "OK"
+    n = Navigator()
+    try:
+        gametime.sleep(n.client, 0.5)
+        for target in ("10-14-CeladonCity_GameCorner", "1-42-RocketHideout_B1F"):
+            here = n.locate()
+            assert here is not None
+            way = next(c for c in n.pf.connections[here["mapName"]] if c["toMap"] == target)
+            assert n.goToTile(way["toMap"], way["toTile"])["status"] == "arrived"
+            assert not n.controlsLocked(), f"held on arriving at {target}"
     finally:
         if n.client is not None:
             n.client.close()
