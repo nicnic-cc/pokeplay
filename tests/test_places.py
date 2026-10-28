@@ -353,3 +353,45 @@ def test_aMapNotListedIsNeverWalkedToByAMapNamedAfterIt(planner):
             wrong[asked] = reply
     assert checked
     assert not wrong, f"{len(wrong)} maps, e.g. {list(wrong.items())[:5]}"
+
+
+def test_onlyTheMapYouCameFromIsMarkedAsTheWayYouCameIn(planner):
+    """After arriving by any warp in the ROM, only lines to the map the player came from carry the mark. On Rocket
+    Hideout B1F, the lines to B3F and the Elevator got it too, as their walks pass back through the entry."""
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(
+        pf=planner, inferCapabilities=lambda _s: set(), warpStack=[], cameIn=None)))
+    arrivals = {}
+    for fromMap, conns in planner.connections.items():
+        for c in conns:
+            curMap, land = c.get("toMap"), tuple(c.get("toTile") or ())
+            if c.get("type") == "edge" or curMap not in planner.connections or not land or curMap == fromMap:
+                continue
+            arrivals[(curMap, land, fromMap)] = tuple(c["fromTile"])
+    wrong = []
+    with contextlib.redirect_stdout(io.StringIO()):
+        for (curMap, land, fromMap), left in sorted(arrivals.items()):
+            grid = planner.tileData[curMap]["tiles"]
+            beside = [(land[0] + dx, land[1] + dy) for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0))]
+            start = next(((x, y) for x, y in [land, *beside]
+                          if 0 <= y < len(grid) and 0 <= x < len(grid[0]) and grid[y][x] != player_ai.BLOCKED), land)
+            ai.nav.cameIn = {"map": curMap, "tile": land, "from": fromMap, "left": left}
+            found = player_ai.PlayerAI._exits(ai, {"mapName": curMap, "tile": start}, {}, [])
+            player_ai.PlayerAI._markWayBack(ai, found, curMap, set())
+            far = sorted(e["name"] for e in found if e.get("back") and e["map"] != fromMap)
+            if far:
+                wrong.append((curMap, land, fromMap, far))
+    print(f"{len(arrivals)} warps")
+    assert not wrong, f"{len(wrong)} of {len(arrivals)} warps mark a far map, e.g.\n" + "\n".join(map(str, wrong[:5]))
+
+
+def test_aPartOfTheMapYouCameFromThatTheEntryDoesNotLandInIsNotMarked(planner):
+    """On Rocket Hideout B1F, down from B2F's northeast part, the line to B2F's southeast part was marked too: its
+    walk leaves by the entry, then crosses B2F."""
+    curMap, fromMap = "1-42-RocketHideout_B1F", "1-43-RocketHideout_B2F"
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(
+        pf=planner, inferCapabilities=lambda _s: set(), warpStack=[],
+        cameIn={"map": curMap, "tile": (17, 2), "from": fromMap, "left": (28, 3)})))
+    with contextlib.redirect_stdout(io.StringIO()):
+        found = player_ai.PlayerAI._exits(ai, {"mapName": curMap, "tile": (17, 2)}, {}, [])
+    player_ai.PlayerAI._markWayBack(ai, found, curMap, set())
+    assert {e["name"] for e in found if e.get("back")} == {"Rocket Hideout B 2F, northeast part"}

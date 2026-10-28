@@ -1035,8 +1035,8 @@ class PlayerAI:
                     "found": plan["found"],
                     "steps": pf.surveySteps(plan) if plan["found"] else None,
                     "reason": plan["reason"],
-                    # the last tile here and the map the walk first steps onto, for _markWayBack
-                    "via": (tuple(path[cross - 1][1:]), path[cross][0]) if cross else None,
+                    # the last tile here, the map the walk first steps onto and the tile it lands on, for _markWayBack
+                    "via": (tuple(path[cross - 1][1:]), path[cross][0], tuple(path[cross][1:])) if cross else None,
                 })
             found = [e for e in entries if e["found"]]
             if len(found) > 1:
@@ -1045,19 +1045,24 @@ class PlayerAI:
         return results
 
     def _markWayBack(self, found: list, curMap: str, caps) -> None:
-        """Mark the exits that lead back: their walk leaves by the warp the player came in by, or they land in the
-        part of the last map the player left. Down a Rock Tunnel ladder, the ladder back up was the nearest exit,
-        and the model took it as the way on (run turn 11821). The part covers a room's second door."""
+        """Mark the exits to the map the player came from: their walk leaves by the warp the player came in by, or
+        they land in the part of it the player left. Down a Rock Tunnel ladder, the ladder back up was the nearest
+        exit, and the model took it as the way on (run turn 11821). A far map whose walk only passes back through
+        the entry is not the way back: Rocket Hideout B1F marked B3F and the Elevator."""
         came = self.nav.cameIn
         if not came or came["map"] != curMap:
             return
         tile, left = came["tile"], came.get("left")
         for e in found:
+            if e["map"] != came["from"]:
+                continue
             via = e.get("via")
             leaves = bool(via) and via[1] == came["from"] and abs(via[0][0] - tile[0]) + abs(via[0][1] - tile[1]) <= 1
-            lands = (left is not None and e.get("category") == EXIT_CATEGORY and e["map"] == came["from"]
+            lands = (left is not None and e.get("category") == EXIT_CATEGORY
                      and len(_parts(self.nav.pf, e["map"], [tuple(left), tuple(e["tile"])], caps)) == 1)
-            if leaves or lands:
+            # a walk that leaves by the entry, then crosses the map to another part of it, is not the way back
+            if lands or (leaves and (not e.get("part")
+                                     or len(_parts(self.nav.pf, e["map"], [via[2], tuple(e["tile"])], caps)) == 1)):
                 e["back"] = True
 
     @staticmethod
