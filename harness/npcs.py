@@ -46,6 +46,7 @@ class Person:
     prev: tuple[int, int]    # where they were a moment ago; the game blocks this tile too
     spawn: tuple[int, int]
     facing: str
+    movement: int | None = None  # MOVEMENT_TYPE_*, live: a script may change it (Pallet's sign lady)
 
 
 def parse(raw: bytes, bank: int, number: int) -> list[Person]:
@@ -62,7 +63,7 @@ def parse(raw: bytes, bank: int, number: int) -> list[Person]:
         sx, sy, x, y, px, py = struct.unpack_from("<6h", s, 0xC)
         people.append(Person(
             local, s[5], (x - COORD_BIAS, y - COORD_BIAS), (px - COORD_BIAS, py - COORD_BIAS),
-            (sx - COORD_BIAS, sy - COORD_BIAS), FACING.get(s[0x18] & 0xF, "?")))
+            (sx - COORD_BIAS, sy - COORD_BIAS), FACING.get(s[0x18] & 0xF, "?"), s[6]))
     return people
 
 

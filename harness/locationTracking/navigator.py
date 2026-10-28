@@ -100,10 +100,12 @@ BATTLE_SWIRL = 4.0
 
 BOX_STOP = ("an event or a person stopped you and a text box is up: read it with A, "
             "it may say what to do next")
-STANDING = ("someone is standing at {tile}: talk to them with A or go around "
-            "(they may move on)")
+STANDING = "someone is standing at {tile}: talk to them with A or go around"
+# what their movement type says now (rommaps.STANDING): a beaten grunt who faces down was pushed into 20 times
+MAY_MOVE, STAYS = " (they may move on)", " (they stay where they are)"
 CROWDED = ("people are in the way at {tiles}: wait for them to move, talk to them "
            "with A, or go another way")
+CROWDED_STILL = "people are in the way at {tiles}: talk to them with A or go another way" + STAYS
 
 # Presses allowed to talk a conversation out, and the pause between them. Mom
 # and the nurses run three or four pages around the healing animation, so a
@@ -916,7 +918,7 @@ class Navigator:
             self._forgetLearned(curMap)
 
             ram = self._ramPos(state)
-            crowd = set()
+            crowd, shift = set(), (0, 0)
             if ram:
                 shift = (curTile[0] - ram[2], curTile[1] - ram[3])
                 # a tree the walk can cut is planned through like the grid's, not routed round like a person
@@ -950,10 +952,11 @@ class Navigator:
                 if bare['found']:
                     blocked += 1
                     if blocked >= BLOCKED_LIMIT:
-                        return self._result(
-                            "stuck", description, steps,
-                            CROWDED.format(tiles=", ".join(
-                                str(t) for t in sorted(self._peopleOnPath(bare, curMap, crowd)))))
+                        hit = self._peopleOnPath(bare, curMap, crowd)
+                        there = {(x - shift[0], y - shift[1]) for x, y in hit}
+                        still = self._stay([p for p in npcs.read(self.client, ram) if {p.tile, p.prev} & there])
+                        return self._result("stuck", description, steps, (CROWDED_STILL if still else CROWDED).format(
+                            tiles=", ".join(str(t) for t in sorted(hit))))
                     gametime.sleep(self.client, PEOPLE_WAIT)
                     continue
             if not plan['found']:
@@ -1058,8 +1061,8 @@ class Navigator:
                     if there:
                         return self._result(
                             "stuck", description, steps,
-                            STANDING.format(tile=self._expectedTile(
-                                curTile, plan['directions'][0])))
+                            self._standing(self._expectedTile(curTile, plan['directions'][0]),
+                                           npcs.ahead(npcs.read(self.client, ram), ram, plan['directions'][0])))
                     return {**self._result(
                         "stuck", description, steps,
                         f"blocked {blocked}x heading {plan['directions'][0]} from "
@@ -1282,14 +1285,25 @@ class Navigator:
         ram = self._ramPos()
         fix = self.locate()
         if ram and fix and self._occupiedAhead(ram, direction):
-            said = STANDING.format(tile=self._expectedTile(tuple(fix["tile"]), direction))
             people = npcs.read(self.client, ram)
-            if who := npcs.ahead(people, ram, direction):
+            who = npcs.ahead(people, ram, direction)
+            said = self._standing(self._expectedTile(tuple(fix["tile"]), direction), who)
+            if who:
                 name = npcs.names(self, people, ram, fix)[who.localId]
                 said = (f"{name} is in the way at {who.tile}: check it with A or go around" if npcs.isThing(who)
                         else said.replace("someone", name, 1))
             return "stopped: " + said
         return (ram and tiles.blockedBy(ram, direction)) or "hit something solid"
+
+    @staticmethod
+    def _stay(people) -> bool:
+        """Whether people were read and each one's movement type keeps them in place."""
+        return bool(people) and all(p is not None and p.movement in rommaps.STANDING for p in people)
+
+    @classmethod
+    def _standing(cls, tile, who) -> str:
+        """The line for a person in the way at tile, who as npcs.ahead read them (None: not read)."""
+        return STANDING.format(tile=tile) + (STAYS if cls._stay([who]) else MAY_MOVE)
 
     def _expectedTile(self, tile, move):
         dc, dr = STEP_DELTA[move]
