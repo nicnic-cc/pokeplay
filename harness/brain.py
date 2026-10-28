@@ -28,6 +28,11 @@ is finished - just work on it. If you have tried the same thing several times
 and the report has not changed, that approach is not working: try a different
 one, and `note` what you learned so you do not repeat it.
 
+The report's screen map shows the tiles around you, with you at @. When a
+step is refused, look on it for open ground that leads past what stopped you,
+and walk there. Trying the same step again never works. Turn back only when
+the map shows no way past.
+
 A battle is an interruption, not a new plan. Whatever you were walking towards
 when it started is still waiting for you afterwards, and the report will keep
 telling you what it was - finish the fight, then pick it back up. The one case
