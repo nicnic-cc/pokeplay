@@ -9,6 +9,7 @@ import contextlib
 import fcntl
 import json
 import socket
+import sys
 import time
 import urllib.request
 
@@ -95,6 +96,14 @@ def liveGame(request):
             if astray:
                 api("/pause")  # the model must not play on from a test's game
             api("/release")  # resumes only if the runner was playing and nobody paused since: a test must not /pause
+
+
+@pytest.fixture(autouse=True)
+def romTilesUnchanged():
+    """An earlier test's RomMaps.show() leaves tiles' changed tiles set for the whole process, and a RomMaps built
+    after it bakes them into its blockedSteps and forced: a split run, one process per box, hides it."""
+    if tiles := sys.modules.get("tiles"):  # not imported yet: nothing set
+        tiles.setChanged({})
 
 
 @pytest.fixture
