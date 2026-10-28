@@ -27,5 +27,5 @@ def test_the_hideout_lift_is_reached_past_the_moon_stone():
     result = nav.goToTile(ELEVATOR, (2, 5))
 
     assert result["status"] == "arrived", result
-    assert nav.locate()["mapName"] == ELEVATOR
+    assert (nav.locate() or {}).get("mapName") == ELEVATOR
     assert _moonStones(ai.client.game_state()) == stones + 1

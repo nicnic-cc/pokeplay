@@ -30,7 +30,8 @@ def test_giovanni_is_listed_past_the_cap():
     ai = newPlayer()
     loadState(ai, "hideout_b4f_pacing")
     obs = ai.observe()
-    assert ai.book.current(ai.memory).trainer == "giovanni-hideout"
+    objective = ai.book.current(ai.memory)
+    assert objective is not None and objective.trainer == "giovanni-hideout"
     reachable = [e for e in obs.destinations if e["found"]]
     at = next(i for i, e in enumerate(reachable) if e.get("objective"))
     assert reachable[at]["name"] == "BOSS GIOVANNI" and at >= ai.cfg.destinationLimit
@@ -51,7 +52,7 @@ def test_every_objective_trainer_stands_on_some_map():
     pf._buildSemanticIndexes()
     carried, roster = {t for ids in pf.objectTrainers.values() for t in ids}, Roster.load()
     standing = {o.trainer for o in ObjectiveBook.load().objectives
-                if o.trainer and "ready_for" not in o.done and set(roster.get(o.trainer)["ids"]) & carried}
+                if o.trainer and "ready_for" not in o.done and set((roster.get(o.trainer) or {})["ids"]) & carried}
     wanted = {o.trainer for o in ObjectiveBook.load().objectives if o.trainer and "ready_for" not in o.done}
     assert wanted - standing == NO_STANDING_OBJECT
 
