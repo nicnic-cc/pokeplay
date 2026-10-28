@@ -156,6 +156,17 @@ INPUT_QUIET = 0.4  # the PC's menu starts its fade-in ~0.25 s after callback2 re
 # Pokemon to a trade NPC.
 MAX_PRESSES = 8
 
+def blockedWords(nav, fix: dict, state, entry: dict) -> str:
+    """"the way is blocked by a fossil at (13, 7)" when only object walls or drawn tiles shut the way from fix to
+    entry (RomMaps.blockers), else "". States the fact only, never what to do about it (decided 2026-10-24)."""
+    curMap = fix["mapName"]
+    found = rommaps.need().blockers(nav.pf, curMap, tuple(fix["tile"]), entry["map"], tuple(entry["tile"]),
+                                    capabilities=nav.inferCapabilities(state),
+                                    warpStack=nav.warpStack, interact=entry["interact"])
+    return "the way is blocked by " + " and ".join(
+        f"{label} at {tile}" + ("" if m == curMap else f" on {friendlyMapName(m)}")
+        for m, tile, label in found) if found else ""
+
 
 class Actions:
     """Executes one parsed command against the game.
@@ -861,18 +872,11 @@ class Actions:
                 for m, c, r, entryName in entries if entryName.lower() == name.lower()]
 
     def _blockedBy(self, entry: dict) -> str:
-        """"the way is blocked by a fossil at (13, 7)" when only object walls or drawn tiles shut the way to entry
-        (RomMaps.blockers), else "". States the fact only, never what to do about it (decided 2026-10-24)."""
+        """blockedWords from where this turn's report stands."""
         obs = self.observation
         if obs is None or obs.fix is None:
             return ""
-        curMap = obs.fix["mapName"]
-        found = rommaps.need().blockers(self.nav.pf, curMap, tuple(obs.fix["tile"]), entry["map"], tuple(entry["tile"]),
-                                   capabilities=self.nav.inferCapabilities(obs.state),
-                                   warpStack=self.nav.warpStack, interact=entry["interact"])
-        return "the way is blocked by " + " and ".join(
-            f"{label} at {tile}" + ("" if m == curMap else f" on {friendlyMapName(m)}")
-            for m, tile, label in found) if found else ""
+        return blockedWords(self.nav, obs.fix, obs.state, entry)
 
     def _onScreen(self):
         """follow.onScreen, each person named as this turn's PEOPLE NEAR YOU names them."""

@@ -111,6 +111,7 @@ from actions import (
     TURNED,  # noqa: F401
     YES_NO_LINES,  # noqa: F401
     Actions,
+    blockedWords,
 )
 from battle_ram import (
     ACTION_BAG,  # noqa: F401
@@ -798,7 +799,7 @@ class PlayerAI:
                     obs.hidden = len(found) - len(kept)
                     found = kept
                 obs.destinations = self._keepOwnExits(found, obs.fix["mapName"])
-                self._markObjectiveTrainer(obs.destinations, objective)
+                self._markObjectiveTrainer(obs.destinations, objective, obs.fix, state)
             ram = self.nav._ramPos(state)
             people = npcs.read(self.nav.client, ram)
             met = self.actions.met
@@ -1021,10 +1022,10 @@ class PlayerAI:
         head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
         return head + rest[room:] + [e for e in found if not e["found"]]
 
-    def _markObjectiveTrainer(self, found: list, objective) -> None:
+    def _markObjectiveTrainer(self, found: list, objective, fix: dict | None = None, state=None) -> None:
         """Mark "objective" the places that are the objective's trainer, by ROM trainer id: _places lists them past
-        destinationLimit, untagged, or says no route reaches them. Giovanni, 130 steps away, was cut unsaid.
-        Not while the objective is to get ready for him: that would push a fight the party is not ready for."""
+        destinationLimit, untagged, or says no route reaches them, and what shuts the way ("blocked": blockedWords).
+        Giovanni, 130 steps away, was cut unsaid. Not while the objective is to get ready for him."""
         if objective is None or not objective.trainer or "ready_for" in objective.done:
             return
         ids = set((self.roster.get(objective.trainer) or {}).get("ids") or ())
@@ -1032,6 +1033,8 @@ class PlayerAI:
         for e in found:
             if e["kind"] == "object" and ids & set(trainers.get((e["map"], *e["tile"])) or ()):
                 e["objective"] = True
+                if fix is not None and not e["found"]:
+                    e["blocked"] = blockedWords(self.nav, fix, state, e)
 
     # ---- objectives -------------------------------------------------------
 

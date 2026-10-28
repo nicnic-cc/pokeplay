@@ -54,4 +54,6 @@ def test_the_hideout_barrier_is_named():
                     if m == B4F and name == "BOSS GIOVANNI")
     found = rommaps.need().blockers(pf, B3F, tuple(obs.fix["tile"]), B4F, giovanni,
                                     capabilities=ai.nav.inferCapabilities(obs.state), warpStack=[], interact=True)
-    assert any(m == B4F and 17 <= x <= 18 and 12 <= y <= 13 for m, (x, y), _ in found), found
+    gate = [t for m, t, _ in found if m == B4F and 17 <= t[0] <= 18 and 12 <= t[1] <= 13]
+    assert len(gate) == 1, found  # one barrier drawn over four tiles is one thing
+    assert any(e.get("objective") and e.get("blocked") for e in obs.destinations), "the report names no blocker"

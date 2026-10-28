@@ -640,7 +640,8 @@ class Observation:
             body += f"\n  Not listed right now: {self.hiddenReason}"
         for e in self.destinations:
             if e.get("objective") and not e["found"]:
-                body += f"\n  Not listed: {e['name']} on {friendlyMapName(e['map'])}: no route there from here is known."
+                body += (f"\n  Not listed: {e['name']} on {friendlyMapName(e['map'])}: "
+                         f"{e.get('blocked') or 'no route there from here is known'}.")
         beyond = sum(1 for e in self.destinations if e.get("beyondSafari"))
         if beyond and self.safari:
             body += (f"\n  Not listed: {beyond} place(s) farther than the {self.safari['steps']} steps the Safari "

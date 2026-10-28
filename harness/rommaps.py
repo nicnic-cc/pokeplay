@@ -842,10 +842,11 @@ class RomMaps:
         by show()) lifted to its ground, and if that finds no way, with the drawn tiles lifted too. [] when neither
         plan finds a way. Mt Moon B2F's fossils shut the way north, and a model told only "no route found" wrote
         that the path was blocked and gave up. Rocket Hideout B4F's barrier, drawn by its load script, was never
-        named, and the model looked for another door."""
+        named, and the model looked for another door. Drawn tiles that touch, under one label, are one thing."""
         walls = [(name, (x, y), ground, label) for name, (x, y), ground, label in self.walls
                  if planner.tileData[name]["tiles"][y][x] != ground]
-        for lifted in (walls, walls + self._drawnShut(planner)):
+        drawn = self._drawnShut(planner)
+        for lifted in (walls, walls + drawn):
             painted = {(name, x, y): planner.tileData[name]["tiles"][y][x] for name, (x, y), _, _ in lifted}
             try:
                 for name, (x, y), ground, _ in lifted:
@@ -858,7 +859,15 @@ class RomMaps:
                 planner._reachCache.clear()
             if plan["found"]:
                 labels = {(name, *tile): label for name, tile, _, label in lifted}
-                return [(m, (x, y), labels[m, x, y]) for m, x, y in dict.fromkeys(plan["path"]) if (m, x, y) in labels]
+                shapes = {(name, *tile) for name, tile, _, _ in drawn}
+                out = []
+                for m, x, y in dict.fromkeys(plan["path"]):
+                    label = labels.get((m, x, y))
+                    if label and not ((m, x, y) in shapes and any(
+                            (n, *t) in shapes and n == m and said == label and abs(t[0] - x) + abs(t[1] - y) == 1
+                            for n, t, said in out)):
+                        out.append((m, (x, y), label))
+                return out
         return []
 
     @staticmethod
