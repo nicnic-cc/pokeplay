@@ -31,6 +31,9 @@ def planner() -> Pathfinder:
     maps = rommaps.RomMaps(str(roms[0]))
     pf = Pathfinder()
     pf.tileData, pf.connections = maps.tileData, maps.connections
+    # Pathfinder() built its graph from rommaps.need(), whose lifts show() marks shut in an earlier test's process
+    pf.mapGraph.clear()
+    pf._buildMapGraph()
     return pf
 
 
