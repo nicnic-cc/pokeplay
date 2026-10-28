@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/mGBA")]
 import gametime
 import player_ai
-from objectives import OBJECTIVES_FILE, Context, isSatisfied
+from objectives import OBJECTIVES_FILE, Context, ObjectiveBook, isSatisfied
 
 STATES, BOX_STATES = Path(__file__).parent / "states", Path("/data/states")
 SWITCHES = "the lock on his door opens when you find two switches"
@@ -76,3 +76,48 @@ def test_theSwitchSentenceGoesOnceTheDoorIsOpen(ai, state, shown):
     text = ai.observe().objectiveText
     assert "Beat Lt. Surge" in text
     assert (SWITCHES in text) == shown
+
+
+def _shown(objectiveId: str, setIds: set) -> str:
+    book = ObjectiveBook.load()
+    objective = book.at(book.indexOf(objectiveId))
+    return objective.detailText(Context({}, setFlags=set(setIds)))
+
+
+@pytest.mark.noemu
+def test_everyPartShowsWithNoFlagAndHidesWithAll():
+    """With no flag set every part shows, with all set only the plain text stays: the existing sweep cannot say so for decomp names."""
+    table = json.loads((REPO / "harness/flag_ids.json").read_text())
+    allIds = set(table["flags"].values()) | {i for ids in table["short"].values() for i in ids}
+    for objective in ObjectiveBook.load().objectives:
+        if not isinstance(objective.detail, list):
+            continue
+        plain = " ".join(p for p in objective.detail if isinstance(p, str))
+        warnings = io.StringIO()
+        with contextlib.redirect_stdout(warnings):
+            none = objective.detailText(Context({}, setFlags=set()))
+            everything = objective.detailText(Context({}, setFlags=allIds))
+        assert not warnings.getvalue(), (objective.id, warnings.getvalue())
+        assert none == " ".join(p if isinstance(p, str) else p["text"] for p in objective.detail), objective.id
+        assert everything == plain, objective.id
+
+
+@pytest.mark.noemu
+def test_theGhostSentenceGoesOnceARocketOnTheSeventhFloorIsBeaten():
+    """A trainer's flag stays set, and the stairs are only reachable once the ghost is calmed, which the game keeps in a var no until reads."""
+    flags = json.loads((REPO / "harness/flag_ids.json").read_text())["flags"]
+    ghost = "a ghost blocks the stairs"
+    assert ghost in _shown("rescue-mr-fuji", set())
+    for grunt in ("TRAINER_TEAM_ROCKET_GRUNT_19", "TRAINER_TEAM_ROCKET_GRUNT_20", "TRAINER_TEAM_ROCKET_GRUNT_21"):
+        text = _shown("rescue-mr-fuji", {flags[grunt]})
+        assert ghost not in text and "On the seventh floor beat the three Rockets" in text
+
+
+@pytest.mark.noemu
+def test_theCardKeySentenceGoesOnceTheLastDoorIsOpen():
+    """FLAG_SILPH_11F_DOOR is the door to Giovanni's room, set by the door's own script and cleared by none."""
+    flags = json.loads((REPO / "harness/flag_ids.json").read_text())["flags"]
+    key = "Open the locked doors with the Card Key"
+    assert key in _shown("beat-giovanni-silph", set())
+    text = _shown("beat-giovanni-silph", {flags["FLAG_SILPH_11F_DOOR"]})
+    assert key not in text and "Giovanni is with Silph's president" in text and "Beat Giovanni" in text

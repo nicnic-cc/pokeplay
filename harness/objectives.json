@@ -292,7 +292,11 @@
     {
       "id": "rescue-mr-fuji",
       "title": "Rescue Mr. Fuji at the top of the Pokemon Tower",
-      "detail": "Mr. Fuji is held by Team Rocket on the tower's top floor. Climb the tower: on the sixth floor a ghost blocks the stairs, and with the Silph Scope in your bag it shows itself as a MAROWAK. Beat it to calm it. On the seventh floor beat the three Rockets, then talk to Mr. Fuji.",
+      "detail": [
+        "Mr. Fuji is held by Team Rocket on the tower's top floor. Climb the tower:",
+        { "text": "on the sixth floor a ghost blocks the stairs, and with the Silph Scope in your bag it shows itself as a MAROWAK. Beat it to calm it.", "until": { "any": [{ "flag": "TRAINER_TEAM_ROCKET_GRUNT_19" }, { "flag": "TRAINER_TEAM_ROCKET_GRUNT_20" }, { "flag": "TRAINER_TEAM_ROCKET_GRUNT_21" }] } },
+        "On the seventh floor beat the three Rockets, then talk to Mr. Fuji."
+      ],
       "hint": "Heal before the climb. On each floor, `goto` the floor above when it shows in the list, up to 7F.",
       "completion": "the game records that you rescued Mr. Fuji",
       "done": { "flag": "FLAG_RESCUED_MR_FUJI" },
@@ -393,7 +397,8 @@
       "id": "beat-giovanni-silph",
       "title": "Beat Giovanni at the top of Silph Co.",
       "detail": [
-        "Giovanni is with Silph's president on the eleventh floor. Open the locked doors with the Card Key on your way up.",
+        "Giovanni is with Silph's president on the eleventh floor.",
+        { "text": "Open the locked doors with the Card Key on your way up.", "until": { "flag": "FLAG_SILPH_11F_DOOR" } },
         { "text": "Your rival waits on the seventh floor and battles you if you pass him.", "until": { "any": [{ "flag": "TRAINER_RIVAL_SILPH_SQUIRTLE" }, { "flag": "TRAINER_RIVAL_SILPH_BULBASAUR" }, { "flag": "TRAINER_RIVAL_SILPH_CHARMANDER" }] } },
         "Beat Giovanni, and Team Rocket leaves Saffron City."
       ],
