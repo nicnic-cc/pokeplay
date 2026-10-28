@@ -184,6 +184,7 @@ class Actions:
         # parser for something we already know exactly.
         self.lastTarget = ""
         self.lastStatus = ""
+        self.lastRefused: tuple | None = None  # (map, tile, direction) the walk ended refused at, for sameRefusal
         # Likewise for `bag <item>`: what it took out, and how many there were
         # before it did, so the next turn can check one actually left the bag.
         self.lastItem: dict | None = None
@@ -764,6 +765,8 @@ class Actions:
 
         where = self._whereNow()
         if outcome == "blocked":
+            if fix := self.nav.locate():
+                self.lastRefused = (fix["mapName"], tuple(fix["tile"]), direction)
             return (f"walked {walked} of {steps} tile(s) {direction}, then "
                     f"{self.nav.blockedBy(direction)}. {where}")
         return f"walked {walked} tile(s) {direction}. {where}"
@@ -1054,6 +1057,7 @@ class Actions:
         "blocked Nx heading X" gains what the tile ahead is, unless it is a plain wall.
         """
         self.lastStatus = str(result.get("status") or "")
+        self.lastRefused = result.get("refused")
         if (result.get("status") == "arrived" and result.get("steps") == 0
                 and result.get("reason") == "reached target"):
             return (f"{result['goal']}: you were already there, so nothing happened. Running it again does the same "
@@ -1704,6 +1708,7 @@ class Actions:
     # ---- dispatch ---------------------------------------------------------
 
     def execute(self, verb: str, args: list) -> str:
+        self.lastRefused = None  # before a refusal below, or the last command's step is counted again
         method = getattr(self, verb, None)
         if method is None:
             raise ActionError(f"unknown command {verb!r}")

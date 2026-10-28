@@ -1054,10 +1054,10 @@ class Navigator:
                             "stuck", description, steps,
                             STANDING.format(tile=self._expectedTile(
                                 curTile, plan['directions'][0])))
-                    return self._result(
+                    return {**self._result(
                         "stuck", description, steps,
                         f"blocked {blocked}x heading {plan['directions'][0]} from "
-                        f"{curMap} {curTile}")
+                        f"{curMap} {curTile}"), "refused": (curMap, tuple(curTile), plan['directions'][0])}
                 if not there:
                     self._learnStep(curMap, curTile, plan['directions'][0])
                 # The next plan starts from fresh people and, after a bump, a

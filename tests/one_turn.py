@@ -80,7 +80,7 @@ def play(ai: player_ai.PlayerAI, command: list[str]) -> str:
     result = ai._perform(verb, words, obs)
     ai._setPursuit(verb, words, result, obs.state)
     ai.history.append({"turn": ai.turn, "action": f"{verb} {' '.join(words)}".strip(), "result": result,
-                       "think": "", "inBattle": obs.inBattle})
+                       "think": "", "inBattle": obs.inBattle, "refused": ai.actions.lastRefused})
     gametime.sleep(ai.client, DELAY)
     return f"RESULT: {result}"
 

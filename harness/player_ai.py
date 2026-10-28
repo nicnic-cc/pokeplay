@@ -68,6 +68,7 @@ import struct
 import sys
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -330,8 +331,8 @@ class Config:
     # Doing the same thing this many times with the same result is the loop the
     # objectives are meant to break; say so in the prompt when it happens.
     repeatAlert: int = 3
-    # The same game words this many times in this many turns, whatever the
-    # commands: a search whose every answer is the same (sameAnswer).
+    # The same game words (sameAnswer) or the same refused step (sameRefusal)
+    # this many times in this many turns, whatever the commands.
     answerRepeats: int = 4
     answerWindow: int = 20
 
@@ -479,14 +480,33 @@ def sameAnswer(history: list, window: int, repeats: int) -> str:
     recent = history[-window:]
     said = [(e["action"], m.group(1)) for e in recent
             if not e.get("inBattle") and (m := _ANSWER.search(e.get("result") or ""))]
-    if not said:
-        return ""
-    words, count = max(((w, sum(q == w for _, q in said)) for _, w in said), key=lambda wc: wc[1])
+    words, count, by = _mostRepeated(said)
     if count < repeats:
         return ""
-    commands = len({a for a, q in said if q == words})
-    by = "the same command" if commands == 1 else f"{commands} different commands"
     return f"The game has answered {words} {count} times in your last {len(recent)} turns, to {by}."
+
+
+def sameRefusal(history: list, window: int, repeats: int) -> str:
+    """The fact that one step was refused repeats times or more in the last window turns, whatever the commands.
+
+    In the Game Corner `move right 1`, `move right 4`... bumped one slot machine 136 times: no two commands matched."""
+    recent = history[-window:]
+    refused = [(e["action"], e["refused"]) for e in recent if e.get("refused")]
+    step, count, by = _mostRepeated(refused)
+    if count < repeats:
+        return ""
+    mapName, tile, direction = step
+    return (f"A step {direction.lower()} from tile {tile} on {mapName} has been refused {count} times "
+            f"in your last {len(recent)} turns, to {by}.")
+
+
+def _mostRepeated(pairs: list) -> tuple:
+    """Of (command, outcome) pairs: the commonest outcome, its count, and how many commands gave it, as words."""
+    if not pairs:
+        return None, 0, ""
+    outcome, count = Counter(o for _, o in pairs).most_common(1)[0]
+    commands = len({a for a, o in pairs if o == outcome})
+    return outcome, count, "the same command" if commands == 1 else f"{commands} different commands"
 
 
 # The game's own line at a trainer battle's end (LeafGreen v1.1), kept whole in the result by the battle quote.
@@ -1071,7 +1091,8 @@ class PlayerAI:
                     f"row and nothing changed. Do something different - a "
                     f"different direction, a different command, or `note` what "
                     f"is blocking you.")
-        return self._oscillationAlert() or sameAnswer(self.history, self.cfg.answerWindow, self.cfg.answerRepeats)
+        return (self._oscillationAlert() or sameAnswer(self.history, self.cfg.answerWindow, self.cfg.answerRepeats)
+                or sameRefusal(self.history, self.cfg.answerWindow, self.cfg.answerRepeats))
 
     def _oscillationAlert(self) -> str:
         """Call out two commands undoing each other, turn after turn.
@@ -1476,7 +1497,7 @@ class PlayerAI:
         # filing it under the battle is how it disappears from the overworld
         # story it belongs to.
         entry = {"turn": self.turn, "action": command, "result": result,
-                 "think": think, "inBattle": obs.inBattle}
+                 "think": think, "inBattle": obs.inBattle, "refused": self.actions.lastRefused}
         self.history.append(entry)
         self.memory.data["turns_played"] = self.turn
         self.memory.data["last_action"] = command
