@@ -447,6 +447,8 @@ class RomMaps:
         self.moves = []  # (when, hide flag, map, ROM tile, ground, new tile, its ground, painted)
         self.triggers = []  # (whens, map, grid tile, ground): a step-on trigger that turns the player back
         self.scripted = []  # (when, (bank, number), tile, block): a load script's setmetatile, see show()
+        self.undecided = defaultdict(set)  # (bank, number) -> tiles a load script sets on something not read
+        self.kept = {}  # (bank, number) -> {tile: block}: the undecided tiles as the live map last had them, see show()
         self.fixed = set()  # (map, x, y) the grid paints other than its ROM tile (an object, a warp)
         self.warpTiles = set()  # (map, x, y) of each warp _map paints by its behaviour: show() paints it the same way
         # (map, tile) -> [(behaviour, crossing)] of each warp a load script changes: show() keeps a crossing in
@@ -557,8 +559,9 @@ class RomMaps:
         for x, y, collision, attr in tiles.romAttrs(self.rom, bank, number):
             grid[y][x] = _tileType(collision, attr)
         romGrid = [row[:] for row in grid]
-        self.scripted += [(when, (bank, number), tile, block)
-                          for tile, block, when in scriptTiles(self.rom, bank, number) if when is not None]
+        found = scriptTiles(self.rom, bank, number)
+        self.scripted += [(when, (bank, number), tile, block) for tile, block, when in found if when is not None]
+        self.undecided[bank, number] |= {tile for tile, _, when in found if when is None}
         layout = tiles._layout(self.rom, bank, number)
         for i, warp in enumerate(tiles.mapEvents(self.rom, bank, number)["warps"]):
             x, y = warp["tile"]
@@ -732,9 +735,14 @@ class RomMaps:
 
         Tiles a load script changes (scriptTiles()) are as it leaves them while their whens hold. live, ((bank,
         number), {tile: block}) from tiles.readLive, is the map the player is on: it replaces that map's scripted
-        tiles, since it also holds what a script changed mid-map or the game's C code. The rest paints over them."""
+        tiles, since it also holds what a script changed mid-map or the game's C code. The rest paints over them.
+        A tile a load script sets on something not read keeps, from other maps, the block the live map last had
+        there (kept), until the player is back or a Load (loaded()): else a plan walks to it again after each exit."""
         vars = vars or {}
-        shown = hidden, vars, live and (live[0], frozenset(live[1].items()))
+        if live and self.undecided.get(live[0]):
+            self.kept[live[0]] = {tile: live[1][tile] for tile in self.undecided[live[0]] if tile in live[1]}
+        shown = (hidden, vars, live and (live[0], frozenset(live[1].items())),
+                 frozenset((at, frozenset(blocks.items())) for at, blocks in self.kept.items()))
         if getattr(planner, "_romShown", None) == shown:
             return
         if not hasattr(planner, "_romIndex"):
@@ -743,6 +751,8 @@ class RomMaps:
         for when, at, tile, block in self.scripted:  # in the order the scripts run: a later one wins
             if holds(when, hidden, vars):
                 changes[at][tile] = block
+        for at, blocks in self.kept.items():
+            changes[at].update(blocks)
         if live:
             changes[live[0]] = live[1]
         tiles.setChanged(changes)
@@ -805,6 +815,10 @@ class RomMaps:
             lift["shut"] = not holds(lift["when"], hidden, vars)
         planner._romShown = shown
         planner._reachCache.clear()  # reach was flooded on the old grids
+
+    def loaded(self):
+        """A state was loaded: what the live map showed was in another game, so show() goes back to the ROM's blocks."""
+        self.kept.clear()
 
     def puzzle(self, planner, name) -> boulders.Puzzle:
         """The map's Strength puzzle as planner shows it now: its boulders lifted to their ground, and each floor

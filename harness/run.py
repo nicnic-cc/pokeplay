@@ -174,6 +174,7 @@ class Runner(player_ai.Watcher):
         p._pendingMove = p._pendingItem = p._pendingForget = None
         p._clearPursuit()  # an unfinished goto from after the save
         p.nav.loaded()
+        p.maps.loaded()
         done = []
         try:
             savedAt = datetime.fromtimestamp((self.states / f"{name}.ss0").stat().st_mtime)
