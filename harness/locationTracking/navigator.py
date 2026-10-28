@@ -1039,7 +1039,7 @@ class Navigator:
                 if 'cut' in caps and self._cutAhead(plan['directions'][0]):
                     blocked = 0
                     continue
-                if self._itemAhead(curMap, curTile, plan['directions'][0]):
+                if ram and self._itemAhead(curMap, curTile, plan['directions'][0], ram):
                     blocked = 0
                     continue
                 # walking off the water onto land needs nothing: the game drops the player off on the step
@@ -1182,13 +1182,12 @@ class Navigator:
         self._converse()  # "This tree looks like it can be CUT down!" alone: nobody here can
         return False
 
-    def _itemAhead(self, curMap, curTile, direction):
+    def _itemAhead(self, curMap, curTile, direction, ram):
         """Pick up the item ball one step toward direction, if the plan crosses one there (pokefirered
         Std_FindItem): A, "found X", "put X in the POCKET", and the ball goes. True once it is gone and its text
-        too. A full pocket leaves it, and the step counts as refused."""
+        too. A full pocket leaves it, and the step counts as refused. ram: the refused step left the player there."""
         ahead = self._expectedTile(curTile, direction)
-        ram = self._ramPos()
-        ball = ram and npcs.ahead(npcs.read(self.client, ram), ram, direction)
+        ball = npcs.ahead(npcs.read(self.client, ram), ram, direction)
         if not ball or ball.gfx != rommaps.ITEM_BALL or ahead not in ballsOf(self.pf.tileData.get(curMap, {})):
             return False
         self._tap('A')
