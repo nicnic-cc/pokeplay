@@ -798,6 +798,7 @@ class PlayerAI:
                     obs.hidden = len(found) - len(kept)
                     found = kept
                 obs.destinations = self._keepOwnExits(found, obs.fix["mapName"])
+                self._markObjectiveTrainer(obs.destinations, objective)
             ram = self.nav._ramPos(state)
             people = npcs.read(self.nav.client, ram)
             met = self.actions.met
@@ -1018,6 +1019,18 @@ class PlayerAI:
         room = max(self.cfg.destinationLimit - len(keep), 0)
         head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
         return head + rest[room:] + [e for e in found if not e["found"]]
+
+    def _markObjectiveTrainer(self, found: list, objective) -> None:
+        """Mark "objective" the places that are the objective's trainer, by ROM trainer id: _places lists them past
+        destinationLimit, untagged, or says no route reaches them. Giovanni, 130 steps away, was cut unsaid.
+        Not while the objective is to get ready for him: that would push a fight the party is not ready for."""
+        if objective is None or not objective.trainer or "ready_for" in objective.done:
+            return
+        ids = set((self.roster.get(objective.trainer) or {}).get("ids") or ())
+        trainers = self.nav.pf.objectTrainers
+        for e in found:
+            if e["kind"] == "object" and ids & set(trainers.get((e["map"], *e["tile"])) or ()):
+                e["objective"] = True
 
     # ---- objectives -------------------------------------------------------
 

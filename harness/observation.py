@@ -21,7 +21,7 @@ from battle_ram import (
     partyMenuLine,
 )
 from commands import COMMANDS, Command
-from matching import _norm
+from matching import _norm, friendlyMapName
 from objectives import mapKey
 from pursuit import Pursuit
 
@@ -609,7 +609,9 @@ class Observation:
                     "`move` to explore)")
         else:
             lines = ["PLACES YOU CAN WALK TO  (command: goto <name>)"]
-            for e in reachable[:max(limit, sum(1 for x in reachable if x.get("own")))]:
+            listed = reachable[:max(limit, sum(1 for x in reachable if x.get("own")))]
+            listed += [e for e in reachable[len(listed):] if e.get("objective")]
+            for e in listed:
                 back = ", the way you came in" if e.get("back") else ""
                 new = (NOT_BEEN if self.visited is not None and e["category"] == EXIT_CATEGORY
                        and mapKey(e["map"]) not in self.visited else "")  # never in name: goto matches it
@@ -621,6 +623,9 @@ class Observation:
         # its own memory; one sentence turns a missing option into information.
         if self.hidden and self.hiddenReason:
             body += f"\n  Not listed right now: {self.hiddenReason}"
+        for e in self.destinations:
+            if e.get("objective") and not e["found"]:
+                body += f"\n  Not listed: {e['name']} on {friendlyMapName(e['map'])}: no route there from here is known."
         beyond = sum(1 for e in self.destinations if e.get("beyondSafari"))
         if beyond and self.safari:
             body += (f"\n  Not listed: {beyond} place(s) farther than the {self.safari['steps']} steps the Safari "

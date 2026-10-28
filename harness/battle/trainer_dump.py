@@ -1,6 +1,6 @@
 """Builds the boss entries of trainers.json from the ROM's gTrainers, with no fight to capture.
 
-    python harness/battle/trainer_dump.py            # add the entries trainers.json lacks
+    python harness/battle/trainer_dump.py            # add the entries trainers.json lacks, and every entry's ids
     python harness/battle/trainer_dump.py --check    # compare every entry to the ROM, write nothing
 """
 
@@ -256,16 +256,24 @@ def build(tables: RomTables, key: str) -> dict:
             note += " Whichever starter you took he has " + ", ".join(dict.fromkeys(shared)) + "."
     if carried := tables.carried(anyId):
         note += " Carries " + ", ".join(f"{n} {item}" if n > 1 else item for item, n in Counter(carried).items()) + "."
-    entry = {"name": name, "where": where}
+    # the ROM trainer ids, every starter's for a rival: the places list finds the objective's trainer by them
+    entry = {"name": name, "where": where, "ids": [ids] if isinstance(ids, int) else list(ids.values())}
     if isinstance(ids, int):
         return {**entry, "note": note.strip(), "party": teams[ids]}
     return {**entry, "varies_by": "starter", "note": note.strip(), "parties": teams}
 
 
 def dumps(roster: dict) -> str:
-    """trainers.json as it has always been laid out: a move on one line."""
+    """trainers.json as it has always been laid out: a move on one line, and the ids."""
     text = json.dumps(roster, indent=2)
+    text = re.sub(r'"ids": \[([\d,\s]*)\]', lambda m: f'"ids": [{", ".join(re.findall(r"\d+", m[1]))}]', text)
     return re.sub(r'\{\s+"name": ("[^"]*"),\s+"pp": (\d+)\s+\}', r'{ "name": \1, "pp": \2 }', text) + "\n"
+
+
+def withIds(entry: dict, ids: list) -> dict:
+    """entry with the ROM's ids after its where, and everything else as it was: a captured team stays."""
+    head = {k: entry[k] for k in ("name", "where") if k in entry}
+    return {**head, "ids": ids, **{k: v for k, v in entry.items() if k not in head and k != "ids"}}
 
 
 def problems(tables: RomTables, roster: dict) -> list:
@@ -277,6 +285,8 @@ def problems(tables: RomTables, roster: dict) -> list:
             found.append(f"{key}: not in trainers.json")
         elif (roster[key].get("party"), roster[key].get("parties")) != (want.get("party"), want.get("parties")):
             found.append(f"{key}: differs from the ROM")
+        elif roster[key].get("ids") != want["ids"]:
+            found.append(f"{key}: ids differ from the ROM's")
         if isinstance(ids, int):
             continue
         for starter, tid in ids.items():
@@ -299,7 +309,8 @@ def main(argv: list) -> int:
         found = problems(tables, roster)
         print("\n".join(found) or f"{len(ENTRIES)} entries match the ROM.")
         return 1 if found else 0
-    merged = {key: roster.get(key) or build(tables, key) for key in ENTRIES}
+    merged = {key: withIds(roster[key], build(tables, key)["ids"]) if key in roster else build(tables, key)
+              for key in ENTRIES}
     TRAINER_FILE.write_text(dumps(merged), encoding="utf-8")
     print(f"{len(merged) - len(roster)} entries added, {len(merged)} in {TRAINER_FILE.name}.")
     return 0
