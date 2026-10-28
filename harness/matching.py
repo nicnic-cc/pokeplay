@@ -154,6 +154,15 @@ def friendlyMapName(mapName: str) -> str:
     return " ".join(name.split())
 
 
+MAP_ID = re.compile(r"\b\d+-\d+-[A-Za-z][A-Za-z0-9_]*")
+
+
+def friendlyIds(text: str) -> str:
+    """Every map id in `text` as its friendly name. Read as "3-30-Route12", Route 12 looked like somewhere else
+    to the model, and it kept asking to `goto Route 12` while standing on it."""
+    return MAP_ID.sub(lambda m: friendlyMapName(m.group()), text)
+
+
 def _parts(pf, mapName: str, landings: list, caps) -> list:
     """`landings` on mapName in groups, two in one group when each can walk to the other."""
     parts = []

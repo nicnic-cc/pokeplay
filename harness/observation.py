@@ -21,7 +21,7 @@ from battle_ram import (
     partyMenuLine,
 )
 from commands import COMMANDS, Command
-from matching import _norm, friendlyMapName
+from matching import _norm, friendlyIds, friendlyMapName
 from objectives import mapKey
 from pursuit import Pursuit
 
@@ -218,7 +218,7 @@ class Observation:
             blocks.append(self._history(history, cfg.historyLength))
             blocks.append(self._recall(history, cfg.recallLength))
         blocks.append(self._commandHelp())
-        return "\n\n".join(b for b in blocks if b)
+        return friendlyIds("\n\n".join(b for b in blocks if b))
 
     def _screenCovered(self) -> bool:
         """Something has taken the pad: a keyboard, or a text box.
