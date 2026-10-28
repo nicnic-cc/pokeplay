@@ -106,6 +106,14 @@ def romTilesUnchanged():
         tiles.setChanged({})
 
 
+@pytest.fixture(scope="module", autouse=True)
+def romMapsFresh():
+    """Every Pathfinder shares rommaps.need()'s grids, and show() painted them for an earlier file's game. Per file,
+    not per test: a file's planner and the RomMaps navigator calls must stay one, or lift marks miss the planner."""
+    if rommaps := sys.modules.get("rommaps"):  # not imported yet: nothing built
+        rommaps.load.cache_clear()
+
+
 @pytest.fixture
 def pageUnlocked(liveGame):
     """The page refuses save, load and presses while a test run has the emulator lock: let go of it for one test."""
