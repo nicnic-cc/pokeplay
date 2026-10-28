@@ -35,6 +35,8 @@ def _namedFlags() -> set:
 def test_everyConditionalPartCanShowAndHide():
     """Each part's `until` is read without a warning, holds with every named flag set and fails with none."""
     flags = _namedFlags()
+    table = json.loads((REPO / "harness/flag_ids.json").read_text())  # decomp names need the set ids, not the state's
+    allIds = set(table["flags"].values()) | {i for ids in table["short"].values() for i in ids}
     parts = [(o["id"], p) for o in json.loads(OBJECTIVES_FILE.read_text())["objectives"]
              for p in (o["detail"] if isinstance(o["detail"], list) else []) if isinstance(p, dict)]
     assert parts
@@ -42,8 +44,8 @@ def test_everyConditionalPartCanShowAndHide():
         assert part.get("text") and part.get("until"), (oid, part)
         warnings = io.StringIO()
         with contextlib.redirect_stdout(warnings):
-            held = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, True)}))
-            unheld = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, False)}))
+            held = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, True)}, setFlags=allIds))
+            unheld = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, False)}, setFlags=set()))
         assert not warnings.getvalue(), (oid, warnings.getvalue())
         assert held and not unheld, (oid, part["until"])
 
