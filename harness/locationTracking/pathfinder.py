@@ -128,6 +128,9 @@ TILE_COSTS = {
     LEDGE_DOWN: 1.0,       # one-way but cheap
     LEDGE_LEFT: 1.0,
     LEDGE_RIGHT: 1.0,
+    # An item ball a pickup clears (ballsOf): a few A presses through its text, so a route takes one only when no
+    # ball-free way is about as short.
+    ITEM: 21.0,
 }
 
 # Direction vectors
@@ -169,6 +172,12 @@ def forcedOf(info):
     """A map's ``forced`` tiles as {(col, row): what}: a spin arrow's way, "ice" or
     "stop" (tiles.forcedTiles). A map without the field has none."""
     return {(c, r): what for c, r, what in info.get('forced', ())}
+
+
+def ballsOf(info):
+    """A map's ``balls`` as {(col, row): ground}: the item balls a pickup clears, each with the tile type under it.
+    Optional; a map without the field has none."""
+    return {(int(k.split(',')[1]), int(k.split(',')[0])): g for k, g in info.get('balls', {}).items()}
 
 
 def encounterTilesFor(tiles, widthTiles, heightTiles, method, blockedSteps=(), forced=None):
@@ -619,13 +628,13 @@ class Pathfinder:
     # ── Tile-Level A* ────────────────────────────────────────────────────
 
     def _mapGrid(self, mapName):
-        """(tiles, widthTiles, heightTiles, walkThroughTiles, blockedSteps, forced), or None."""
+        """(tiles, widthTiles, heightTiles, walkThroughTiles, blockedSteps, forced, balls), or None."""
         info = self.tileData.get(mapName)
         if info is None:
             return None
         return (info['tiles'], info['widthTiles'], info['heightTiles'],
                 self.walkableObjectTiles.get(mapName, set()),
-                blockedStepsOf(info), forcedOf(info))
+                blockedStepsOf(info), forcedOf(info), ballsOf(info))
 
     def _walkableNeighbors(self, grid, tile, capabilities, extraGoals=(),
                            avoid=()):
@@ -662,23 +671,25 @@ class Pathfinder:
 
     def _stepTo(self, grid, tile, dName, capabilities, extraGoals=(), avoid=()):
         """(tile, tileType) one step from ``tile`` going ``dName``, or None when that step is not legal."""
-        tiles, tw, th, passable, blocked, _forced = grid
+        tiles, tw, th, passable, blocked, _forced, balls = grid
         col, row = tile
         dc, dr = DIRECTIONS[dName]
         nc, nr = col + dc, row + dr
         if not (0 <= nc < tw and 0 <= nr < th):
             return None
         tileType = tiles[nr][nc]
-        if tileType in LEDGE_HOP_DIRECTION:
+        # picked up, a ball leaves its ground: the step is that ground's, at the pickup's cost (TILE_COSTS)
+        kind = balls.get((nc, nr), tileType) if tileType == ITEM else tileType
+        if kind in LEDGE_HOP_DIRECTION:
             # A ledge is not walkable terrain you may approach from any
             # side - it is enterable only from the direction it hops, which
             # is the whole of the rule. Deciding this by _isWalkable instead
             # is what kept ledges out of every route: they are absent from
             # WALKABLE_TYPES, so A* read a painted ledge as a wall and
             # walked the long way round.
-            enterable = (LEDGE_HOP_DIRECTION[tileType] == dName)
+            enterable = (LEDGE_HOP_DIRECTION[kind] == dName)
         else:
-            enterable = (self._isWalkable(tileType, capabilities)
+            enterable = (self._isWalkable(kind, capabilities)
                          or (nc, nr) in passable
                          or ((nc, nr) in extraGoals
                              and tileType in INTERACTABLE_TYPES))
@@ -705,7 +716,7 @@ class Pathfinder:
                 return None  # arrows in a ring
             seen.add((tile, dName))
             step = self._stepTo(grid, tile, dName, capabilities, avoid=avoid)
-            if step is None:
+            if step is None or step[1] == ITEM:  # a ball stands until picked up, which a slide never does
                 return tile
             tile = step[0]
 
@@ -729,7 +740,7 @@ class Pathfinder:
         grid = self._mapGrid(mapName)
         if grid is None:
             return None
-        _tiles, tw, th, _passable, _blocked, _forced = grid
+        _tiles, tw, th, _passable, _blocked, _forced, _balls = grid
         col, row = start
         if not (0 <= col < tw and 0 <= row < th):
             return frozenset()
@@ -762,7 +773,7 @@ class Pathfinder:
         grid = self._mapGrid(mapName)
         if grid is None:
             return False
-        tiles, tw, th, _passable, _blocked, _forced = grid
+        tiles, tw, th, _passable, _blocked, _forced, _balls = grid
         for col, row in goals:
             if not (0 <= col < tw and 0 <= row < th):
                 continue
@@ -812,7 +823,7 @@ class Pathfinder:
             return self._directPath(start, min(goals))
 
         grid = self._mapGrid(mapName)
-        _tiles, tw, th, _passable, _blocked, _forced = grid
+        _tiles, tw, th, _passable, _blocked, _forced, _balls = grid
 
         startCol, startRow = start
         if not (0 <= startCol < tw and 0 <= startRow < th):

@@ -528,3 +528,54 @@ def test_snorlaxIsAThingAndCrossedOnceGone(planner, maps):
             assert (name, x, y) in planner.planToTile(*across)["path"], name
     finally:
         maps.show(planner, set())
+
+
+def test_aBallIsCrossedAsAPickupOnlyWhereItsGroundIsOpen(planner, maps):
+    """From every warp landing on every map, with every field move, the exits reached with each finditem ball taken
+    (its tile its ground) are those reached with the balls standing: a route may pick one up and walk on. Rocket
+    Hideout B2F's moon stone is the only way from the stairs to the lift. A ball on a wall or table, or a gift (a
+    starter, the Power Plant's Electrodes), is never stepped onto but as the goal: its A is no plain pickup."""
+    from collections import defaultdict
+
+    from pathfinder import ITEM
+
+    caps = {"cut", "surf", "strength", "rocksmash"}
+    landings, crossed, wrong = defaultdict(set), [], []
+    for name, x, y in maps.landings:
+        landings[name].add((x, y))
+    for (bank, number), name in maps.names.items():
+        grid = planner.tileData[name]["tiles"]
+        attrs = {(x, y): (collision, attr) for x, y, collision, attr in tiles.romAttrs(maps.rom, bank, number)}
+        balls, others = {}, []
+        for obj in tiles.mapEvents(maps.rom, bank, number)["objects"]:
+            (x, y), script = obj["tile"], obj["script"]
+            if obj["graphics"] != rommaps.ITEM_BALL or grid[y][x] != ITEM:
+                continue
+            ground = rommaps._tileType(*attrs[x, y])
+            finds = script and maps.rom[script - tiles.ROM_BASE:script - tiles.ROM_BASE + 3] == rommaps.FIND_ITEM
+            if finds and ground in WALKABLE_TYPES:
+                balls[x, y] = ground
+            else:
+                others.append((x, y))
+        info = planner._mapGrid(name)
+        for x, y in others:
+            for dx, dy in tiles.STEP.values():
+                if 0 <= x - dx < len(grid[0]) and 0 <= y - dy < len(grid):
+                    crossed += [(name, (x, y)) for t, _ in planner._walkableNeighbors(info, (x - dx, y - dy), caps)
+                                if t == (x, y)]
+        if not balls:
+            continue
+        exits = {tuple(c["fromTile"]) for c in planner.connections[name] if c.get("fromTile")}
+        standing = {s: exits & planner._reachableFrom(name, s, caps) for s in landings[name]}
+        try:
+            for (x, y), ground in balls.items():
+                grid[y][x] = ground
+            planner._reachCache.clear()
+            taken = {s: exits & planner._reachableFrom(name, s, caps) for s in landings[name]}
+        finally:
+            for x, y in balls:
+                grid[y][x] = ITEM
+            planner._reachCache.clear()
+        wrong += [(name, s, sorted(taken[s] - standing[s])) for s in sorted(taken) if taken[s] != standing[s]]
+    assert not wrong, f"{len(wrong)} landings reach more exits once balls are taken, first: {wrong[:5]}"
+    assert not crossed, f"{len(crossed)} steps onto a ball no pickup opens, first: {crossed[:5]}"

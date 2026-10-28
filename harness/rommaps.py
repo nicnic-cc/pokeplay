@@ -515,7 +515,7 @@ class RomMaps:
                 self.holes[name].add((x, y))
         data = {"mapName": name, "widthTiles": w, "heightTiles": h, "tiles": grid,
                 "blockedSteps": self._blockedSteps(bank, number), "forced": self._forced(bank, number),
-                "items": {}, "objects": {}, "objectCategories": {}, "objectTrainers": {}}
+                "items": {}, "balls": {}, "objects": {}, "objectCategories": {}, "objectTrainers": {}}
 
         def put(tile, label, category, ids=()):
             key = f"{tile[1]},{tile[0]}"  # upstream keys these "row,col"
@@ -541,6 +541,8 @@ class RomMaps:
             if item:
                 grid[y][x] = pf.ITEM
                 data["items"][f"{y},{x}"] = item
+                if code[:3] == FIND_ITEM:  # a gift's A starts its own script (a starter's question, a battle)
+                    data["balls"][f"{y},{x}"] = ground
                 painted[obj["id"]] = obj, ground, None
                 if obj["flag"]:
                     self.flagged.append((obj["flag"], name, (x, y), ground, pf.ITEM, (x, y)))

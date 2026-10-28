@@ -40,7 +40,7 @@ import time
 
 import boulders
 from locationTracker import LocationTracker
-from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder, forcedOf
+from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder, ballsOf, forcedOf
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import dialog
@@ -71,6 +71,7 @@ FIELD_MOVES = {'cut': ('CUT', 0x821), 'surf': ('SURF', 0x824), 'strength': ('STR
 CUT_TREE = 95  # OBJ_EVENT_GFX_CUT_TREE
 YES_NO = ["YES", "NO"]
 CUT_TIME = 8.0  # game seconds from A at a tree to its removeobject: two pages, YES, "used CUT!", the animation
+PICKUP_TIME = 8.0  # game seconds from A at an item ball to its text gone: "found X", the fanfare, "put X in the POCKET"
 SURF_TIME = 8.0  # game seconds from A at the shore to standing on the water: the question, YES, "used SURF!", the hop
 STRENGTH_ON = 0x805  # FLAG_SYS_USE_STRENGTH: set by A at a boulder and YES, cleared by every warp
 STRENGTH_TIME = 8.0  # game seconds from A at a boulder to Strength on: the question, YES, the cry
@@ -920,7 +921,9 @@ class Navigator:
                 shift = (curTile[0] - ram[2], curTile[1] - ram[3])
                 # a tree the walk can cut is planned through like the grid's, not routed round like a person
                 trees = {p.tile for p in npcs.read(self.client, ram) if p.gfx == CUT_TREE} if 'cut' in caps else set()
-                crowd = {(x + shift[0], y + shift[1]) for x, y in self.occupied(ram) - trees}
+                # nor a ball, which the plan crosses only where a pickup clears it (_itemAhead)
+                balls = {p.tile for p in npcs.read(self.client, ram) if p.gfx == rommaps.ITEM_BALL}
+                crowd = {(x + shift[0], y + shift[1]) for x, y in self.occupied(ram) - trees - balls}
             self.pf.avoid = {curMap: crowd}
             plan = None
             if 'strength' in caps and ram:
@@ -1031,6 +1034,9 @@ class Navigator:
                 # a plan crosses a cut tree only with 'cut' in caps; the grid may say ground for one that grew
                 # back after a map load in this walk, so the object ahead decides
                 if 'cut' in caps and self._cutAhead(plan['directions'][0]):
+                    blocked = 0
+                    continue
+                if self._itemAhead(curMap, curTile, plan['directions'][0]):
                     blocked = 0
                     continue
                 # walking off the water onto land needs nothing: the game drops the player off on the step
@@ -1171,6 +1177,28 @@ class Navigator:
                 self._tap('A')  # the cursor opens on YES, and every page here is the tree's
             gametime.sleep(self.client, CONVERSE_SETTLE)
         self._converse()  # "This tree looks like it can be CUT down!" alone: nobody here can
+        return False
+
+    def _itemAhead(self, curMap, curTile, direction):
+        """Pick up the item ball one step toward direction, if the plan crosses one there (pokefirered
+        Std_FindItem): A, "found X", "put X in the POCKET", and the ball goes. True once it is gone and its text
+        too. A full pocket leaves it, and the step counts as refused."""
+        ahead = self._expectedTile(curTile, direction)
+        ram = self._ramPos()
+        ball = ram and npcs.ahead(npcs.read(self.client, ram), ram, direction)
+        if not ball or ball.gfx != rommaps.ITEM_BALL or ahead not in ballsOf(self.pf.tileData.get(curMap, {})):
+            return False
+        self._tap('A')
+        expired = gametime.deadline(self.client, PICKUP_TIME)
+        while not expired():
+            boxed = self._boxNow()
+            if not boxed and not any(p.localId == ball.localId for p in npcs.read(self.client, ram)):
+                self.collectedItems.add((curMap, *ahead))
+                return True
+            if boxed:
+                self._tap('A')
+            gametime.sleep(self.client, CONVERSE_SETTLE)
+        self._converse()
         return False
 
     def _surfAhead(self, direction):
