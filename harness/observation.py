@@ -1,0 +1,865 @@
+"""The report the model reads each turn: the Observation dataclass and the text it renders from the game's state."""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import dialog
+import menus
+import offmap
+from battle_ram import (
+    BAG_POCKETS,
+    BATTLE_MENUS,
+    BATTLE_MOVED,
+    BATTLE_SAID,
+    PARTY_SCREEN,
+    SAFARI_VERBS,
+    SEND_OUT_HINT,
+    partyMenuLine,
+)
+from commands import COMMANDS, Command
+from matching import _norm
+from objectives import mapKey
+from pursuit import Pursuit
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "battle"))
+
+from move_learn import SUMMARY_CALLBACK
+
+if TYPE_CHECKING:
+    from player_ai import Config
+
+
+# How many characters of an open text box the report quotes: all mgba_server.lua's readDialogText reads.
+DIALOG_TEXT_CAP = 512
+
+# The full screens the model can open from START or a PC, measured from each: what to call it, and
+# how to leave it. Each closes with B; the box's first B asks "Continue BOX operations?", and B
+# answers NO.
+FIELD_MENUS = {
+    "0808CDAD": ("the PC's POKéMON Storage box",
+                 "B, then B again at \"Continue BOX operations?\" closes it"),
+    "08102525": ("the POKéDEX", "B closes it"),
+    PARTY_SCREEN: ("the party menu", "B closes it"),
+    SUMMARY_CALLBACK: ("a Pokemon's summary", "B goes back to the party menu, and B again closes that"),
+    "08107F31": ("the bag", "B closes it"),
+    "08089059": ("the TRAINER CARD", "B closes it"),
+    "08088345": ("the OPTION screen", "B closes it"),
+}
+MENU_ESCAPE_TURNS = 5  # turns on one of FIELD_MENUS before the harness presses B out of it itself
+
+# Map exits offered as destinations, so "leave town and go north" is something
+# the player can ask for by name. Only the current map's exits and those one
+# hop away: that is enough to get out of a building and out of a town, and it
+# keeps the survey to a handful of extra route plans per turn.
+EXIT_HOPS = 1
+EXIT_CATEGORY = "exit"
+NOT_BEEN = " (not been there yet)"  # an exit to a map not in Memory.visited
+
+
+@dataclass
+class Observation:
+    turn: int
+    state: dict                         # full GAME_STATE
+    fix: dict | None                    # locationTracker fix, None if unknown
+    screen: dict = field(default_factory=dict)
+    inBattle: bool = False
+    battleReport: str = ""
+    battleMessage: str = ""             # the battle's text box (battlePages), "" at "What will X do?"
+    recommendation: str = ""
+    healReasons: list = field(default_factory=list)  # why a nurse would help
+    moveSlots: list = field(default_factory=list)   # [(moveName, slotIndex)]
+    destinations: list = field(default_factory=list)
+    screenshotPath: Path | None = None
+    note: str = ""                      # harness-level warnings for the model
+    objectiveText: str = ""             # from objectives.renderObjective
+    hiddenPlaces: list = field(default_factory=list)   # patterns this objective hides
+    hiddenReason: str = ""              # why, told to the model if it asks anyway
+    hidden: int = 0                     # how many destinations were filtered out
+    visited: set | None = None          # Memory.visited keys; None marks no exit
+    namingOpen: bool = False            # the keyboard screen is asking for a name
+    namingSoFar: str = ""               # what is already typed into it
+    menuScreen: str = ""                # callback2 of a full screen over the map (PlayerAI._menuScreen)
+    held: bool = False                  # the game holds the player with no box drawn: a field menu (START, the PC's)
+    menu: dict | None = None            # a list menu up, from RAM (menus.read): its lines and the cursor's line
+    liveRequest: str = ""               # a short-term ask from the operator GUI
+    requestBlock: str = ""              # how the report shows it (Watcher.requestBlock)
+    dialogOpen: bool = False            # a message box is covering the screen
+    dialogText: str = ""                # what it says, if gStringVar4 is known
+    dialogTextLive: bool = False        # ...and that text is current, not stale
+    choiceOpen: bool = False            # a YES/NO menu is waiting on an answer
+    choiceCursor: str = ""              # which of the two it is currently on
+    noDialogNotice: str = ""            # the button (A or B) last pressed at no box; say so outright
+    lostOnMap: bool = False             # our tile is one nobody could stand on
+    pursuit: Pursuit | None = None    # the walking goal still outstanding
+    pursuitFailed: dict | None = None  # Memory.failedMove of that goal from this map
+    foeSpecies: str = ""                # who is across from us, in battle
+    trainerBattle: bool = False         # more than one enemy Pokemon: not wild
+    foeFainted: bool = False            # in battle, the foe across from us is at 0 HP
+    foeCount: int = 0                   # a trainer's Pokemon, the balls the game shows
+    foeLeft: int = 0                    # ...of those, how many can still fight
+    sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
+    partyMenu: dict | None = None       # one Pokemon's menu open on the party list (partySubmenu)
+    changeOffer: str = ""               # a trainer's offer to change Pokemon: "question", "list" (changeOffer) or ""
+    nextFoe: str = ""                   # the Pokemon that trainer sends out next (nextFoe)
+    balls: int = 0                      # Poke Balls in the bag, all kinds
+    safari: dict | None = None          # Safari Balls and steps left in the Safari Zone (safariCounts)
+    safariBattle: bool = False          # the battle's menu is BALL, BAIT, ROCK and RUN
+    learn: object = None                # move_learn.Pending, if a prompt is up
+    learnBlock: str = ""                # the ranked advice for that prompt
+    teachBlock: str = ""                # teach.block: an HM nobody knows, and whom to teach it
+    screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
+    people: str = ""                    # PEOPLE and THINGS NEAR YOU (npcs.report), out of battle
+    toldBlock: str = ""                 # what the last closed box said (dialog.Conversation.update)
+    lossBlock: str = ""                 # lossBlock: trainers lost to and not beaten since, out of battle
+
+    # ---- rendering --------------------------------------------------------
+
+    def render(self, cfg: Config, history: list) -> str:
+        blocks = [f"=== TURN {self.turn} ==="]
+        if cfg.goal:
+            blocks.append(f"WHAT YOUR OPERATOR ASKED FOR: {cfg.goal}")
+        if self.requestBlock:
+            blocks.append(self.requestBlock)
+        if self.objectiveText:
+            blocks.append(self.objectiveText)
+        if not self.inBattle:
+            blocks.append(self.lossBlock)
+        # Before anything else about the world: if a box or a keyboard is up,
+        # none of the world matters this turn.
+        if self.namingOpen:
+            blocks.append(self._namingBlock())
+        elif self.menuScreen:
+            blocks.append(self._menuBlock())
+        elif self.dialogOpen:
+            blocks.append(self._dialogBlock())
+            # After the box, not instead of it: the model still needs to know
+            # it cannot walk, and this is the part it must not skim.
+            if self.choiceOpen:
+                blocks.append(self._choiceBlock())
+            elif self.menu and not self.held:
+                blocks.append(self._listMenuBlock())
+        elif self.menu:
+            blocks.append(self._listMenuBlock())
+        elif self.noDialogNotice:
+            blocks.append(self._noDialogBlock())
+        blocks.append(self.toldBlock)  # right after the box block: what the closed box said goes in front
+        blocks.append(self._situation())
+        if self.learn is not None:
+            # Deliberately instead of the battle report, not alongside it. The
+            # game is still `in_battle` here, so everything the battle branch
+            # below prints is true of the fight underneath and false of the
+            # screen: a damage table invites `use ember`, `use` is four button
+            # presses, and those presses go into a move list. The two blocks
+            # cannot both be obeyed, so only one of them is shown.
+            blocks.append(self.learnBlock)
+        elif self.inBattle and self._screenCovered():
+            # A battle is still running underneath a nickname keyboard - the
+            # catch succeeded, the screen moved on, and in_battle stays set
+            # until the naming is done. Everything the battle branch prints
+            # below invites a battle command, and every battle command in here
+            # is four or five button presses. Printed under "an on-screen
+            # keyboard is up", that is a straight contradiction, and the model
+            # settles it the way anyone would: by believing the bigger, more
+            # concrete half and answering the battle. The presses then go into
+            # the keyboard, and the Pokemon you just caught ends up called
+            # TUNOIJDEXM. So while the screen is covered, the battle is not
+            # asking you anything, and the report does not pretend otherwise.
+            pass
+        elif self.inBattle and self.safariBattle:
+            # No damage table, party or bag: none of them takes part, and `use` would throw a ball.
+            blocks.append(self._safariBlock())
+        elif self.inBattle:
+            blocks.append(self.battleReport)
+            if self.trainerBattle:
+                # Without it the model reads the first foe's faint as the
+                # battle's end. The game shows these as balls, so a player knows.
+                blocks.append(f"TRAINER BATTLE: the trainer has {self.foeCount} Pokemon, "
+                              f"{self.foeLeft} still able to fight. You cannot run.")
+            # A fainted foe leaves only text to press through, and a pick
+            # below that line invites a move that cannot land.
+            if self.recommendation and not self.foeFainted:
+                blocks.append(self.recommendation)
+            # Deliberately after the calculator's pick, because when the foe is
+            # the one we came to catch the two blocks disagree - the calculator
+            # is advice for winning a fight, and winning this one loses the
+            # Pokemon. The one that has to be believed goes last and says so.
+            blocks.append(self._pursuitBlock(cfg))
+            # The party matters in battle too - `switch` is only a real option
+            # if the model can see what else is alive and how healthy it is.
+            blocks.append(self._party())
+            blocks.append(self._bag(cfg.bagLimit))
+        else:
+            if not self._screenCovered():
+                blocks += [self.screenMap, self.people]
+            blocks.append(self._party())
+            blocks.append(self.teachBlock)
+            # `heal` is a walking command, so it belongs with the places for
+            # exactly the same reason: offering it while a box is up would
+            # contradict the block that just said you cannot walk.
+            if not self._screenCovered():
+                blocks.append(self._healing())
+            # No point listing places to walk to in the same breath as
+            # refusing to walk - that is the contradiction the model would
+            # resolve by walking.
+            if cfg.showDestinations and not self._screenCovered():
+                blocks.append(self._places(cfg.destinationLimit))
+            # Out here it is a reminder rather than a correction, so it sits
+            # with the other things you could walk to and do.
+            blocks.append(self._pursuitBlock(cfg))
+        if self.note:
+            blocks.append(f"NOTE: {self.note}")
+        if history:
+            blocks.append(self._history(history, cfg.historyLength))
+            blocks.append(self._recall(history, cfg.recallLength))
+        blocks.append(self._commandHelp())
+        return "\n\n".join(b for b in blocks if b)
+
+    def _screenCovered(self) -> bool:
+        """Something has taken the pad: a keyboard, or a text box.
+
+        Not "can I walk" - that was the only thing it used to gate, but it is
+        the same question for a battle. Whatever is underneath, while one of
+        these is up every button press belongs to it.
+        """
+        return (self.namingOpen or bool(self.menuScreen)
+                or self.dialogOpen)
+
+    def legalVerbs(self) -> set:
+        """The commands this turn's report offers - the menu, as a set."""
+        return {c.name for c in COMMANDS if self.offers(c)}
+
+    def offers(self, command: Command) -> bool:
+        """Whether this turn's report offers the command: its context, a list menu for a listmenu one, or switch at a
+        trainer's change question."""
+        return (command.context in ("any", self.context) or (command.context == "listmenu" and bool(self.menu))
+                or (self.context == "safari" and command.name in SAFARI_VERBS)
+                or (command.name == "switch" and self.changeOffer == "question"))
+
+    @property
+    def context(self) -> str:
+        """Which slice of the command table is legal right now.
+
+        One definition, used twice: to decide what the report offers (below)
+        and to decide what Actions.execute will actually run. Those used to be
+        the same list only by coincidence - the report would take `bag` off the
+        menu during a naming screen and the harness would still happily run it,
+        which is how the keyboard got typed into.
+        """
+        if self.namingOpen:
+            return "naming"
+        if self.menuScreen:
+            return "menu"
+        # Ahead of the battle branch, and ahead of `choice` only for the list
+        # stage: the two message stages of a learn prompt really are yes/no
+        # questions and are answered with the commands that answer those. The
+        # list is its own thing, and every battle command is wrong while it is
+        # up.
+        if self.learn is not None and self.learn.stage == "list":
+            return "learn"
+        if self.choiceOpen:
+            # A question is its own context, and a narrower one than dialog:
+            # `press` stays available, but `yes` and `no` are the answers, and
+            # listing them is what keeps the model from reaching for B.
+            return "choice"
+        if self.dialogOpen:
+            return "dialog"
+        if self.inBattle:
+            return "safari" if self.safariBattle else "battle"
+        return "overworld"
+
+    def _safariBlock(self) -> str:
+        balls = (self.safari or {}).get("balls", 0)
+        foe = f"the wild {self.foeSpecies}" if self.foeSpecies else "the wild Pokemon"
+        return "\n".join([
+            "SAFARI ZONE BATTLE",
+            "  Your Pokemon do not fight here. The battle menu is BALL, BAIT, ROCK and RUN.",
+            f"  `bag safari ball` throws one of your {balls} Safari Balls at {foe}.",
+            "  `bag bait`: it is less likely to run away, and harder to catch.",
+            "  `bag rock`: it is easier to catch, and more likely to run away.",
+            "  `run` leaves the battle. The foe may run away after any turn."])
+
+    def _menuBlock(self) -> str:
+        name, leave = FIELD_MENUS.get(self.menuScreen, ("", ""))
+        if not name:
+            return "\n".join([  # noqa: FLY002 - one prompt line per item
+                "A FULL SCREEN IS UP, COVERING THE MAP.",
+                ("  You are not on the map: walking, talking and `goto` do "
+                 "nothing here. Look at the screenshot and use `press` for "
+                 "what it asks.")])
+        if self.partyMenu:
+            leave = "B goes back to the party list, and B again closes that"
+        return "\n".join([
+            f"A FULL SCREEN IS OPEN OVER THE MAP: {name}.",
+            *([f"  On it, {partyMenuLine(self.partyMenu)}."] if self.partyMenu else []),
+            (f"  You are not on the map: walking, talking and `goto` do nothing "
+             f"until it is closed. {leave[0].upper()}{leave[1:]}."),
+            (f"  The arrows only move around inside it. Left open for "
+             f"{MENU_ESCAPE_TURNS} turns, the harness closes it for you.")])
+
+    def _namingBlock(self) -> str:
+        if intro := offmap.namingBlock(self.state, self.namingSoFar):
+            return intro
+        lines = ["THE GAME IS ASKING YOU TO NAME SOMETHING.",
+                 ("  An on-screen keyboard is up. Do NOT try to walk or to press "
+                 "letters one at a time - that is how a Pokemon ends up called "
+                 "FFFF.")]
+        if self.namingSoFar:
+            lines.append(f'  Typed so far (it will be cleared first): '
+                         f'"{self.namingSoFar}"')
+        lines.append("  Answer with `name <what to call it>`, using 1-10 "
+                     "letters, and the keyboard will be typed and confirmed for "
+                     "you.")
+        # A nickname is the one thing in this whole run that is purely the
+        # model's own, and it is stuck on that Pokemon for the rest of the
+        # playthrough - so ask for something with a bit of character. It also
+        # makes every later report easier to read: SPARKY and PEBBLES are
+        # easier to tell apart at a glance than PIKACHU and GEODUDE.
+        lines.append("  Make it cute or silly - a pun on the species, a food, "
+                     "a tiny joke. SPARKY, NOODLE, SIR LEAF and BONK are all "
+                     "better than naming it after its own species. Letters and "
+                     "spaces only, and pick something you have not used on "
+                     "another Pokemon already.")
+        return "\n".join(lines)
+
+    def _dialogBlock(self) -> str:
+        if self.held and self.menu:
+            return self._listMenuBlock()
+        if self.held:
+            return "\n".join([  # noqa: FLY002 - one prompt line per item
+                "THE GAME IS HOLDING YOU: A BOX, A MENU OR A SCENE IS UP.",
+                ("  You cannot walk until it ends. Look at the screenshot to "
+                 "see which it is."),
+                ("  In a menu (the PC's, a shop's) the arrows move the cursor, "
+                 "A picks the line it is on and B backs out. In text, A reads on.")])
+
+        lines = ["A TEXT BOX IS OPEN ON SCREEN."]
+        if self.dialogText:
+            flat = " ".join(self.dialogText.split())
+            lines.append(f'  It says: "{flat[:DIALOG_TEXT_CAP]}"')
+            # Only hedge when the text is actually hedgeable. gStringVar4 keeps
+            # the last message long after its box has gone, so the caveat is
+            # honest there - but a battle message is read live out of its own
+            # buffer, and warning the model that accurate text might be stale
+            # teaches it to ignore the one line on screen that is certain.
+            if not self.dialogTextLive:
+                lines.append("  (That text is the last message the game wrote, "
+                             "which it keeps after a box closes - so it may be "
+                             "older than what is on screen.)")
+        lines.append("  While text is on screen the game ignores every button "
+                     "except A and B. You cannot walk anywhere, and no amount "
+                     "of moving will change that.")
+        # With a menu up these two buttons stop being "advance" and "also
+        # advance" and become two different answers, so the advice above it has
+        # to be withdrawn rather than added to.
+        if self.choiceOpen:
+            lines.append("  This box is NOT waiting to be advanced - see the "
+                         "question below it.")
+        else:
+            lines.append("  Press A to advance the text. Long conversations take "
+                         "several presses; keep going until the box is gone.")
+        if self.dialogText:
+            lines.append(dialog.READ_IT)
+        return "\n".join(lines)
+
+    def _listMenuBlock(self) -> str:
+        says = [f'  The text box says: "{" ".join(self.dialogText.split())[:DIALOG_TEXT_CAP]}"'] if self.dialogText else []
+        return "\n".join([
+            "THE GAME IS HOLDING YOU: A MENU IS UP. YOU CANNOT WALK UNTIL IT CLOSES.",
+            f"  {menus.describe(self.menu)}",
+            *says,
+            ("  `pick <line>` picks a line by its words or number, e.g. `pick 2`. Up and down move the cursor, "
+            "A picks the line it is on, B backs out.")])
+
+    def _choiceBlock(self) -> str:
+        """Say that the box is a question, and that B is one of the answers.
+
+        This is the block that stops a starter going unnamed. Every other piece
+        of the report treats a message box as something to get through: "press A
+        to advance", "keep going until the box is gone", "the game ignores every
+        button except A and B". All of that is true of a wall of text and all of
+        it is wrong here, because B is not a faster A - it is NO. A model that
+        has been told twice that B is safe will use it, the question is answered
+        no, and the one naming screen in the run is gone for good with nothing on
+        screen to suggest anything was missed.
+
+        So the question is quoted on its own, the two buttons are given their
+        real meanings, and `yes`/`no` are offered so the answer never has to be
+        assembled out of cursor moves.
+        """
+        lines = ["THE BOX IS ASKING YOU A QUESTION - YES or NO."]
+        if self.dialogText:
+            flat = " ".join(self.dialogText.split())
+            lines.append(f'  The question: "{flat[:200]}"')
+        if self.choiceCursor:
+            lines.append(f"  The cursor is on {self.choiceCursor.upper()} right "
+                         f"now. A picks whatever it is on.")
+        lines.append("  B does NOT skip this and it does NOT advance the text. "
+                     "B answers NO. So does walking away from it - there is no "
+                     "neutral button here, and no way to come back and answer "
+                     "again later.")
+        lines.append("  Answer with `yes` or `no`, which moves the cursor and "
+                     "confirms for you. Decide which one you actually want "
+                     "before you answer.")
+        # The question that costs the most to get wrong, and the one the model
+        # is most likely to reflex past, because it arrives in the middle of a
+        # long unskippable conversation where B really had been harmless.
+        if "nickname" in self.dialogText.lower():
+            lines.append("  This one is the nickname prompt. YES opens the "
+                         "keyboard and lets you name it; NO leaves it called "
+                         "after its own species forever. You want YES.")
+        return "\n".join(lines)
+
+    def _noDialogBlock(self) -> str:
+        """Contradict the hallucination outright, once it has started.
+
+        Saying nothing about dialog is not the same as saying there is none.
+        The model is looking at a 240x160 screenshot with a strong prior that
+        a gym contains a trainer who talks, and silence in the report leaves
+        that prior unopposed - it will narrate a conversation nobody is
+        having and press A at it indefinitely. Only shown once the pressing
+        has actually started, so an ordinary turn is not cluttered with a
+        denial of something nobody suggested.
+        """
+        button = self.noDialogNotice
+        again = f"  Pressing {button} again will do the same nothing."
+        if button == "A":  # only A talks to someone
+            again += (" To talk to someone you have to be standing next to them and facing "
+                      "them - use `goto` to walk to them by name, which handles that for you.")
+        return "\n".join([
+            "THERE IS NO TEXT BOX ON SCREEN.",
+            (f"  You pressed {button} and nothing answered. Whatever the screenshot "
+            "looks like, nobody is talking to you: there is no conversation "
+            "to advance and no menu waiting on you."),
+            again])
+
+    def _situation(self) -> str:
+        p = self.state.get("player", {})
+        lines = ["WHERE YOU ARE"]
+        if self.inBattle:
+            lines.append("  You are in a BATTLE. The overworld map is not visible.")
+            menu = BATTLE_MENUS.get(self.screen.get("callback2"), "")
+            active = (self.state.get("battle") or {}).get("player_active") or {}
+            out = f"{active.get('nickname') or active.get('species', '?')} ({active.get('species', '?')})"
+            if menu and self.learn is None and self.sendOut:
+                lines.append(f"  The {menu} is open over the battle: {SEND_OUT_HINT}.")
+            elif menu and self.learn is None and self.changeOffer == "list":
+                lines.append(f"  The {menu} is open over the battle: you are choosing who faces {self.nextFoe}. "
+                             f"`switch <name>` sends that one in, B keeps {out} in. {self.nextFoe} comes out "
+                             f"either way.")
+            elif menu and self.learn is None:
+                lines.append(f"  The {menu} is open over the battle." + (
+                    "" if self.partyMenu else " Press B to back out to the battle menu."))
+            elif self.battleMessage:
+                lines.append(f'  The battle\'s text box says: "{self.battleMessage}"')
+            if menu and self.learn is None and self.partyMenu:
+                lines.append(f"  On it, {partyMenuLine(self.partyMenu)}.")
+            if self.changeOffer == "question" and not menu:
+                lines.append(f"  The trainer is about to send out {self.nextFoe}, and you may change Pokemon "
+                             f"before it does. `no` keeps {out} in, `switch <name>` sends that one in instead, "
+                             f"and A answers YES and opens the party list.")
+            # A menu's own line says how to leave it: an A here would open what the cursor is on
+            elif self.foeFainted and not menu:
+                # A model reads 0 HP as the battle being over and reaches for
+                # map commands while the EXP and prize text still has to play.
+                # Not "the battle is ending": a trainer may send out another.
+                if self.trainerBattle and self.foeLeft:
+                    lines.append(f"  The foe has fainted, but the trainer has {self.foeLeft} more "
+                                 "Pokemon to send out. Press A to move the text on.")
+                else:
+                    lines.append("  The foe has fainted, but the battle is not over yet: "
+                                 "the game still has text to show. Press A to move it on. "
+                                 "This report will say when you are back on the map.")
+        elif self.menuScreen:
+            lines.append("  Map:   behind the screen above; you are back on it "
+                         "once that closes.")
+        elif self.fix is not None:
+            lines.append(f"  Map:   {self.fix['mapName']}  "
+                         f"tile {tuple(self.fix['tile'])}")
+        else:
+            lines.append("  Map:   unknown - a dialog box, a cutscene or a "
+                         "screen transition is covering the map.")
+        lines.append(f"  RAM:   position ({p.get('x')}, {p.get('y')})  "
+                     f"map id ({p.get('map_bank')}, {p.get('map_number')})")
+        lines.append(f"  Money: ${p.get('money', 0):,}   Badges: {p.get('badges', 0)}")
+        if self.safari:
+            lines.append(f"  Safari Zone: {self.safari['steps']} steps and {self.safari['balls']} Safari Balls left. "
+                         "When either runs out, the game sends you back to the gate.")
+
+        # The message text deliberately isn't repeated here: gStringVar4 keeps
+        # the last thing said long after its box has closed, so quoting it
+        # unconditionally would put words on screen that aren't there. When a
+        # box really is up, the block above has already shown them.
+        return "\n".join(lines)
+
+    def _party(self) -> str:
+        party = self.state.get("party") or []
+        if not party:
+            return "YOUR PARTY\n  (empty)"
+        lines = ["YOUR PARTY"]
+        for i, pk in enumerate(party, 1):
+            status = "" if pk.get("status") == "OK" else f" [{pk.get('status')}]"
+            pct = 100 * pk.get("hp", 0) / max(1, pk.get("max_hp", 1))
+            types = pk.get("type1", "?")
+            if pk.get("type2") and pk["type2"] != pk.get("type1"):
+                types += f"/{pk['type2']}"
+            moves = ", ".join(f"{m['name']}({m['pp']}pp)" for m in pk.get("moves", []))
+            lines.append(f"  {i}. {pk.get('nickname')} ({pk.get('species')}) "
+                         f"Lv{pk.get('level')}  HP {pk.get('hp')}/{pk.get('max_hp')} "
+                         f"({pct:.0f}%)  {types}{status}")
+            if moves:
+                lines.append(f"     moves: {moves}")
+        return "\n".join(lines)
+
+    def _bag(self, limit: int) -> str:
+        """What you are carrying, by name, so an item can be asked for by name.
+
+        The bag is the one part of the save that appeared nowhere in this report
+        before, which left the model choosing items it could not know it had -
+        and the only way to find out was to open the bag and go looking, which
+        is the wandering this block exists to stop. Listing it also makes `bag
+        <item>` usable the first time: a name copied off the report always
+        matches.
+
+        Key items are counted rather than named on purpose. Naming them invites
+        trying one, and nothing in that pocket does anything in a battle.
+        """
+        bag = self.state.get("bag") or {}
+        lines = ["WHAT IS IN YOUR BAG  (command: bag <item name>)"]
+        usable = 0
+        for key, label in BAG_POCKETS:
+            entries = bag.get(key) or []
+            if key == "key_items":
+                if entries:
+                    lines.append(f"  {label}: {len(entries)} of them, and none "
+                                 f"of them does anything in a battle. There is "
+                                 f"no reason to open this pocket.")
+                continue
+            # Named items the game refuses in a battle get tried over and over
+            # (an Escape Rope against a trainer), so they are only counted.
+            unusable = sum(1 for e in entries if e.get("battle_usage") == 0)
+            entries = [e for e in entries if e.get("battle_usage") != 0]
+            if not entries:
+                lines.append(f"  {label}: " + (f"{unusable} item(s), none usable "
+                             f"in a battle." if unusable else "empty."))
+                continue
+            usable += len(entries)
+            names = ", ".join(f"{e.get('name')} x{e.get('quantity')}"
+                              for e in entries[:limit])
+            if len(entries) > limit:
+                names += f", and {len(entries) - limit} more"
+            if unusable:
+                names += (f" (and {unusable} that "
+                          f"{'does' if unusable == 1 else 'do'} nothing in a battle)")
+            lines.append(f"  {label}: {names}")
+        if not usable:
+            return ("WHAT IS IN YOUR BAG\n  Nothing you could use in a battle. "
+                    "Fight, switch or run.")
+        lines.append("  Name the item and the pocket is handled for you: `bag "
+                     "poke ball`, `bag potion`. You never need to press left or "
+                     "right to change pocket yourself.")
+        return "\n".join(lines)
+
+    def _healing(self) -> str:
+        """Say whether the nurse has anything to do, and name it if she does.
+
+        The reasons are listed rather than summarised because a model told
+        "your party is hurt" heals and moves on, while a model told "BULBY is
+        on 6/23 HP" can also decide that a Potion, or one more fight, is the
+        better answer.
+        """
+        if not (self.state.get("party") or []):
+            return ""
+        if not self.healReasons:
+            return ("HEALING\n"
+                    "  Nothing here needs a Pokemon Center: nobody is statused, "
+                    "everyone is above half HP, and every move has more than "
+                    "half its PP. Walking back to a nurse now would only cost "
+                    "you turns.")
+        lines = ["HEALING  (command: heal)",
+                 "  A Pokemon Center would fix:"]
+        for reason in self.healReasons:
+            lines.append(f"    - {reason}")
+        lines.append("  Heal before anything risky - a trainer, a cave, or a "
+                     "long route. If you are already somewhere safe and only "
+                     "one thing above is wrong, a Potion or one more fight may "
+                     "be cheaper than the walk.")
+        return "\n".join(lines)
+
+    def _places(self, limit: int) -> str:
+        # A lost fix has to be named as one. "Nowhere is reachable" is a
+        # statement about the map; "I don't know where you are" is a statement
+        # about the harness, and only the second one suggests the fix, which is
+        # to walk a few tiles somewhere the map can be recognised from.
+        if self.lostOnMap:
+            return ("PLACES YOU CAN WALK TO\n"
+                    "  I have lost track of exactly where you are on this map, "
+                    "so I can't route you anywhere yet.\n"
+                    "  Use `move` a few tiles - away from doorways and the edge "
+                    "of the map - and it should sort itself out. `goto` will "
+                    "work again once it does.")
+
+        reachable = [e for e in self.destinations if e["found"]]
+        if not reachable:
+            body = ("PLACES YOU CAN WALK TO\n  (none reachable from here - use "
+                    "`move` to explore)")
+        else:
+            lines = ["PLACES YOU CAN WALK TO  (command: goto <name>)"]
+            for e in reachable[:max(limit, sum(1 for x in reachable if x.get("own")))]:
+                back = ", the way you came in" if e.get("back") else ""
+                new = (NOT_BEEN if self.visited is not None and e["category"] == EXIT_CATEGORY
+                       and mapKey(e["map"]) not in self.visited else "")  # never in name: goto matches it
+                lines.append(f"  {e['steps']:>4} steps  {e['name']}  "
+                             f"[{e['category']}{back}] on {e['map']}{new}")
+            body = "\n".join(lines)
+        # Say that something was withheld and why. Silently shortening the list
+        # would leave the model wondering where the lab went and arguing with
+        # its own memory; one sentence turns a missing option into information.
+        if self.hidden and self.hiddenReason:
+            body += f"\n  Not listed right now: {self.hiddenReason}"
+        beyond = sum(1 for e in self.destinations if e.get("beyondSafari"))
+        if beyond and self.safari:
+            body += (f"\n  Not listed: {beyond} place(s) farther than the {self.safari['steps']} steps the Safari "
+                     "Zone has left.")
+        return body
+
+    @staticmethod
+    def _lineCap(result: str) -> int | None:
+        """How many characters of a result the history keeps: a box's words need more room, battle quotes all of it."""
+        if BATTLE_SAID in result or BATTLE_MOVED in result:
+            return None
+        return 260 if dialog.SAYS in result or dialog.SAID in result else 180
+
+    @staticmethod
+    def _line(entry: dict) -> str:
+        # `check` answers with a whole report; the history only needs the
+        # gist of it, and the full text was already shown the turn it ran.
+        result = " ".join(str(entry["result"]).split())
+        cap = Observation._lineCap(result)
+        if cap is not None and len(result) > cap:
+            result = result[:cap - 3] + "..."
+        return f"  turn {entry['turn']}: {entry['action']} -> {result}"
+
+    def _history(self, history: list, limit: int) -> str:
+        """The last few turns *of the situation we are in now*.
+
+        Split by context, because one unbroken list is two conversations
+        interleaved and the model answers the one it can see. Six turns of
+        battle menus shove the walk that led into the battle off the end of the
+        list; six turns of walking do the same to the fight you were in a
+        minute ago. Each half is only noise to the other half's decision - what
+        the other half is *for* is _recall(), which keeps a few lines of it.
+        """
+        if self.inBattle:
+            # Only the battle going on now. Training battles come back to back,
+            # one `train` turn apart, and the last one's "fainted" and "the
+            # battle is over" read as this foe's.
+            mine = history[self._battleStart(history):]
+        else:
+            mine = [e for e in history if not e.get("inBattle")]
+        lines = [self._line(e) for e in mine[-limit:]]
+        # The battle turns are hidden out here, but the jump in the turn numbers
+        # is not. Name the gap rather than leave the model to explain it.
+        if not self.inBattle and history and history[-1].get("inBattle"):
+            fought = 0
+            for entry in reversed(history):
+                if not entry.get("inBattle"):
+                    break
+                fought += 1
+            lines.append(f"  (then you fought a battle for {fought} turn(s). "
+                         f"It is over now - you are back on the map.)")
+        if not lines:
+            return ""
+        header = ("WHAT YOU HAVE DONE IN THIS BATTLE" if self.inBattle
+                  else "WHAT YOU JUST DID")
+        return "\n".join([header] + lines)
+
+    @staticmethod
+    def _battleStart(history: list) -> int:
+        """Where the battle going on now begins in the history: its turns and the command before them that started
+        it, logged out of battle since an entry holds the state its command began in."""
+        start = len(history)
+        while start and history[start - 1].get("inBattle"):
+            start -= 1
+        return max(0, start - 1)
+
+    def _recall(self, history: list, limit: int) -> str:
+        """In battle, the last few overworld turns: why you are standing here.
+
+        Only in that direction. Walking away from a fight you have already won
+        needs no reminder of how you won it, but fighting is something that
+        *happens to* a plan, and the plan is off-screen for the duration.
+        """
+        if not self.inBattle or limit <= 0:
+            return ""
+        before = [e for e in history[:self._battleStart(history)] if not e.get("inBattle")][-limit:]
+        if not before:
+            return ""
+        lines = ["WHAT YOU WERE DOING BEFORE THE BATTLE STARTED"]
+        lines += [self._line(e) for e in before]
+        # Only spell out the moral when no pursuit block already has. With one
+        # up there this would be a second, vaguer version of the same sentence -
+        # and in the catch case it would contradict it, since then the battle is
+        # not an interruption of the plan, it is the plan.
+        if self.pursuit is None:
+            lines.append("  The battle interrupted that, and finishing the "
+                         "battle does not finish it.")
+        return "\n".join(lines)
+
+    # ---- the goal you walked here for -------------------------------------
+
+    def _pursuitBlock(self, cfg: Config) -> str:
+        """Say out loud what the model came here to do, every turn until it is done."""
+        p = self.pursuit
+        if p is None:
+            return ""
+        age = max(0, self.turn - p.turn)
+        when = "this turn" if age <= 0 else f"{age} turn(s) ago"
+        if p.verb == "catch":
+            return self._catchBlock(p, when, age, cfg)
+        if p.verb == "train":
+            return self._trainBlock()
+        if self.pursuitFailed is not None:
+            # A walk that ran out of steps here before: "run it again" would push the retry the record warns of.
+            f = self.pursuitFailed
+            return "\n".join([
+                f"UNFINISHED: `{p.command}`",
+                (f"  You started that {when}. It has failed {f['n']} time(s) from this map, "
+                 f"the last at turn {f['turn']}: {f['why']}")])
+        if not self.inBattle:
+            return "\n".join([
+                f"UNFINISHED: `{p.command}`",
+                (f"  You started that {when} and were interrupted before you got "
+                f"there. Run `{p.command}` again to carry on - it picks up from "
+                f"wherever you are standing now - or choose a different goal on "
+                f"purpose. Do not just drift off it.")])
+        return "\n".join([
+            f"YOU WERE PART-WAY THROUGH `{p.command}` WHEN THIS BATTLE STARTED",
+            (f"  You set that {when}. The battle comes first, but winning it does "
+            f"not finish it: run `{p.command}` again once you are back on the map.")])
+
+    def _trainBlock(self) -> str:
+        """The training reminder - deliberately the quietest block in here.
+
+        A training battle needs no instructions: the damage table and the
+        calculator's pick already say exactly what to do, and they are right,
+        which is the whole difference between this and a catch. So in a battle
+        this says one thing the other blocks cannot - that winning is the point
+        and no ball is wanted - and out of one it answers the only question
+        training actually raises, which is "what now?" after the battle ends.
+        """
+        if self.inBattle and self.liveRequest:
+            # An ask from the operator outranks the training plan, and it may
+            # be the ball this block would otherwise forbid.
+            return ("YOU CAME OUT HERE TO TRAIN, BUT WHAT JUST CAME IN COMES "
+                    "FIRST.\n  If it asks for something in this fight, do it; "
+                    "otherwise win it.")
+        if self.inBattle:
+            return ("YOU CAME OUT HERE TO TRAIN, AND THIS IS THE FIGHT.\n"
+                    "  Win it - the experience is the point, and nothing here "
+                    "is worth a Poke Ball.")
+        return ("YOU ARE TRAINING IN THE GRASS\n"
+                "  `train` again to walk back and find the next wild battle. "
+                "Keep going until the readiness line at the top of the report "
+                "says you are ready, and `heal` when the party needs it - "
+                "healing does not lose your place.")
+
+    def _catchBlock(self, p: Pursuit, when: str, age: int,
+                    cfg: Config) -> str:
+        """The catch reminder, which is the whole reason any of this is here.
+
+        A wild Pokemon is caught by *not* winning the fight, and every other
+        block in a battle report is pointed at winning it - the damage table is
+        sorted by how much it kills, and the calculator's pick is phrased as
+        advice you need a reason to refuse. Reminding the model of the hunt in
+        general terms loses to that. So this block contradicts it in the
+        specific, in order, in the imperative.
+        """
+        want = (p.target or "it").upper()
+        if not self.inBattle:
+            lines = [
+                f"YOU ARE STILL HUNTING A {want}",
+                (f"  You decided to catch one {when} and you have not got it yet. "
+                f"`catch {p.target}` walks to the grass it lives in and paces "
+                f"there until one appears; run it again, and keep running it "
+                f"after each wild battle, until a {want} is in your party."),
+                "  Make sure you have Poke Balls first - the bag is only "
+                "openable in battle, so buy them at a Poke Mart before the hunt "
+                "if you are not sure." if not self.balls else
+                f"  You are carrying {self.balls} Poke Ball(s)."]
+            # Halfway to the timeout, stop asserting the goal and ask about it.
+            # A reminder that only ever insists is one the model cannot answer,
+            # and a hunt it has quietly stopped wanting still costs it a block
+            # of contradiction in every wild battle until it expires.
+            if age >= cfg.pursuitTimeout // 2:
+                lines.append(
+                    f"  That is a long time to be looking. Do you still want a "
+                    f"{want}? If not, just do something else - any `goto`, "
+                    f"`catch` or `collect` takes its place and this stops being "
+                    f"mentioned. It is dropped on its own at "
+                    f"{cfg.pursuitTimeout} turns.")
+            return "\n".join(lines)
+
+        if not self._foeIsHunted():
+            foe = (self.foeSpecies or "this one").upper()
+            return "\n".join([
+                f"THIS IS NOT THE {want} YOU CAME FOR - it is a {foe}.",
+                (f"  Beating it and running from it are both fine; save the balls. "
+                f"Either way the hunt is not over, so `catch {p.target}` again "
+                f"once you are back on the map.")])
+
+        if self.trainerBattle:
+            return "\n".join([
+                f"THAT {want} BELONGS TO A TRAINER - YOU CANNOT CATCH IT",
+                ("  Balls do not work on another trainer's Pokemon; the game will "
+                "refuse and waste your turn. Win this fight normally, then "
+                f"`catch {p.target}` again to find a wild one in the grass.")])
+
+        if self.foeFainted:
+            # The hunt ends only when the species reaches the party, not
+            # when this one is lost.
+            return "\n".join([
+                f"THE {want} YOU CAME FOR HAS FAINTED - IT CANNOT BE CAUGHT NOW.",
+                (f"  The hunt is not over. Once you are back on the map, "
+                f"`catch {p.target}` again to find another.")])
+
+        lines = [
+            f"THIS IS THE {want} YOU CAME FOR. CATCH IT - DO NOT KNOCK IT OUT.",
+            ("  A fainted Pokemon cannot be caught. The CALCULATOR'S PICK above "
+            "is advice for winning a fight, and winning this one is how you "
+            "lose the Pokemon - this is the reason not to take it."),
+            ("  1. Attack with your WEAKEST move until its HP bar is low, and "
+            "stop the moment it is. If it is already low, do not attack at all."),
+            ("  2. `bag poke ball` to throw one. That one command opens the bag, "
+            "finds the right pocket and throws it - do not steer the menu "
+            "yourself."),
+            ("  3. If the ball breaks, throw another. Putting it to sleep or "
+            "paralysing it first makes them stick far better."),
+        ]
+        lines.append(f"  You are carrying {self.balls} Poke Ball(s)." if self.balls
+                     else "  WARNING: you have no Poke Balls. You cannot catch "
+                          "anything until you buy some, so just win or `run`.")
+        return "\n".join(lines)
+
+    def _foeIsHunted(self) -> bool:
+        p = self.pursuit
+        if p is None or not self.foeSpecies or not p.target:
+            return False
+        return _norm(self.foeSpecies) == _norm(p.target)
+
+    def _commandHelp(self) -> str:
+        # With a box up, the only legal context is the one every command shares
+        # ('any'), which leaves press/wait/note/check and takes walking off the
+        # menu entirely. Telling a model not to walk is weaker than not
+        # offering it - the same reason objectives hide misleading places. The
+        # same `context` now also gates execution, so this list is a promise
+        # rather than a suggestion.
+        lines = ["COMMANDS YOU CAN USE RIGHT NOW"]
+        for cmd in COMMANDS:
+            if self.offers(cmd):
+                lines.append(f"  {cmd.usage:<34} {cmd.help}")
+        return "\n".join(lines)
