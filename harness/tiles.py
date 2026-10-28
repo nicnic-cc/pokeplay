@@ -437,6 +437,34 @@ def _trusted(ram: tuple, rom: bytes | None) -> dict | None:
     return layout
 
 
+# The step that takes an arrow or stair warp (pokefirered metatile_behaviors.h): MB_*_ARROW_WARP, MB_*_STAIR_WARP.
+WARP_STEP = {0x62: "Right", 0x63: "Left", 0x64: "Up", 0x65: "Down", 0x6C: "Right", 0x6D: "Left", 0x6E: "Right",
+             0x6F: "Left"}
+DYNAMIC_WARP = (0x7F, 0x7F)  # MAP_DYNAMIC: a lift's doors, which lead where its panel last set
+
+
+def warpAt(rom: bytes, bank: int, number: int, tile: tuple, layout: dict | None = None) -> dict | None:
+    """The warp on tile, where the screen draws D: {"word", "toMap": a mapnames.json name or None for a dynamic
+    warp, "step": the direction that takes it or None}. None on a tile with no warp event or no warp behaviour."""
+    here = (layout or layoutNow(rom, bank, number)).get(tuple(tile))
+    warp = next((w for w in mapEvents(rom, bank, number)["warps"] if w["tile"] == tuple(tile)), None)
+    if here is None or warp is None:
+        return None
+    word, kind = KINDS.get(here[1], ("", PLAIN))
+    if kind != WARP:
+        return None
+    toBank, toNumber = warp["toMap"]
+    known = toBank < len(_MAP_NAMES) and toNumber < len(_MAP_NAMES[toBank])
+    toMap = _MAP_NAMES[toBank][toNumber] if known and warp["toMap"] != DYNAMIC_WARP else None
+    return {"word": word, "toMap": toMap, "step": WARP_STEP.get(here[1])}
+
+
+def warpUnder(ram: tuple, rom: bytes | None = None) -> dict | None:
+    """warpAt the RAM position: @ hides the D under the player, who arrives on stairs and can't see them."""
+    layout = _trusted(ram, rom)
+    return layout and warpAt(_rom() if rom is None else rom, ram[0], ram[1], ram[2:], layout)
+
+
 def kindAhead(ram: tuple, direction: str, rom: bytes | None = None) -> str | None:
     """What walking does to the tile one step from the RAM position (WATER, LEDGE, ...), or None if the position
     can't be trusted or the step leaves the map."""

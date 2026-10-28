@@ -64,7 +64,7 @@ The report's blocks, in order. A block shows only when it has something to say.
 3. The objective: what to do, a hint, when it counts as done, what comes after, recent finished goals, then the notes.
 4. What covers the screen, if anything: the naming keyboard, a full-screen menu, a text box quoted word for word, a YES/NO question or a list menu.
 5. What the last closed text box said, for 5 turns.
-6. Where you are: map, tile, money and badges, or the battle. In the Safari Zone, its steps and balls left.
+6. Where you are: map, tile, money and badges, or the battle. Standing on a warp, which the grid's `@` hides: what it is, where it leads and the step that takes it. In the Safari Zone, its steps and balls left.
 7. In battle: a damage table for each move, the calculator's pick, whether the foe is one to catch, the party and the bag. When a new move is offered, a block for that replaces the table. A Safari battle shows its own menu instead.
 8. On the map: the screen as a text grid of tiles, the people and things near you, and the party. Then healing advice, the nearest places to walk to, and an unfinished walk.
 9. NOTE: the harness's warnings, such as a repeated action, a stuck model or a loaded save.
@@ -80,7 +80,7 @@ The commands, by context:
 
 ## What it is deliberately not told
 
-- Where the objective is. The places list is the nearest by steps, so `goto` cannot walk the game for the model.
+- Where the objective is. The places list is the nearest by steps, so `goto` cannot walk the game for the model. The objective's trainer keeps a slot, untagged.
 - The way round a blocked step.
 - Places an objective hides, because a place the story has not opened would be a dead end.
 - Harness words dressed as game text. "It says:" quotes only the game, and the harness's own sentences go to NOTE.

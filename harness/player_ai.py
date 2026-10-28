@@ -808,6 +808,7 @@ class PlayerAI:
                                          met.ids(self.memory, ram), follow.signs(ram),
                                          self.actions.looked.ids(ram))
                 obs.screenMap = tiles.screenMap(ram, {p.tile for p in people})
+                obs.onWarp = tiles.warpUnder(ram)
 
         if objective is not None:
             obs.hiddenPlaces = objective.hidden

@@ -113,6 +113,7 @@ class Observation:
     learnBlock: str = ""                # the ranked advice for that prompt
     teachBlock: str = ""                # teach.block: an HM nobody knows, and whom to teach it
     screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
+    onWarp: dict | None = None          # the warp under @ (tiles.warpUnder), out of battle
     people: str = ""                    # PEOPLE and THINGS NEAR YOU (npcs.report), out of battle
     toldBlock: str = ""                 # what the last closed box said (dialog.Conversation.update)
     lossBlock: str = ""                 # lossBlock: trainers lost to and not beaten since, out of battle
@@ -480,6 +481,8 @@ class Observation:
         elif self.fix is not None:
             lines.append(f"  Map:   {self.fix['mapName']}  "
                          f"tile {tuple(self.fix['tile'])}")
+            if line := self._onWarpLine():
+                lines.append(f"  {line}")
         else:
             lines.append("  Map:   unknown - a dialog box, a cutscene or a "
                          "screen transition is covering the map.")
@@ -495,6 +498,18 @@ class Observation:
         # unconditionally would put words on screen that aren't there. When a
         # box really is up, the block above has already shown them.
         return "\n".join(lines)
+
+    def _onWarpLine(self) -> str:
+        """The warp the player stands on, which the screen's @ hides: arrived on stairs, the model walked off them
+        straight back the way it came, turn after turn."""
+        warp = self.onWarp
+        if not warp:
+            return ""
+        to = f" to {friendlyMapName(warp['toMap'])}" if warp["toMap"] else ""
+        line = f"You are standing on the {warp['word']}{to}."
+        if warp["step"]:
+            line += f" A step {warp['step'].lower()} takes {'them' if warp['word'] == 'stairs' else 'it'}."
+        return line
 
     def _party(self) -> str:
         party = self.state.get("party") or []
