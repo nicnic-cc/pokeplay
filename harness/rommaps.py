@@ -694,6 +694,33 @@ class RomMaps:
         self.fixed |= {(name, x, y) for y in range(h) for x in range(w) if grid[y][x] != romGrid[y][x]}
         return data
 
+    def _kindOf(self, name, x, y, block) -> int:
+        """The planner's type show() paints for a changed tile's block."""
+        if (name, x, y) in self.warpTiles:
+            # a warp a script turned into floor no longer fires: the Game Corner's stairs before the poster
+            behaviour = self._behaviour(*self.maps[name], block)
+            kind = _warpType(behaviour)
+            if kind is None:
+                kind = self._typeOf(*self.maps[name], block) if behaviour == DOOR else pf.BLOCKED
+            return kind
+        kind = self._typeOf(*self.maps[name], block)
+        # shut by a floor switch: the walk pushes a boulder onto it on the way (boulders.route)
+        return pf.STRENGTH_BOULDER if kind == pf.BLOCKED and (name, x, y) in self.switchTiles else kind
+
+    def _drawnShut(self, planner) -> list:
+        """(map, grid tile, ground, label) for each tile the game has made solid where the ROM has it open
+        (tiles.changed: load scripts and the live map), as the planner has it now. ground: its ROM block's type."""
+        out = []
+        for name, at in self.maps.items():
+            rom = tiles.romBlocks(self.rom, *at)
+            for (x, y), block in tiles.changed(*at):
+                if not block & 0xC00 or rom[x, y] & 0xC00 or ((name, x, y) in self.fixed and (name, x, y) not in self.warpTiles):
+                    continue
+                ground = self._kindOf(name, x, y, rom[x, y])
+                if planner.tileData[name]["tiles"][y][x] != ground:
+                    out.append((name, (x, y), ground, tiles.drawnWord(self.rom, *at, block) or "something solid"))
+        return out
+
     def show(self, planner, hidden: set, vars: dict | None = None, live: tuple | None = None):
         """Put planner's grids, items and people in step with the game's set flags, hidden, and its vars: an object whose hide flag
         is set (an item ball picked up, a Snorlax gone) is ground, and one whose flag is clear again (after a Load) is
@@ -723,19 +750,9 @@ class RomMaps:
         floor = {(name, tile): self._typeOf(*self.maps[name], block) for (name, tile), block in blocks.items()}
         was = getattr(planner, "_romChanged", set())
         for name, (x, y) in floor.keys() | was:
-            block = blocks.get((name, (x, y)), tiles.romBlocks(self.rom, *self.maps[name])[x, y])
-            if (name, x, y) in self.warpTiles:
-                # a warp a script turned into floor no longer fires: the Game Corner's stairs before the poster
-                behaviour = self._behaviour(*self.maps[name], block)
-                kind = _warpType(behaviour)
-                if kind is None:
-                    kind = self._typeOf(*self.maps[name], block) if behaviour == DOOR else pf.BLOCKED
-                planner.tileData[name]["tiles"][y][x] = kind
-            elif (name, x, y) not in self.fixed:
-                kind = self._typeOf(*self.maps[name], block)
-                # shut by a floor switch: the walk pushes a boulder onto it on the way (boulders.route)
-                planner.tileData[name]["tiles"][y][x] = (pf.STRENGTH_BOULDER if kind == pf.BLOCKED
-                                                         and (name, x, y) in self.switchTiles else kind)
+            if (name, x, y) in self.warpTiles or (name, x, y) not in self.fixed:
+                planner.tileData[name]["tiles"][y][x] = self._kindOf(name, x, y, blocks.get(
+                    (name, (x, y)), tiles.romBlocks(self.rom, *self.maps[name])[x, y]))
         for name in {name for name, _ in floor.keys() | was}:
             planner.tileData[name]["blockedSteps"] = self._blockedSteps(*self.maps[name])
             planner.tileData[name]["forced"] = self._forced(*self.maps[name])
@@ -806,26 +823,29 @@ class RomMaps:
         return boulders.Puzzle(tuple(map(tuple, grid)), refused, tuple(shut.items()), frozenset(self.holes[name]))
 
     def blockers(self, planner, fromMap, fromTile, toMap, toTile, **kwargs) -> list:
-        """(map, tile, label) of each object wall standing on a way to toTile, when only object walls shut it:
-        the plan is made again with every object wall that stands now (not hidden by show()) lifted to its
-        ground. [] when that plan finds no way either. Mt Moon B2F's fossils shut the way north, and a model
-        told only "no route found" wrote that the path was blocked and gave up."""
-        lifted = [(name, (x, y), ground) for name, (x, y), ground, _ in self.walls
-                  if planner.tileData[name]["tiles"][y][x] != ground]
-        painted = {(name, x, y): planner.tileData[name]["tiles"][y][x] for name, (x, y), _ in lifted}
-        try:
-            for name, (x, y), ground in lifted:
-                planner.tileData[name]["tiles"][y][x] = ground
-            planner._reachCache.clear()
-            plan = planner.planToTile(fromMap, fromTile, toMap, toTile, **kwargs)
-        finally:
-            for (name, x, y), tile in painted.items():
-                planner.tileData[name]["tiles"][y][x] = tile
-            planner._reachCache.clear()
-        if not plan["found"]:
-            return []
-        labels = {(name, *tile): label for name, tile, _, label in self.walls}
-        return [(m, (x, y), labels[m, x, y]) for m, x, y in dict.fromkeys(plan["path"]) if (m, x, y) in painted]
+        """(map, tile, label) of each object wall, or tile the game made solid (_drawnShut), standing on a way to
+        toTile when only those shut it: the plan is made again with every object wall that stands now (not hidden
+        by show()) lifted to its ground, and if that finds no way, with the drawn tiles lifted too. [] when neither
+        plan finds a way. Mt Moon B2F's fossils shut the way north, and a model told only "no route found" wrote
+        that the path was blocked and gave up. Rocket Hideout B4F's barrier, drawn by its load script, was never
+        named, and the model looked for another door."""
+        walls = [(name, (x, y), ground, label) for name, (x, y), ground, label in self.walls
+                 if planner.tileData[name]["tiles"][y][x] != ground]
+        for lifted in (walls, walls + self._drawnShut(planner)):
+            painted = {(name, x, y): planner.tileData[name]["tiles"][y][x] for name, (x, y), _, _ in lifted}
+            try:
+                for name, (x, y), ground, _ in lifted:
+                    planner.tileData[name]["tiles"][y][x] = ground
+                planner._reachCache.clear()
+                plan = planner.planToTile(fromMap, fromTile, toMap, toTile, **kwargs)
+            finally:
+                for (name, x, y), tile in painted.items():
+                    planner.tileData[name]["tiles"][y][x] = tile
+                planner._reachCache.clear()
+            if plan["found"]:
+                labels = {(name, *tile): label for name, tile, _, label in lifted}
+                return [(m, (x, y), labels[m, x, y]) for m, x, y in dict.fromkeys(plan["path"]) if (m, x, y) in labels]
+        return []
 
     @staticmethod
     def _across(layout, tile):

@@ -861,7 +861,7 @@ class Actions:
                 for m, c, r, entryName in entries if entryName.lower() == name.lower()]
 
     def _blockedBy(self, entry: dict) -> str:
-        """"the way is blocked by a fossil at (13, 7)" when only object walls shut the way to entry
+        """"the way is blocked by a fossil at (13, 7)" when only object walls or drawn tiles shut the way to entry
         (RomMaps.blockers), else "". States the fact only, never what to do about it (decided 2026-10-24)."""
         obs = self.observation
         if obs is None or obs.fix is None:

@@ -141,9 +141,14 @@ def _blockList(rom: bytes, bank: int, number: int) -> list:
     return out
 
 
+def _tilesets(rom: bytes, bank: int, number: int) -> tuple:
+    """The map layout's primary and secondary Tileset addresses."""
+    return struct.unpack_from("<II", rom, _u32(rom, _header(rom, bank, number)) - ROM_BASE + 16)
+
+
 @_romCache
 def _attrTables(rom: bytes, bank: int, number: int) -> tuple:
-    primary, secondary = struct.unpack_from("<II", rom, _u32(rom, _header(rom, bank, number)) - ROM_BASE + 16)
+    primary, secondary = _tilesets(rom, bank, number)
     return _u32(rom, primary + 20), _u32(rom, secondary + 20)
 
 
@@ -163,6 +168,30 @@ def _heights(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): block >> 12 for x, y, block, _ in _romBlocks(rom, bank, number)}
 
 
+# A word for each solid metatile the game draws over open ground (load scripts, switches), from its label in
+# pokefirered's metatile_labels.h, by the address of the tileset that holds it. Their behaviour is plain ground, so
+# without this a step says only "something solid". Never "barrier": here that is a one-way edge (BARRIER_SIDE).
+CLOSED_GATE, SHUT_DOOR = "a closed gate", "a shut door"
+DRAWN: dict[int, dict[int, str]] = {
+    0x082D4C1C: {0x2BF: "a counter"},  # gTileset_Mart: Mart_CounterMid_Top
+    0x082D4C4C: {0x307: "raised rocks", 0x317: "raised rocks"},  # gTileset_Cave: Cave_RockBarrier_*
+    0x082D4F1C: {  # gTileset_SilphCo: HideoutBarrier_*, then the card-key doors, HorizontalBarrier_* and VerticalBarrier_*
+        **dict.fromkeys((0x2C6, 0x2C7, 0x2CE, 0x2CF, 0x2D6, 0x2D7), CLOSED_GATE),
+        **dict.fromkeys((0x3B0, 0x3B1, 0x3B8, 0x3B9, *range(0x3C0, 0x3C6)), SHUT_DOOR)},
+    0x082D4F7C: dict.fromkeys(  # gTileset_PokemonMansion: Barrier_Horizontal_* and Barrier_Vertical_*
+        (0x2F8, 0x2F9, 0x2FA, 0x300, 0x301, 0x302, 0x350, 0x354, 0x355, 0x356, 0x358, 0x360, 0x362, 0x368, 0x36A,
+         0x370, 0x372), CLOSED_GATE),
+    0x082D5114: dict.fromkeys((0x29D, 0x29E, 0x29F, 0x2A5, 0x2A6, 0x2A7), SHUT_DOOR),  # gTileset_PokemonLeague: Entry_*_Closed
+}
+
+
+def drawnWord(rom: bytes, bank: int, number: int, block: int) -> str | None:
+    """DRAWN's word for the block's metatile on this map, or None."""
+    metatile = block & 0x3FF
+    tileset = _tilesets(rom, bank, number)[metatile >= PRIMARY_METATILES]
+    return DRAWN.get(tileset, {}).get(metatile)
+
+
 # The tiles the game has changed from the ROM's, per map: {(bank, number): frozenset of ((x, y), block)}. Set each
 # turn by rommaps.RomMaps.show, from the flags the load scripts test and from the live map.
 _changed: dict = {}
@@ -175,6 +204,11 @@ def setChanged(changed: dict):
 
 def changed(bank: int, number: int) -> frozenset:
     return _changed.get((bank, number), frozenset())
+
+
+def blockNow(rom: bytes, bank: int, number: int, tile: tuple) -> int:
+    """The tile's block as the game has it now: changed, else the ROM's."""
+    return dict(changed(bank, number)).get(tuple(tile), romBlocks(rom, bank, number)[tuple(tile)])
 
 
 def layoutNow(rom: bytes, bank: int, number: int) -> dict:
@@ -501,6 +535,8 @@ def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | Non
     sign = signWords(rom, ram[0], ram[1]).get((x + dx, y + dy))
     if collision and (sign or kind == CHECK):
         return f"hit something to check with A ({sign or name}): it is solid, but A while facing it reads it"
+    if collision and (word := drawnWord(rom, ram[0], ram[1], blockNow(rom, ram[0], ram[1], (x + dx, y + dy)))):
+        return f"hit {word}"
     if collision:
         return "hit something solid"
     if refused == "height":
