@@ -1,5 +1,5 @@
-"""The Safari Zone: its battle menu (BALL, BAIT, ROCK, RUN), no ball at a species already caught, and its steps left
-on the map.
+"""The Safari Zone: its battle menu (BALL, BAIT, ROCK, RUN), no ball at a species already caught, its steps left
+on the map, and a walk out through its gate.
 
 No state reaches the Safari Zone, so these set its flag and counts by POKE, which makes any wild battle a Safari
 battle (pokefirered BattleSetup_StartWildBattle). tests/states/safari_battle_start is tests/states/moon_b2f_hm01 with
@@ -90,3 +90,13 @@ def test_places_beyond_the_steps_left_are_not_offered():
     assert not any(e["found"] for e in obs.destinations if e["steps"] and e["steps"] > 12)
     far = next(e for e in obs.destinations if e.get("beyondSafari") and e["category"] == player_ai.EXIT_CATEGORY)
     assert "the Safari Zone has 12 left" in play(ai, ["goto", far["name"]])
+
+
+def test_a_walk_out_answers_yes_at_the_gate():
+    """The gate asks "leave the SAFARI ZONE early?", the model answered NO to its `goto Fuchsia City`, and the game
+    walked it back in, three times (run turns 14025-14033). tests/states/safari_center_koga is that turn's autosave."""
+    ai = newPlayer()
+    loadState(ai, "safari_center_koga")
+    result = play(ai, ["goto", "fuchsia", "city"])
+    assert "arrived" in result, result
+    assert player_ai.safariCounts(ai.client) is None, result  # the Safari is over

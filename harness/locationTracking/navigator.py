@@ -78,6 +78,10 @@ STRENGTH_ON = 0x805  # FLAG_SYS_USE_STRENGTH: set by A at a boulder and YES, cle
 STRENGTH_TIME = 8.0  # game seconds from A at a boulder to Strength on: the question, YES, the cry
 PUSH_TIME = 3.0  # game seconds for a pushed boulder to move, and a floor switch's script to let go after
 PUSH_TRIES = 3  # pushes that move nothing before the walk stops
+# VAR_MAP_SCENE_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE is 2 from paying in until the gate lets the player out: on the gate's
+# map it runs ..._EventScript_ExitEarly, "Are you going to leave the SAFARI ZONE early?" (pokefirered)
+SAFARI_GATE, SAFARI_SCENE_VAR, SAFARI_INSIDE = "FuchsiaCity_SafariZone_Entrance", 0x406E, 2
+LEAVE_SAFARI_TIME = 8.0  # game seconds from the question to standing outside: YES, "Please return...", two steps down
 
 # Consecutive blocked steps before we stop rather than burn the step budget.
 BLOCKED_LIMIT = 4
@@ -1055,6 +1059,9 @@ class Navigator:
                 if 'surf' in caps and self._surfAhead(plan['directions'][0]):
                     blocked = 0
                     continue
+                if self._leaveSafari(curMap):
+                    blocked = 0
+                    continue
                 blocked += 1
                 if self._boxUp():
                     return self._result("interrupted", description, steps,
@@ -1190,6 +1197,30 @@ class Navigator:
             gametime.sleep(self.client, CONVERSE_SETTLE)
         self._converse()  # "This tree looks like it can be CUT down!" alone: nobody here can
         return False
+
+    def _leaveSafari(self, curMap):
+        """Answer YES at the Safari gate's "leave early?": a walk only comes into the gate from the Safari on its way
+        out. The model answered NO for a `goto Fuchsia City`, and the game walked it back in (run turn 14026). True
+        once the game has let the player go outside."""
+        if not curMap.endswith(SAFARI_GATE) or self._safariScene() != SAFARI_INSIDE:
+            return False
+        expired = gametime.deadline(self.client, LEAVE_SAFARI_TIME)
+        while not expired():
+            if self._safariScene() != SAFARI_INSIDE and not self.controlsLocked():
+                return True
+            menu = self._menu()
+            if menu and menu['lines'] == YES_NO:
+                self._tap('Up' if menu['cursor'] else 'A')  # the walk's own step may have put the cursor on NO
+            elif dialog.boxState(self.client) in ('waiting', 'shown'):  # its last page waits for A in the script
+                self._tap('A')
+            gametime.sleep(self.client, CONVERSE_SETTLE)
+        return False
+
+    def _safariScene(self):
+        if self.client is None:
+            return 0
+        saveBlock = int.from_bytes(self.client.peek(SAVE_BLOCK1_PTR, 4), 'little')
+        return int.from_bytes(self.client.peek(saveBlock + rommaps.VARS_AT + 2 * (SAFARI_SCENE_VAR - 0x4000), 2), 'little')
 
     def _itemAhead(self, curMap, curTile, direction, ram):
         """Pick up the item ball one step toward direction, if the plan crosses one there (pokefirered
