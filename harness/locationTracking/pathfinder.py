@@ -96,6 +96,12 @@ ENCOUNTER_TERRAIN = {
     "water": (WATER, "surf"),
 }
 
+# Your Pokemon never fight in the Safari Zone (pokefirered BattleSetup_StartWildBattle makes every wild battle there a
+# Safari battle), so its grass trains nothing. From Fuchsia City it was the nearest grass, and `train` walked in.
+def safariMap(mapName):
+    return mapName.split("-", 2)[-1].startswith("SafariZone_")
+
+
 # Cave floor is "grass" as far as the encounter tables are concerned, but it is
 # never painted TALL_GRASS.  So for a map with land encounters and no painted
 # grass, the encounter tiles are derived from plain walkable floor instead.
@@ -1106,7 +1112,7 @@ class Pathfinder:
         something else entirely.
         """
         return self._planToEncounter(
-            set(self.encounterTiles), fromMap, fromTile, capabilities,
+            {k for k in self.encounterTiles if not safariMap(k[0])}, fromMap, fromTile, capabilities,
             warpStack, "no encounter tiles are reachable from here")
 
     def _planToEncounter(self, candidates, fromMap, fromTile, capabilities,

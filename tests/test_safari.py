@@ -10,6 +10,7 @@ import struct
 import player_ai
 import pytest
 from one_turn import loadState, newPlayer, play
+from pathfinder import Pathfinder, safariMap
 
 SAVE_BLOCK1, FLAGS_AT, FLAG_SYS_SAFARI_MODE = 0x03005008, 0xEE0, 0x800
 
@@ -18,6 +19,19 @@ def safariOn(client, steps: int, balls: int = 30):
     at = struct.unpack("<I", client.peek(SAVE_BLOCK1, 4))[0] + FLAGS_AT + FLAG_SYS_SAFARI_MODE // 8
     client.send(f"POKE|{at:08X}|{client.peek(at, 1)[0] | 1 << FLAG_SYS_SAFARI_MODE % 8:02x}")
     client.send(f"POKE|{player_ai.SAFARI_COUNTS:08X}|{struct.pack('<BxH', balls, steps).hex()}")
+
+
+@pytest.fixture(scope="module")
+def planner() -> Pathfinder:
+    return Pathfinder()
+
+
+@pytest.mark.noemu
+@pytest.mark.parametrize("start, tile", [("11-5-FuchsiaCity_PokemonCenter_1F", (7, 4)), ("1-63-SafariZone_Center", (16, 27))])
+def test_train_never_walks_to_safari_grass(planner, start, tile):
+    """With Cut, the Safari Zone was the nearest grass from Fuchsia's Pokemon Center, and `train` walked in (run turn 14320)."""
+    plan = planner.planToTrain(start, tile, capabilities={"cut"})
+    assert plan["found"] and not safariMap(plan["target"]["map"]), plan.get("target") or plan["reason"]
 
 
 @pytest.fixture

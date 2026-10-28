@@ -3,6 +3,8 @@ Safari counts, and what each medicine does."""
 
 from __future__ import annotations
 
+import functools
+import os
 import re
 import struct
 import sys
@@ -18,7 +20,8 @@ for _p in (HERE / "mGBA", HERE / "battle"):
 
 from mgba_client import MGBAError
 from move_learn import SUMMARY_CALLBACK, battlePages
-from offmap import WHITEOUT_CB2
+from offmap import SAVE_BLOCK2_PTR, WHITEOUT_CB2
+from rommaps import RomReader
 
 # a result that quotes the battle keeps all its words in the history: the model reads every page the harness passed
 BATTLE_SAID = "the battle said: "
@@ -44,6 +47,8 @@ ACTION_NAMES = ("FIGHT", "BAG", "POKEMON", "RUN")
 BATTLE_TYPE_FLAGS, BATTLE_TYPE_SAFARI = 0x02022B4C, 0x80
 SAFARI_ACTIONS = (("SAFARI BALL", ACTION_FIGHT), ("BAIT", ACTION_BAG), ("ROCK", ACTION_POKEMON))
 SAFARI_VERBS = ("bag", "run")
+SAFARI_NO_TRAINING = ("Battles here train nothing: your Pokemon never fight in the Safari Zone and earn no "
+                      "experience, you can only catch.")
 # gNumSafariBalls (u8), then gSafariZoneStepCounter (u16). The steps count down from 600 only while the Safari is
 # on, and both drop to 0 as it ends (pokefirered src/safari_zone.c), so steps above 0 means the player is in it.
 SAFARI_COUNTS = 0x02039994
@@ -118,6 +123,31 @@ def safariCounts(client) -> dict | None:
 def safariBattle(client) -> bool:
     """Whether the battle on screen is a Safari battle. gBattleTypeFlags outlives its battle: ask only in one."""
     return bool(client.peek(BATTLE_TYPE_FLAGS, 1)[0] & BATTLE_TYPE_SAFARI)
+
+
+# SaveBlock2's pokedex.owned (pokefirered include/global.h): a bit per national dex number, set by a catch, gift,
+# trade or evolution and never cleared, so a Pokemon in the PC counts, which the party alone missed.
+DEX_OWNED, DEX_OWNED_LEN = 0x28, 52
+# sSpeciesToNationalPokedexNum maps species 1-251 to themselves, a run the ROM holds once (LeafGreen v1.1).
+NATIONAL_RUN, SPECIES_COUNT = struct.pack("<251H", *range(1, 252)), 411
+
+
+@functools.cache
+def _dexTable() -> tuple:
+    """(species id, national dex number, name) for every species, from the ROM. Empty if the table is not found."""
+    rom = RomReader(os.environ["ROM"])
+    at = rom.data.find(NATIONAL_RUN)
+    if at < 0:
+        return ()
+    numbers = struct.unpack_from(f"<{SPECIES_COUNT}H", rom.data, at)
+    return tuple((sid, n, rom.speciesName(sid)) for sid, n in enumerate(numbers, 1))
+
+
+def ownedSpecies(client) -> dict:
+    """{species id: name} of every species the Pokedex marks caught."""
+    base = struct.unpack("<I", client.peek(SAVE_BLOCK2_PTR, 4))[0]
+    flags = client.read_range(base + DEX_OWNED, DEX_OWNED_LEN)
+    return {sid: name for sid, n, name in _dexTable() if flags[(n - 1) // 8] >> (n - 1) % 8 & 1}
 
 
 def beyondSafariSteps(destinations: list, steps: int):

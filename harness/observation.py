@@ -16,6 +16,7 @@ from battle_ram import (
     BATTLE_MOVED,
     BATTLE_SAID,
     PARTY_SCREEN,
+    SAFARI_NO_TRAINING,
     SAFARI_VERBS,
     SEND_OUT_HINT,
     partyMenuLine,
@@ -499,7 +500,7 @@ class Observation:
         lines.append(f"  Money: ${p.get('money', 0):,}   Badges: {p.get('badges', 0)}")
         if self.safari:
             lines.append(f"  Safari Zone: {self.safari['steps']} steps and {self.safari['balls']} Safari Balls left. "
-                         "When either runs out, the game sends you back to the gate.")
+                         f"When either runs out, the game sends you back to the gate. {SAFARI_NO_TRAINING}")
 
         # The message text deliberately isn't repeated here: gStringVar4 keeps
         # the last thing said long after its box has closed, so quoting it
@@ -788,6 +789,9 @@ class Observation:
             return ("YOU CAME OUT HERE TO TRAIN, BUT WHAT JUST CAME IN COMES "
                     "FIRST.\n  If it asks for something in this fight, do it; "
                     "otherwise win it.")
+        if self.safari:
+            return ("YOU CAME OUT HERE TO TRAIN, BUT THIS IS THE SAFARI ZONE\n"
+                    f"  {SAFARI_NO_TRAINING} To train, `goto Fuchsia City` and `train` there.")
         if self.inBattle:
             return ("YOU CAME OUT HERE TO TRAIN, AND THIS IS THE FIGHT.\n"
                     "  Win it - the experience is the point, and nothing here "

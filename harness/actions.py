@@ -41,6 +41,7 @@ from battle_ram import (
     PARTY_SCREEN,
     PAUSE_UNTIL_PRESS,
     SAFARI_ACTIONS,
+    SAFARI_NO_TRAINING,
     SEND_OUT_HINT,
     battleChoice,
     battleMenu,
@@ -947,6 +948,8 @@ class Actions:
 
     def train(self, args: list) -> str:
         self._requireNoDialog()
+        if self.observation is not None and self.observation.safari:
+            raise ActionError(f"{SAFARI_NO_TRAINING} To train, leave first: `goto Fuchsia City`, then `train`")
         return self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget))
 
     def catch(self, args: list) -> str:
