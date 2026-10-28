@@ -1890,5 +1890,5 @@ class Actions:
                           f"{CONTEXT_REFUSALS[obs.context]}")
 
 
-# A press that turned the player in place: the controls answered, so _stuckOnDialog's streak clears.
+# A press that turned the player in place: the controls answered.
 TURNED = " - you turned to face "

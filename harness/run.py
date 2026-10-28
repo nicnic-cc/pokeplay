@@ -169,8 +169,7 @@ class Runner(player_ai.Watcher):
         p.actions.boxes.reset()  # the pages it kept were said in another game
         p.actions.names.given.clear()  # a load can go back to before a keyboard
         p.actions.looked.reset()
-        p._lastRam = None
-        p._immobileStreak, p._stuckOverrideTurns, p._stuckNote, p._failNote = 0, 0, "", ""
+        p._failNote = ""
         p.memory.data.pop("failed", None)  # walks that failed after the save, or a world the save puts back
         p._pendingMove = p._pendingItem = p._pendingForget = None
         p._clearPursuit()  # an unfinished goto from after the save

@@ -1,5 +1,5 @@
-"""player_ai's _stuckOnDialog (a wall bumped twice is not a hidden text box; only being frozen in two directions
-is, and an A that found nothing or a turn in place clears it, and a talk, examine or goto that arrived without a step tried no way) and its _describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was already there),
+"""Actions._describeRun (a stuck goto or train names the tile it ran into; one that walked 0 steps says it was
+already there),
 and player_ai._boxToNote (the harness's own sentence in dialogText goes to NOTE, not the quoted box text),
 and Observation._history (in battle it lists only the current battle's turns, never an earlier battle's, with the command
 that started it, and a result that quotes the battle is never cut),
@@ -23,78 +23,7 @@ import objectives
 import player_ai
 
 STATE = {"player": {"map_bank": 3, "map_number": 19, "x": 14, "y": 32}}
-BLOCKED = "walked 0 of 1 tile(s) {}, then hit something solid. Now on 3-19-Route1 at tile (14, 32)."
 STUCK = "go to Viridian City: stuck after 4 step(s) - blocked 4x heading {} from 3-19-Route1 (14, 32)"
-NOTHING = ("pressed A - nothing responded. There is no text box on screen and nothing in front of "
-           "you to talk to. Pressing A again will do the same nothing; walk somewhere else instead")
-
-
-def run(turns):
-    """What _stuckOnDialog says after each (action, result[, in_battle]) turn, standing still the whole time."""
-    ai = player_ai.PlayerAI.__new__(player_ai.PlayerAI)  # no emulator: only what the check reads
-    ai.history, ai._lastRam, ai._immobileStreak = [], None, 0
-    said = []
-    for action, result, *battle in turns:
-        ai.history.append({"action": action, "result": result})
-        said.append(player_ai.PlayerAI._stuckOnDialog(ai, {**STATE, "in_battle": bool(battle and battle[0])}))
-    return said
-
-
-def test_same_wall_twice_is_not_a_text_box():
-    """Route 1 under the ledge, turns 278-280 of a real run: up, up, up into the same wall."""
-    assert run([("move up", BLOCKED.format("Up"))] * 4) == [False] * 4
-
-
-def test_frozen_in_two_directions_still_is():
-    assert run([("move up", BLOCKED.format("Up")), ("move up", BLOCKED.format("Up")),
-                ("move left", BLOCKED.format("Left"))])[-1] is True
-
-
-def test_a_that_found_nothing_clears_it():
-    frozen = [("move up", BLOCKED.format("Up")), ("move up", BLOCKED.format("Up")),
-              ("move left", BLOCKED.format("Left"))]
-    assert run(frozen + [("press a", NOTHING), ("move up", BLOCKED.format("Up"))])[-1] is False
-
-
-def test_a_turn_in_place_clears_it():
-    """The controls answered a press that turned the player, so no hidden box holds them."""
-    frozen = [("move up", BLOCKED.format("Up")), ("move up", BLOCKED.format("Up")),
-              ("move left", BLOCKED.format("Left"))]
-    turned = ("press up", f"pressed UP{player_ai.TURNED}up without a step")
-    assert run(frozen + [turned, ("move up", BLOCKED.format("Up"))])[-1] is False
-
-
-def test_battle_turns_and_a_round_trip_are_not_a_text_box():
-    """Route 1, turns 427-433 of a real run: train ends where it began, a battle in between."""
-    train = ("train", "train: encountered after 9 step(s) - wild encounter after 9 step(s) in grass")
-    battle = [("use tackle", "attacking with TACKLE (move slot 1)")] * 5
-    note = ("note grass here", 'wrote it down: "grass here"')  # sets the last position, as turn 426 did
-    assert run([note, train, *battle, train]) == [False] * 8
-
-
-def test_a_walk_into_a_battle_is_not_a_text_box():
-    """Route 1, turns 434-446 of a real run: the warning stood in as the battle's text box all fight long."""
-    into = ("move left", ("walked 0 of 1 tile(s) Left, then hit something solid. "
-                          "Location unknown now (battle, dialog or a fade)."), True)
-    battle = [("use tackle", "attacking with TACKLE (move slot 1)", True)] * 3
-    after = ("move up", BLOCKED.format("Up"))
-    assert run([("move up", BLOCKED.format("Up")), into, *battle, after]) == [False] * 6
-
-
-
-@pytest.mark.parametrize("first", [
-    ("talk", "walked 0 step(s) to a hiker and pressed A - there is a text box on screen now; keep pressing A"),
-    ("goto Mart", ("go to Mart: you were already there, so nothing happened. Running it again does the same "
-                   "nothing: pick another place"))])
-def test_arriving_without_a_step_tries_no_way(first):
-    """A talk, examine or goto that started where it was going pressed A or did nothing: no direction refused it."""
-    note = ("note here", 'wrote it down: "here"')
-    look = ("examine", "walked 0 step(s) to a sign, faced it and pressed A: no text box opened")
-    assert run([note, first, look, ("move up", BLOCKED.format("Up"))]) == [False] * 4
-
-def test_stuck_gotos_in_two_directions_are_a_hidden_box():
-    """Same verdict as frozen moves, through goto's wording: a stuck run counts its bumps as steps."""
-    assert run([("goto viridian city", STUCK.format(way)) for way in ("Up", "Up", "Left")])[-1] is True
 
 
 @pytest.mark.parametrize("command, args", [("goto", ["viridian", "city"]), ("train", [])])
@@ -124,8 +53,7 @@ def test_a_goto_to_where_you_stand_says_so():
     assert "arrived after 0 step(s)" in actions._describeRun(talked)
 
 
-@pytest.mark.parametrize("said", ["Your Pokemon have all fainted. The game is ending the battle.",
-                                  "Several turns of trying to walk in different directions have not moved you."])
+@pytest.mark.parametrize("said", ["Your Pokemon have all fainted. The game is ending the battle."])
 def test_harness_sentence_is_a_note_not_box_text(said):
     obs = player_ai.Observation(turn=1, state={}, fix=None, dialogOpen=True, dialogText=said, dialogTextLive=True,
                                 note="Older warning.")
@@ -174,21 +102,6 @@ def test_a_battle_quote_is_never_cut():
     assert '"Wild ZUBAT used ASTONISH!"' in block, block
     walk = {"turn": 1, "action": "move up", "result": "x" * 300, "inBattle": False}
     assert len(player_ai.Observation._line(walk)) < 220
-
-
-def test_a_dialog_turn_forgets_the_ways_tried():
-    """Up before a box and Left twice after it are one wall: observe's reset for a known box clears the ways tried too."""
-    ai = player_ai.PlayerAI.__new__(player_ai.PlayerAI)
-    ai.history, ai._lastRam, ai._immobileStreak = [], None, 0
-    said = []
-    for action, result in [("note here", 'wrote it down: "here"'), ("move up", BLOCKED.format("Up")), ("press a", None),
-                           ("move left", BLOCKED.format("Left")), ("move left", BLOCKED.format("Left"))]:
-        ai.history.append({"action": action, "result": result})
-        if result is None:
-            ai._standDownStuck(STATE)
-            continue
-        said.append(player_ai.PlayerAI._stuckOnDialog(ai, {**STATE, "in_battle": False}))
-    assert said[-1] is False
 
 
 def test_a_failed_goto_is_kept_said_on_a_retry_and_cleared_by_arriving(tmp_path):

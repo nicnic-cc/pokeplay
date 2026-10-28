@@ -107,7 +107,7 @@ from actions import (
     PALETTE_FADE,  # noqa: F401
     STRUGGLE_TEXT,  # noqa: F401
     SWITCH_WAIT,  # noqa: F401
-    TURNED,
+    TURNED,  # noqa: F401
     YES_NO_LINES,  # noqa: F401
     Actions,
 )
@@ -186,7 +186,6 @@ from commands import (
     CLEAN_RE,  # noqa: F401
     COMMANDS,  # noqa: F401
     CONTEXT_REFUSALS,  # noqa: F401
-    DIR_ALIASES,
     DIRECTIONS,  # noqa: F401
     FUZZY_POOL,  # noqa: F401
     NO_FUZZY,  # noqa: F401
@@ -336,10 +335,8 @@ class Config:
     answerRepeats: int = 4
     answerWindow: int = 20
 
-    # Text-box handling, from RAM (ramBox). dialogTrustTurns: presses of A at a
-    # frozen tile before the stuck guess warns it may not be a box at all.
+    # Text-box handling, from RAM (ramBox).
     detectDialog: bool = True
-    dialogTrustTurns: int = 3
     moveBudget: int = 300               # navigator step budget per goal
     parseRetries: int = 2               # re-asks before falling back
     turnDelay: float = 0.4              # pause between turns, seconds
@@ -381,31 +378,8 @@ def _captureText(fn, *args, **kwargs) -> str:
     return sink.getvalue().rstrip()
 
 
-# Commands that walk the player, for _stuckOnDialog below. A refusal raised
-# before any of these ever reaches the navigator (wrong context, dialog
-# already known to be open) does not count as evidence of anything - see
-# where this is used.
+# Commands that walk the player.
 WALK_VERBS = {"move", "goto", "talk", "examine", "heal", "train", "catch", "collect"}
-# A walk that started where it was going (follow.py's talk and examine, _describeRun): it pressed A or did nothing,
-# so no direction refused it.
-ARRIVED_IN_PLACE = re.compile(r"^walked 0 step\(s\) to |: you were already there, so nothing happened")
-
-def _frozenWay(entry: dict) -> str:
-    """The direction a walk that went nowhere tried: move's own, a goto's "heading X", else its verb."""
-    action = str(entry.get("action", "")).split()
-    if len(action) > 1 and action[0].lower() == "move" and action[1].lower() in DIR_ALIASES:
-        return DIR_ALIASES[action[1].lower()]
-    heading = re.search(r"heading (\w+)", str(entry.get("result", "")))
-    return heading.group(1) if heading else (action[0].lower() if action else "")
-
-
-# How many turns in a row a walking command can fail to move the player at
-# all before that is treated as an unskippable dialog or cutscene the box
-# test missed, rather than a coincidence. One such turn happens on an
-# ordinary wall; the same tile refusing every direction tried, turn after
-# turn, is what the "trying to move instead of pressing A" symptom looks
-# like from RAM.
-STUCK_ALERT_TURNS = 2
 
 
 def _ramTuple(state: dict) -> tuple | None:
@@ -432,8 +406,7 @@ def _partyWiped(state: dict) -> bool:
 # How observe starts the sentences it writes into dialogText when the game shows none of its own, and what NOTE
 # says instead (None: the sentence itself). Its "nothing else can happen" alone had the model `wait` a dozen turns.
 HARNESS_BOX = {"Your Pokemon have all fainted.": "Your Pokemon have all fainted. Press A to move the game's messages on "
-                                                  "until you are back at a Pokemon Center: waiting does not move them.",
-               "Several turns of trying to walk": None}
+                                                  "until you are back at a Pokemon Center: waiting does not move them."}
 
 
 def _boxToNote(obs) -> None:
@@ -598,13 +571,6 @@ class PlayerAI:
         # and the marks ride in memory so a restart doesn't unlearn them.
         self._pp = PPWatcher.fromDict(self.memory.data.get("pp_seen"))
         self._menuTurns = 0         # observations in a row on a full screen over the map
-        # See _stuckOnDialog: RAM position from the previous observation, and
-        # how many turns in a row a walking command has failed to move it at
-        # all despite trying.
-        self._lastRam = None
-        self._immobileStreak = 0
-        self._stuckOverrideTurns = 0
-        self._stuckNote = ""
         self._failNote = ""         # _recordMove: this turn's command has failed here before
         # Set after a `use`, checked on the next observation: the battle cursor
         # trick is the one assumption in here the game could still surprise us
@@ -745,56 +711,6 @@ class PlayerAI:
                                   "until that finishes.")
                 obs.dialogTextLive = True
 
-        # Same kind of override, a safety net for any box or cutscene the box
-        # test misses while the game accepts nothing but A (Mom's line after a
-        # blackout once hid from the old pixel test). See _stuckOnDialog.
-        if obs.dialogOpen:
-            # Real detection - either the box test above, or _partyWiped -
-            # already has an answer for this turn, so the immobility heuristic
-            # stands down and resets rather than adding its own opinion. That
-            # reset matters as much as the check itself: this override only
-            # earns its keep by disproving itself the moment the player can
-            # actually move again, and `move`/`goto` never get offered while
-            # it is active, so it can only ever get that proof on a turn where
-            # something else - here, the real detector agreeing there is
-            # nothing on screen - hands control back long enough to try. Skip
-            # the reset and a conversation that legitimately ends leaves the
-            # streak sitting non-zero with no way to clear it, and the next
-            # `press a` this turn re-triggers Mom's whole line by facing her -
-            # forever, since the harness never let the model risk stepping
-            # away to find out it could.
-            self._standDownStuck(state)
-        elif not obs.menuScreen and self._stuckOnDialog(state):
-            obs.dialogOpen = True
-            obs.dialogText = (
-                "Several turns of trying to walk in different directions "
-                "have not moved you at all. That is not an ordinary wall - "
-                "it almost certainly means a text box or cutscene is on "
-                "screen that the harness could not detect.")
-            obs.dialogTextLive = True
-            # This keeps re-firing every turn the tile stays frozen and
-            # nothing else explains why, which is the right call while it is
-            # really a box the harness cannot see. But if
-            # pressing A for a long time hasn't budged the tile either, this
-            # probably isn't a box at all, and a human should know that rather
-            # than watch it press A in silence forever. Folded into the note
-            # built below, rather than set here, since that assignment
-            # overwrites whatever obs.note already holds.
-            self._stuckOverrideTurns += 1
-            if self._stuckOverrideTurns > self.cfg.dialogTrustTurns:
-                self._stuckNote = (
-                    f"You have been pressing A at a frozen tile for "
-                    f"{self._stuckOverrideTurns} turns with no change at all. "
-                    f"This may not be a text box - it could be a genuine stuck "
-                    f"state. Keep pressing A a little longer, but if this "
-                    f"continues, `note` exactly what is on screen so the "
-                    f"operator can look.")
-            else:
-                self._stuckNote = ""
-        else:
-            self._stuckOverrideTurns = 0
-            self._stuckNote = ""
-
         if self.inbox is not None:
             request = self.inbox.request
             obs.liveRequest = request.text if request is not None else ""
@@ -896,7 +812,6 @@ class PlayerAI:
                                         self._checkPendingItem(state, inBattle),
                                         self._checkPendingForget(state),
                                         self._repeatAlert(),
-                                        self._stuckNote,
                                         self._failNote) if n)
         _boxToNote(obs)
         offmap.markOffMap(obs, state)  # title and intro are not the map
@@ -922,79 +837,6 @@ class PlayerAI:
             return cb if self.client.screen().get("callback2") == cb else ""
         except MGBAError:
             return ""
-
-    def _resetImmobile(self):
-        """No walk has gone nowhere any more: the count and the ways tried start over together."""
-        self._immobileStreak = 0
-        vars(self).setdefault("_frozenTried", set()).clear()
-
-    def _standDownStuck(self, state: dict):
-        """A box is known to be up (not guessed), so the frozen-tile check starts over and drops its note."""
-        self._resetImmobile()
-        self._stuckOverrideTurns = 0
-        self._stuckNote = ""
-        self._lastRam = _ramTuple(state)
-
-    def _stuckOnDialog(self, state: dict) -> bool:
-        """True once walking commands have moved the player exactly nowhere
-        for STUCK_ALERT_TURNS turns in a row, in two different directions.
-
-        A real wall or a mismapped connection tile blocks one direction; it
-        does not block every direction a `goto` plans through, turn after
-        turn, while the RAM tile never once changes. That pattern is what an
-        unskippable dialog looks like from here: the harness keeps tapping,
-        the game keeps ignoring everything but A, and every attempt reads
-        back as "blocked" because nothing moved - not because a wall was
-        found. Refusals that never reached the navigator (wrong context, a
-        dialog already known to be open) do not count; those already got the
-        right answer.
-        """
-        ram = _ramTuple(state)
-        lastEntry = self.history[-1] if self.history else None
-        last = lastEntry or {}
-        lastResult = str(last.get("result", ""))
-        # An A that found nothing, a turn in place, a battle (the game answering, not a box the
-        # picture missed) or a run that walked steps (train ending where it
-        # began) clears the streak. A stuck run counts its bumps as steps, so
-        # it does not.
-        moved = (re.search(r"after [1-9]\d* step|walked [1-9]", lastResult)
-                 and not re.search(r": stuck after", lastResult))
-        if "nothing responded" in lastResult or TURNED in lastResult or moved or state.get("in_battle"):
-            self._resetImmobile()
-        before = self._immobileStreak
-        fired = self._frozenStreak(ram, lastEntry)
-        # One wall bumped again is not a hidden box: it fires only once walks
-        # went nowhere in two different directions.
-        tried = vars(self).setdefault("_frozenTried", set())
-        if self._immobileStreak > before:  # only a walk that went nowhere names a way tried
-            tried.add(_frozenWay(last))
-        return fired and len(tried) > 1
-
-    def _frozenStreak(self, ram, lastEntry) -> bool:
-        """Count the turns in a row a walking command left the RAM tile as it was."""
-        walked = False
-        if lastEntry is not None:
-            verb = str(lastEntry.get("action", "")).split()[:1]
-            result = str(lastEntry.get("result", ""))
-            walked = (bool(verb) and verb[0].lower() in WALK_VERBS
-                     and not result.startswith("that didn't work")
-                     and not result.startswith("the emulator refused that")
-                     and not ARRIVED_IN_PLACE.search(result))
-
-        if ram is None:
-            # No position feed to compare with; leave the streak as it was
-            # rather than guess.
-            return self._immobileStreak >= STUCK_ALERT_TURNS
-
-        if ram == self._lastRam and walked:
-            self._immobileStreak += 1
-        elif ram != self._lastRam:
-            self._resetImmobile()
-        # else: unchanged position but nothing tried to walk (`note`, `check`,
-        # `wait`) - leaves the streak exactly where it was, neither growing
-        # nor being cleared by a turn that was never going to move anyone.
-        self._lastRam = ram
-        return self._immobileStreak >= STUCK_ALERT_TURNS
 
     def _checkDialog(self, obs: Observation, state: dict, screen: dict,
                      inBattle: bool):

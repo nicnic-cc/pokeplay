@@ -1,4 +1,5 @@
-"""A field menu with no text box (START) or the stuck check's guess at a hidden box is not a talk or a look: facing someone or a sign then marks nobody as talked to and nothing as looked at.
+"""A field menu with no text box (START), or a bump into someone, is not a talk or a look: facing someone or a sign
+then marks nobody as talked to and nothing as looked at.
 
 Live, on tests/states/lab_starters (Oak one up, the rival one left, nobody talked to by this run's memory) and
 pallet_out (a sign one up, two left):
@@ -67,8 +68,8 @@ def test_control_a_sign_box_marks_it_looked_at():
     assert _looked(ai)
 
 
-def test_the_stuck_checks_guessed_box_marks_nobody_talked_to():
-    """Bumping Oak (up) and the rival (left) freezes two ways: observe guesses a hidden box, which is no talk."""
+def test_bumping_two_people_claims_no_box_and_marks_nobody_talked_to():
+    """Bumping Oak (up) and the rival (left) freezes two ways: no box is up, and a bump is no talk."""
     ai = newPlayer()
     loadState(ai, "lab_starters")
     ai.observe()
@@ -76,5 +77,5 @@ def test_the_stuck_checks_guessed_box_marks_nobody_talked_to():
     play(ai, ["move", "left"])
     play(ai, ["move", "up"])
     obs = ai.observe()
-    assert obs.dialogOpen and "Several turns" in obs.note
+    assert not obs.dialogOpen
     assert _met(ai) == before
