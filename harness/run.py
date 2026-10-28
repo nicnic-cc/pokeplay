@@ -230,6 +230,7 @@ class Runner(player_ai.Watcher):
     def rebuildProgress(self) -> bool:
         """Objective and completed list from the loaded game's RAM; False when the sync failed and the next turn's must catch up."""
         p = self.player
+        before = p.memory.data.get("objective_id"), p.memory.data.get("objective_started_turn")
         # After _clearPursuit: a save drops the fresh mark. Who the player is, PP seen and notes stay.
         for key in PROGRESS:
             p.memory.data[key] = copy.deepcopy(p.memory.DEFAULTS[key])
@@ -243,6 +244,9 @@ class Runner(player_ai.Watcher):
         except Exception as exc:  # noqa: BLE001 - runs at box boot and in the HTTP handler: never raise
             print(f"load: could not rebuild progress from the game ({exc}); the next turn will")
             return False
+        # The sync stamps the objective as new, which restarts "on this objective for N turns" in the middle of a loop.
+        if p.memory.data.get("objective_id") == before[0] and before[1] is not None:
+            p.memory.data["objective_started_turn"] = min(int(before[1]), p.turn)
         return True
 
     def status(self) -> dict:

@@ -65,6 +65,7 @@ import io
 import json
 import re
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -384,6 +385,19 @@ def _captureText(fn, *args, **kwargs) -> str:
 WALK_VERBS = {"move", "goto", "talk", "examine", "heal", "train", "catch", "collect"}
 
 
+def repoCommit() -> str | None:
+    """The repo's short HEAD for the run log, "-dirty" after it when tracked or new files differ; None if git can't say.
+
+    Read once at start: the code a turn ran is what was loaded then. Without it the trace ties a fix to a turn only by clock time."""
+    try:
+        git = ["git", "-C", str(HERE.parent)]
+        head = subprocess.run([*git, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=10, check=True)
+        status = subprocess.run([*git, "status", "--porcelain"], capture_output=True, text=True, timeout=30, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return head.stdout.strip() + ("-dirty" if status.stdout.strip() else "")
+
+
 def _ramTuple(state: dict) -> tuple | None:
     player = state.get("player") or {}
     values = (player.get("map_bank"), player.get("map_number"),
@@ -580,6 +594,7 @@ class PlayerAI:
         # Turns continue across runs, so "you have been on this objective for
         # 40 turns" survives a restart - which is exactly when it matters.
         self.turn = int(self.memory.data.get("turns_played") or 0)
+        self.commit = repoCommit()
         # Same reasoning as the turn counter: a hunt is exactly the sort of
         # thing an operator restarts the harness in the middle of, and coming
         # back with no idea why the player is standing in a field of grass is
@@ -1585,7 +1600,7 @@ class PlayerAI:
         asks = [] if entry["action"].startswith("(harness)") else list(self.brain.asks)  # the safety net asks nothing
         return {
             "time": datetime.now().isoformat(timespec="seconds"),
-            "turn": entry["turn"], "in_battle": obs.inBattle,
+            "turn": entry["turn"], "commit": self.commit, "in_battle": obs.inBattle,
             "map": obs.fix["mapName"] if obs.fix else None,
             "tile": list(obs.fix["tile"]) if obs.fix else None,
             "report": report, "reply": reply,
