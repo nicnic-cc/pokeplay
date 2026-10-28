@@ -2,9 +2,10 @@
 trainer ids (trainers.json "ids"), and named when no route reaches him.
 
 Live, on tests/states/hideout_b4f_pacing (Rocket Hideout B3F, the objective is to beat Giovanni on B4F, about 130
-steps off), and ROM-only checks. deploy/test-box.sh run tests/test_objective_trainer.py
+steps off once its door grunts are set beaten), and ROM-only checks. deploy/test-box.sh run tests/test_objective_trainer.py
 """
 
+import struct
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,6 +23,16 @@ from pathfinder import Pathfinder
 
 # Objective trainers no object on any map carries: their battle starts from a trigger as the player walks up.
 NO_STANDING_OBJECT = {"rival-route22", "rival-pokemon-tower", "rival-route22-late", "champion", "giovanni-silph"}
+SAVE_BLOCK1, FLAGS_AT = 0x03005008, 0xEE0  # gSaveBlock1Ptr, SaveBlock1.flags
+# TRAINER_TEAM_ROCKET_GRUNT_16 and _17 beaten: the state has them unbeaten, so B4F's load script shuts Giovanni's end
+DOOR_GRUNTS = (0x500 + 366, 0x500 + 367)
+
+
+def _beatDoorGrunts(client):
+    """Set by POKE, as tests/test_screens.py's setFlag."""
+    for flag in DOOR_GRUNTS:
+        at = struct.unpack("<I", client.peek(SAVE_BLOCK1, 4))[0] + FLAGS_AT + flag // 8
+        client.send(f"POKE|{at:08X}|{client.peek(at, 1)[0] | 1 << flag % 8:02x}")
 
 
 def test_giovanni_is_listed_past_the_cap():
@@ -29,6 +40,7 @@ def test_giovanni_is_listed_past_the_cap():
 
     ai = newPlayer()
     loadState(ai, "hideout_b4f_pacing")
+    _beatDoorGrunts(ai.client)
     obs = ai.observe()
     objective = ai.book.current(ai.memory)
     assert objective is not None and objective.trainer == "giovanni-hideout"
