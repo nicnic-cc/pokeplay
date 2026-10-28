@@ -28,8 +28,6 @@ GAME_CORNER, HIDEOUT, OPENED_HIDEOUT = (10, 14), (1, 42), 0x26D  # FLAG_OPENED_R
 LORELEI, BRUNO, BEAT_LORELEI = (1, 75), (1, 76), 1208  # FLAG_DEFEATED_LORELEI
 # Maps whose load scripts set tiles on something not read, each with its reason: the live map covers them there.
 LEFT_TO_LIVE = {
-    "RocketHideout_B4F": "counts the beaten door grunts in a temp var",
-    "SeafoamIslands_B4F": "counts the boulders present in a temp var",
     "TrainerTower_Lobby": "VAR_TEMP_D",
 }
 

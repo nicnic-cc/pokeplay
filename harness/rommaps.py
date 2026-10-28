@@ -78,6 +78,7 @@ def _isWarp(behaviour: int) -> bool:
 
 CHECK_FLAG, COMPARE_VAR, SET_OBJECT_XY_PERM, SET_METATILE = 0x2B, 0x21, 0x63, 0xA2
 CHECK_TRAINER_FLAG, TRAINER_FLAGS = 0x60, 0x500  # a beaten trainer's flag is TRAINER_FLAGS + its id
+RETURN, ADD_VAR, SUB_VAR = 0x03, 0x17, 0x18
 VAR_WRITES = {0x16, 0x17, 0x18, 0x19, 0x1A, 0x26}  # setvar addvar subvar copyvar setorcopyvar specialvar: var first
 # The save's vars[] (SaveBlock1 + VARS_AT, var 0x4000 first). VAR_TEMP_0..F are cleared by a warp, and vars
 # from 0x8000 on are a script's own (VAR_RESULT, the player's x), so a placement on those is not followed.
@@ -101,12 +102,18 @@ def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
             starts.append(u32(table + 1))
         table += 5
     out, seen, steps, written, tiles_ = [], set(), 0, set(), []
-    queue: list[tuple[int, tuple | None]] = [(start, ()) for start in starts if isPtr(start)]
+    # a path: pc, its when, the vars it set to a value known here, and the calls run inline to return to.
+    # Rocket Hideout B4F's barrier stands while a temp var, set to 0 and counted up per beaten door grunt, is not 2.
+    queue: list[tuple] = [(start, (), (), ()) for start in starts if isPtr(start)]
     while queue and steps < _MAX_SCRIPT_STEPS:
-        pc, when = queue.pop(0)
-        test = None  # flag or (var, value) the last checkflag or compare read; any other op may have set it
-        while isPtr(pc) and (pc, when) not in seen and steps < _MAX_SCRIPT_STEPS:
-            seen.add((pc, when))
+        pc, when, known, stack = queue.pop(0)
+        vars = dict(known)
+        test: tuple | None = None  # ("flag", flag), ("var", var, value) the save decides, or ("known", left, right)
+        while isPtr(pc) and steps < _MAX_SCRIPT_STEPS:
+            at = (pc, when, tuple(sorted(vars.items())), stack)
+            if at in seen:
+                break
+            seen.add(at)
             steps += 1
             op = rom[pc - base]
             if op == SET_OBJECT_XY_PERM:
@@ -115,45 +122,96 @@ def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
                 x, y, metatile, solid = (u16(pc + n) for n in (1, 3, 5, 7))
                 # an argument from a var (VarGet) is read when the script runs: left to the live map
                 tiles_.append(((x, y), metatile, solid, when if max(x, y, metatile, solid) < 0x4000 else None))
+            if op == RETURN and stack:
+                pc, stack, test = stack[-1], stack[:-1], None
+                continue
             if op in _END:
                 break
-            if op in (_CALL, _GOTO):
-                queue.append((u32(pc + 1), when))
-                if op == _GOTO:
-                    break
-                pc += 5
-            elif op in (_GOTO_IF, _CALL_IF):
+            if op in (_CALL, _GOTO, _GOTO_IF, _CALL_IF):
+                branch = op in (_GOTO_IF, _CALL_IF)
+                cond, target, after = rom[pc - base + 1], u32(pc + 1 + branch), pc + 5 + branch
+                # a call that writes a var this path knows runs inline, so the rest of the path sees its write
+                inline = op in (_CALL, _CALL_IF) and bool(vars.keys() & _writes(rom, target))
+                goes = CONDITIONS[cond](test[1], test[2]) if branch and test and test[0] == "known" and cond in NEGATION else None
+                if not branch or goes is not None:
+                    if goes is False:
+                        pc, test = after, None
+                        continue
+                    if op in (_GOTO, _GOTO_IF):
+                        pc, test = target, None
+                        continue
+                    if inline:
+                        pc, stack, test = target, stack + (after,), None
+                        continue
+                    queue.append((target, when, tuple(vars.items()), ()))
+                    pc, test = after, None
+                    continue
                 # FALSE (0) after checkflag takes the branch while the flag is clear, TRUE (1) while it is set
-                cond = rom[pc - base + 1]
-                if when is None or test is None or cond not in (NEGATION if isinstance(test, tuple) else (0, 1)):
+                if when is None or test is None or cond not in (NEGATION if test[0] == "var" else (0, 1)):
                     taken = stays = None
-                elif isinstance(test, tuple):
-                    var, value = test
-                    taken, stays = when + ((var, cond, value),), when + ((var, NEGATION[cond], value),)
+                elif test[0] == "var":
+                    taken, stays = when + ((test[1], cond, test[2]),), when + ((test[1], NEGATION[cond], test[2]),)
                 else:
-                    taken, stays = when + ((test, cond == 1),), when + ((test, cond != 1),)
-                queue.append((u32(pc + 2), taken))
-                if op == _GOTO_IF:
+                    taken, stays = when + ((test[1], cond == 1),), when + ((test[1], cond != 1),)
+                queue.append((target, taken, tuple(vars.items()), stack + (after,) if inline else
+                              stack if op == _GOTO_IF else ()))
+                if op == _GOTO_IF or inline:
                     when = stays
-                pc += 6
+                pc, test = after, None
             elif op in SCRIPT_LEN:
-                test = (u16(pc + 1) if op == CHECK_FLAG else TRAINER_FLAGS + u16(pc + 1) if op == CHECK_TRAINER_FLAG
-                        else (u16(pc + 1), u16(pc + 3)) if op == COMPARE_VAR and u16(pc + 1) in SAVED_VARS else None)
+                a, b = u16(pc + 1), u16(pc + 3)
+                test = (("flag", a) if op == CHECK_FLAG else ("flag", TRAINER_FLAGS + a) if op == CHECK_TRAINER_FLAG
+                        else ("known", vars[a], b) if op == COMPARE_VAR and a in vars
+                        else ("var", a, b) if op == COMPARE_VAR and a in SAVED_VARS else None)
+                by = b if b < 0x4000 else vars.get(b)  # subvar's argument is VarGet: a var's value, or a number
+                if op == SET_VAR:
+                    vars[a] = b
+                elif op == ADD_VAR and a in vars or op == SUB_VAR and a in vars and by is not None:
+                    vars[a] = (vars[a] + b if op == ADD_VAR else vars[a] - by) & 0xFFFF
+                elif op in VAR_WRITES:
+                    vars.pop(a, None)
+                elif op == SPECIAL:  # a special may write any of a script's own vars
+                    vars = {k: v for k, v in vars.items() if k < 0x8000}
                 if op in VAR_WRITES:
-                    written.add(u16(pc + 1))
+                    written.add(a)
                 pc += SCRIPT_LEN[op]
-                continue
             else:
                 break
-            test = None
     return out, tiles_, written
+
+
+def _writes(rom: bytes, script: int) -> set:
+    """The vars any path through script writes, its calls included."""
+    base, out = tiles.ROM_BASE, set()
+    u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
+    queue, seen = [script], set()
+    while queue and len(seen) < _MAX_SCRIPT_STEPS:
+        pc = queue.pop()
+        while base <= pc < base + len(rom) and pc not in seen and len(seen) < _MAX_SCRIPT_STEPS:
+            seen.add(pc)
+            op = rom[pc - base]
+            if op in VAR_WRITES:
+                out.add(int.from_bytes(rom[pc - base + 1:pc - base + 3], "little"))
+            if op in _END:
+                break
+            if op in (_CALL, _GOTO, _GOTO_IF, _CALL_IF):
+                queue.append(u32(pc + 1 + (op in (_GOTO_IF, _CALL_IF))))
+                if op == _GOTO:
+                    break
+                pc += 5 + (op in (_GOTO_IF, _CALL_IF))
+            elif op in SCRIPT_LEN:
+                pc += SCRIPT_LEN[op]
+            else:
+                break
+    return out
 
 
 def placements(rom: bytes, bank: int, number: int) -> list:
     """(local id, tile, when) for each setobjectxyperm in the map's load scripts: the game puts that object there
     before it appears. when holds the branches that lead to it: (flag, set) for a checkflag, (var, condition,
-    value) for a compare on a saved var (holds() reads both). None when anything else decides: a special, a
-    temporary var, or a var the load scripts themselves write, whose value on entry the save does not hold yet.
+    value) for a compare on a saved var (holds() reads both). A compare on a var the script set before it is
+    decided on the way. None when anything else decides: a special, a temporary var set elsewhere, or a var the
+    load scripts themselves write after it is read, whose value on entry the save does not hold yet.
     Cerulean's policeman stands in the burgled house's door until FLAG_GOT_SS_TICKET is set, while his ROM entry
     has him beside it. Viridian's old man lies across the road north while his scene var is 0."""
     out, _, written = _loadWalk(rom, bank, number)
