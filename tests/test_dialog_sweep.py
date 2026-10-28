@@ -25,6 +25,7 @@ def ai(tmp_path):
 
 def press(ai, count: int) -> str:
     load("nurse_welcome")
+    ai.actions._throughNurse = lambda out: out  # it answers her YES/NO: the batch's own stop is under test
     ai.actions.observation = ai.observe()
     result = ai.actions.execute("press", ["a", str(count)])
     gametime.sleep(ai.client, 1)  # the menu draws a moment after the text; read it only once it has

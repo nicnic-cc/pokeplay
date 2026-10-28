@@ -136,6 +136,7 @@ MOVE_MENU_QUIET = 2.0
 # page past it (LeafGreen v1.1).
 PAGE_TURN_WAIT = 2.5
 AUTO_A_PRESSES = 12  # per command; past it the page is the model's
+NURSE = 64  # her sprite: every object in the ROM drawn with it runs the one healing script (call 0x081A65CC)
 BACK_OUT_PRESSES = 4  # B taps a battle command spends: messages, then menus (summary, party menu, back to the action menu)
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
@@ -1740,7 +1741,56 @@ class Actions:
                 raise ActionError(f"{exc}{self._battleSaidLine()}") from exc
             raise
         out = out + self._battleSaidLine() if self.battleSaid else out
-        return self._watchBattle(self._throughChallenge(out), before, page, fought)
+        return self._watchBattle(self._throughChallenge(self._throughNurse(out)), before, page, fought)
+
+    def _throughNurse(self, out: str) -> str:
+        """The nurse's box up: press A through it to its end, quoting each message. A on her question answers YES, only
+        with the cursor on it: a heal costs nothing. As in _throughChallenge, one A per read, never on a printing page,
+        then a wait for a change, which waits out the heal under her unchanged page (dialog.awaitChange)."""
+        if self.client is None or self._inBattle() or not self._facingNurse():
+            return out
+        client, said, taps = self.client, [], 0
+        printing = self._gameDeadline(BOX_WAIT)
+        while self.autoPresses < AUTO_A_PRESSES and dialog.Conversation.fieldByte(client):
+            state = dialog.boxState(client)
+            if state in ("printing", "") and not printing():  # "": her next message not drawn yet
+                time.sleep(MENU_TAP_DELAY)
+                continue
+            if state not in ("waiting", "shown", "question"):
+                break
+            if state == "question" and (menus.read(client) or {}).get("cursor") != 0:
+                break  # the model moved the cursor off YES: the answer is theirs
+            words = " ".join((client.screen().get("dialog_text") or "").split())
+            if words and words not in said and f'"{words}"' not in out:
+                said.append(words)
+            mark = dialog.boxMark(client)
+            client.tap("A", MENU_TAP_FRAMES)
+            self.autoPresses, taps = self.autoPresses + 1, taps + 1
+            dialog.awaitChange(self, mark, True)
+            printing = self._gameDeadline(BOX_WAIT)
+        if not taps:
+            return out
+        out = re.sub(re.escape(dialog.YES_NO).replace(re.escape("{cursor}"), ".*?"), "", out)  # answered now
+        if said:
+            out += dialog.SAID + " / ".join(f'"{w}"' for w in said)
+        if dialog.Conversation.fieldByte(client):
+            return out + f" - I pressed A {taps} time(s) through the nurse's words but her box is still up: it is yours"
+        return out + f" - I pressed A {taps} time(s) through the nurse's words; her box is gone"
+
+    def _facingNurse(self) -> bool:
+        """A script's box is up and the player faces the nurse, across her counter."""
+        client = self.client
+        try:
+            if client is None or not dialog.Conversation.fieldByte(client):
+                return False
+            player = client.game_state().get("player") or {}
+        except (MGBAError, ValueError):
+            return False
+        ram = (player.get("map_bank"), player.get("map_number"), player.get("x"), player.get("y"))
+        if None in ram:
+            return False
+        ahead = npcs.faced(npcs.read(client, ram), ram, npcs.playerFacing(client))
+        return ahead is not None and ahead.gfx == NURSE
 
     def _throughChallenge(self, out: str) -> str:
         """A trainer's challenge box up on the map: press A through it into the battle, quoting it.

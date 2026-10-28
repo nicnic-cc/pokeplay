@@ -1,4 +1,4 @@
-"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and hers wait out the heal and see her box close. A trainer's "sent out" message is quoted without its pause code. A move's result names the foe's move, which moves on by itself while the model thinks.
+"""press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and the harness presses through her words to the heal. A trainer's "sent out" message is quoted without its pause code. A move's result names the foe's move, which moves on by itself while the model thinks.
 On the open map, a press nothing answers names the button pressed, in its result and the next report, and a direction that only turns the player says it turned.
 A menu over a fainted foe is not told "press A", B on the last page ends the battle as A does, and `yes` to a trainer's "change POKéMON?" does not quote the question back.
 A trainer battle counts the trainer's Pokemon still able to fight, and a trainer's foe fainting says another is coming.
@@ -6,15 +6,16 @@ The A that starts a trainer battle returns once its first page is up, and a move
 The harness presses A through pages that only wait for A and quotes them: a KO's EXP and level-up (its stats window
 too), a trainer's "about to use" but never its question, the pages a command starts on, and the last page with no A
 landing on the map after it (taps counted). A trainer's challenge box on the map is pressed through to "What will",
-from a press or a walk into its sight, and no other box is.
+from a press or a walk into its sight. The nurse's box is pressed through to its end, YES answered, after any
+command and after a blackout. No other box is pressed.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box, miguel_intro_box (a trainer's challenge box) and
 route3 (nothing ahead), vermilion_city_gym (a trash can's box up, facing that can above, another can below), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
 grunt_route5_start, grunt_change_question and grunt_party_menu (the Route 5 Grunt's battle, its Machop fainted, the question, then the party menu YES opens),
 grunt_before_ko (the Grunt's Machop one hit from fainting), battle_before_level_up and battle_struggle_ko (a Mt Moon Zubat
 one Struggle from fainting, a level-up after; then on "NOODLE used STRUGGLE!"), wild_zubat_fainted, battle_use_next_yesno,
-route3_south_ledge (below Route 3's ledges, Greg on the way to Mt Moon), vermilion_gym_cans, nurse_welcome,
-greg_defeated (on "Player defeated BUG CATCHER GREG!"):
+route3_south_ledge (below Route 3's ledges, Greg on the way to Mt Moon), vermilion_gym_cans, nurse_welcome, nurse_yesno,
+pewter, greg_defeated (on "Player defeated BUG CATCHER GREG!"):
 deploy/test-box.sh run tests/test_battle_press.py
 """
 
@@ -214,7 +215,8 @@ def test_use_names_the_foes_move():
 
 @pytest.mark.parametrize("delay", [0.0, 2.0])  # still black before the warp; the text half printed
 def test_a_on_the_scurried_screen_opens_the_nurse(delay):
-    """The black "scurried to a POKéMON CENTER" text drops every A until it has printed; the press waits that out."""
+    """The black "scurried to a POKéMON CENTER" text drops every A until it has printed; the press waits that out, and
+    its A opens the nurse's first line."""
     ai = newPlayer()
     loadState(ai, "party_wiped")
     for _ in range(10):
@@ -227,11 +229,11 @@ def test_a_on_the_scurried_screen_opens_the_nurse(delay):
     ai.actions.observation = obs
     result = ai._perform("press", ["a"], obs)
     assert "nothing responded" not in result, result
-    assert ai.client.peek(0x03000EB1, 1)[0] != 0, result  # dialog.FIELD_BOX: the nurse's box is up
+    assert "First, you should restore" in result, result
 
 
 def test_the_nurse_after_a_blackout_heals_then_lets_go():
-    """The heal animates under her unchanged first line, and her last page's A closes a box still fading: neither is "part N"."""
+    """The A that reaches her after a blackout waits out the heal under her unchanged first line and closes her box."""
     ai = newPlayer()
     loadState(ai, "party_wiped")
     results = []
@@ -241,13 +243,9 @@ def test_the_nurse_after_a_blackout_heals_then_lets_go():
         results.append(ai._perform("press", ["a"], obs))
         if "First, you should restore" in results[-1] or len(results) > 9:
             break
-    for _ in range(3):  # the heal, her second page, the box closing
-        obs = ai.observe()
-        ai.actions.observation = obs
-        results.append(ai._perform("press", ["a"], obs))
-    tail = results[-5:]
-    assert "healed" in results[-3] and "part 2" not in results[-3], tail
-    assert "text box is gone" in results[-1], tail
+    assert "healed to perfect health" in results[-1] and "her box is gone" in results[-1], results[-3:]
+    party = ai.client.game_state()["party"]
+    assert all(p["hp"] == p["max_hp"] for p in party), party
 
 
 def test_no_fight_or_catch_advice_after_the_foe_faints():
@@ -422,6 +420,20 @@ def test_a_challenge_box_is_pressed_through_to_what_will():
     assert "didn't work" not in result and "used LEECH SEED" in result, result
 
 
+@pytest.mark.parametrize("state, command", [
+    ("nurse_welcome", ["wait", "0.1"]),
+    ("nurse_yesno", ["wait", "0.1"]),
+    ("pewter", ["heal", "now"]),  # `heal` ran out of A presses before her last two pages
+])
+def test_the_nurses_box_is_pressed_through(state, command):
+    """The model spent a turn of `press a` on each of her pages: after any command her box is gone, YES answered."""
+    ai = newPlayer()
+    loadState(ai, state)
+    result = play(ai, command)
+    assert not player_ai.dialog.Conversation.fieldByte(ai.client), result
+    assert "restored your POKéMON" in result and '"We hope to see you again!"' in result, result
+
+
 def test_a_walk_into_a_trainers_sight_ends_in_the_battle():
     """route3_south_ledge: the way to Mt Moon passes Bug Catcher Greg, who sees two tiles below him."""
     ai = newPlayer()
@@ -433,11 +445,10 @@ def test_a_walk_into_a_trainers_sight_ends_in_the_battle():
 
 @pytest.mark.parametrize("state, command, model", [
     ("vermilion_gym_cans", ["a"], 1),  # the A opens the can's box
-    ("nurse_welcome", ["wait", "0.1"], 0),
     ("miguel_intro_box", ["wait", "0.1"], 0),
 ])
 def test_other_boxes_are_left_to_the_model(state, command, model):
-    """A trash can (the last talked id is a beaten trainer's), the nurse's YES/NO, and a story battle's challenge
+    """A trash can (the last talked id is a beaten trainer's) and a story battle's challenge
     (Miguel's script is no trainerbattle): no A from the harness past the model's own."""
     ai = newPlayer()
     loadState(ai, state)
