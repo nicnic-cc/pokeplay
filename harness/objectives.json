@@ -311,7 +311,7 @@
       "id": "wake-snorlax-route12",
       "title": "Wake the Snorlax on Route 12",
       "detail": "Fuchsia City is south of Lavender Town along Routes 12 to 15, and a sleeping SNORLAX lies across Route 12. Once it is on screen, `examine snorlax` walks up to it and presses A: answer YES to play the Poke Flute. It wakes up and battles you: beat it, catch it or run, and the road is open.",
-      "hint": "`heal` first. `goto Route 12` and walk south until a Snorlax shows under THINGS NEAR YOU, then `examine snorlax`.",
+      "hint": "`heal` first. `goto Route 12`, then follow its path, which winds over the water, until a Snorlax shows under THINGS NEAR YOU. Then `examine snorlax`.",
       "completion": "the game records that the Route 12 Snorlax woke up",
       "done": { "flag": "FLAG_WOKE_UP_ROUTE_12_SNORLAX" },
       "skip_if": { "flag": "FLAG_WORLD_MAP_FUCHSIA_CITY" }
