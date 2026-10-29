@@ -332,7 +332,7 @@ class Actions:
             pages, shown = battlePages(self.client)
             if menu == "" and shown is not None and pages[shown].endswith("?"):
                 raise ActionError(f'the battle is asking "{pages[shown]}" - answer that first; {NOTHING_USED}')
-            if menu == "" and self._messageWaits():
+            if menu == "" and self._messageWaits(pages, shown):
                 if not (pages[shown] and self._pagePrinted()) and not moving():
                     continue  # the moment right after a tap, or the page still printing
                 if self.autoPresses >= AUTO_A_PRESSES or not pages[shown]:
@@ -408,9 +408,11 @@ class Actions:
         end = raw.find(BATTLE_TEXT_END)
         return 0 < at <= len(raw) and (0 <= end <= at or raw[at - 1] == PAGE_BREAK)
 
-    def _messageWaits(self) -> bool:
-        """A battle message waits for A: its page is up and asks nothing (a YES/NO question ends in "?")."""
-        pages, shown = battlePages(self.client)
+    @staticmethod
+    def _messageWaits(pages: list[str], shown: int | None) -> bool:
+        """A battle message waits for A: its page is up and asks nothing (a YES/NO question ends in "?").
+
+        Takes the caller's read of battlePages: a second read could find a page the caller's `shown` does not index."""
         return shown is not None and not pages[shown].endswith("?")
 
     def _requireBattle(self):
