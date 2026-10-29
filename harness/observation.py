@@ -114,6 +114,7 @@ class Observation:
     foeLeft: int = 0                    # ...of those, how many can still fight
     sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
     partyMenu: dict | None = None       # one Pokemon's menu open on the party list (partySubmenu)
+    itemUse: str = ""                   # what the party screen asks while a bag item is in use (itemUseLine)
     changeOffer: str = ""               # a trainer's offer to change Pokemon: "question", "list" (changeOffer) or ""
     nextFoe: str = ""                   # the Pokemon that trainer sends out next (nextFoe)
     balls: int = 0                      # Poke Balls in the bag, all kinds
@@ -311,11 +312,12 @@ class Observation:
                  "what it asks.")])
         if self.partyMenu:
             leave = "B goes back to the party list, and B again closes that"
+        on = self.itemUse or (self.partyMenu and partyMenuLine(self.partyMenu))
         return "\n".join([
             f"A FULL SCREEN IS OPEN OVER THE MAP: {name}.",
-            *([f"  On it, {partyMenuLine(self.partyMenu)}."] if self.partyMenu else []),
-            (f"  You are not on the map: walking, talking and `goto` do nothing "
-             f"until it is closed. {leave[0].upper()}{leave[1:]}."),
+            *([f"  On it, {on}."] if on else []),
+            ("  You are not on the map: walking, talking and `goto` do nothing "
+             "until it is closed." + ("" if self.itemUse else f" {leave[0].upper()}{leave[1:]}.")),
             (f"  The arrows only move around inside it. Left open for "
              f"{MENU_ESCAPE_TURNS} turns, the harness closes it for you.")])
 
@@ -469,12 +471,14 @@ class Observation:
                 lines.append(f"  The {menu} is open over the battle: you are choosing who faces {self.nextFoe}. "
                              f"`switch <name>` sends that one in, B keeps {out} in. {self.nextFoe} comes out "
                              f"either way.")
+            elif menu and self.learn is None and self.itemUse:
+                lines.append(f"  The {menu} is open over the battle: {self.itemUse}.")
             elif menu and self.learn is None:
                 lines.append(f"  The {menu} is open over the battle." + (
                     "" if self.partyMenu else " Press B to back out to the battle menu."))
             elif self.battleMessage:
                 lines.append(f'  The battle\'s text box says: "{self.battleMessage}"')
-            if menu and self.learn is None and self.partyMenu:
+            if menu and self.learn is None and self.partyMenu and not self.itemUse:
                 lines.append(f"  On it, {partyMenuLine(self.partyMenu)}.")
             if self.changeOffer == "question" and not menu:
                 lines.append(f"  The trainer is about to send out {self.nextFoe}, and you may change Pokemon "

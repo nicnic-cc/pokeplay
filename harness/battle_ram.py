@@ -103,7 +103,9 @@ STATUS2_CONFUSION, STATUS2_INFATUATION = 0x7, 0xF0000
 
 # gPartyMenu.action (LeafGreen v1.1, measured): PARTY_ACTION_SEND_OUT on the party menu a faint or
 # Baton Pass opens, where B only buzzes (pokefirered HandleChooseMonCancel). It outlives the menu.
-PARTY_MENU_ACTION, PARTY_ACTION_SEND_OUT = 0x0203B0A0 + 11, 1
+PARTY_MENU_ACTION, PARTY_ACTION_SEND_OUT, PARTY_ACTION_USE_ITEM = 0x0203B0A0 + 11, 1, 3
+# gSpecialVar_ItemId (src/item_menu.c, LeafGreen v1.1, measured): the bag item being used. It outlives the use.
+ITEM_IN_USE = 0x0203AD30
 SEND_OUT_HINT = ("the game is asking who goes out next, and B does not close it - "
                  "`switch <name>` sends one out")
 
@@ -190,6 +192,18 @@ def sendOutMenu(client, menu: str | None) -> bool:
         return False
 
 
+def itemInUse(client, callback2: str | None) -> int | None:
+    """The id of the bag item the party screen up is choosing a Pokemon (or its move) for, else None."""
+    if callback2 != PARTY_SCREEN:
+        return None
+    try:
+        if client.peek(PARTY_MENU_ACTION, 1)[0] != PARTY_ACTION_USE_ITEM:
+            return None
+        return int.from_bytes(client.peek(ITEM_IN_USE, 2), "little") or None
+    except (MGBAError, ValueError, IndexError):
+        return None
+
+
 def partySubmenu(client, callback2: str | None) -> dict | None:
     """The one Pokemon's menu an A on the party list opens (SHIFT / SUMMARY in battle, SUMMARY / ITEM on the map),
     from menus.read. The party list itself is no sMenu, so a menu read on the party screen is this one. callback2
@@ -200,6 +214,21 @@ def partySubmenu(client, callback2: str | None) -> dict | None:
         return menus.read(client)
     except (MGBAError, ValueError, IndexError, struct.error):
         return None
+
+
+def itemUseLine(client, callback2: str | None, state: dict) -> str | None:
+    """What the party screen asks while a bag item is in use, or None when none is. It never offers B: B drops
+    the use, and a model told "B goes back" pressed it on an ETHER's move list until the turn ran out."""
+    item = itemInUse(client, callback2)
+    if item is None:
+        return None
+    name = next((e.get("name") for pocket in (state.get("bag") or {}).values() if isinstance(pocket, list)
+                 for e in pocket if e.get("id") == item), None) or "an item from the bag"
+    if submenu := partySubmenu(client, callback2):
+        return (f"you are using {name}, and the game asks which move it is for: {menus.describe(submenu)}. "
+                f"`press down` moves the cursor, and `press a` uses {name} on the move the cursor is on")
+    return (f"you are using {name}, and the game asks which Pokemon it is for. `press down` moves the cursor, "
+            f"and `press a` picks the Pokemon it is on")
 
 
 def partyMenuLine(menu: dict) -> str:
@@ -295,6 +324,9 @@ EFFECT_CURES = {0x20: "asleep", 0x10: "poisoned", 0x08: "burned",
 EFFECT_STATUS = {"SLP": 0x20, "PSN": 0x10, "TOX": 0x10, "BRN": 0x08,
                  "FRZ": 0x04, "PAR": 0x02}
 EFFECT_HEAL_HP, EFFECT_REVIVE, EFFECT_FRIENDSHIP = 0x04, 0x40, 0xE0
+# Byte 4's PP bits. PP_ONE (an ETHER, a LEPPA BERRY) makes the game ask which move after the Pokemon
+# (ItemUseCB_TryRestorePP, party_menu.c); PP_ALL alone (an ELIXIR) fills every move.
+EFFECT_PP_ALL, EFFECT_PP_ONE = 0x08, 0x10
 # Only on the Pokemon in battle: byte 0 cures love, byte 3 confusion.
 EFFECT_LOVE, EFFECT_CONFUSION = 0x80, 0x01
 # The only battle items the game never takes out of the bag (IsItemFlute, party_menu.c: ItemUseCB_MedicineStep
@@ -359,6 +391,28 @@ def medicineTargets(effect: bytes, party: list, active: int | None = None,
     return targets
 
 
+def fullPP(basePP: int, ppUp: int) -> int:
+    """A move's most PP, as CalculatePPWithBonus (pokemon.c) adds each PP Up's fifth."""
+    return basePP + basePP * 20 * ppUp // 100
+
+
+def ppMoves(mon: dict, basePP) -> list:
+    """The move slots of `mon` below their full PP, by `basePP(move name)`; a move it cannot price is left out."""
+    slots = []
+    for slot, move in enumerate(mon.get("moves") or []):
+        base = basePP(move.get("name") or "")
+        if base and int(move.get("pp") or 0) < fullPP(base, int(move.get("pp_up") or 0)):
+            slots.append(slot)
+    return slots
+
+
+def ppTargets(effect: bytes, party: list, basePP) -> list | None:
+    """The party slots a PP item would do something to; None when `effect` is not one, as medicineTargets."""
+    if not effect[4] & (EFFECT_PP_ALL | EFFECT_PP_ONE) or effect[4] & ~(EFFECT_PP_ALL | EFFECT_PP_ONE):
+        return None
+    return [i for i, mon in enumerate(party or []) if not mon.get("is_egg") and ppMoves(mon, basePP)]
+
+
 def medicineNeed(effect: bytes) -> str:
     """Who `effect` is for, as "nobody in your party ..." ends: "has fainted"."""
     needs = []
@@ -373,4 +427,6 @@ def medicineNeed(effect: bytes) -> str:
     if cures:
         needs.append("is " + (", ".join(cures[:-1]) + " or " + cures[-1]
                               if len(cures) > 1 else cures[0]))
+    if effect[4] & (EFFECT_PP_ALL | EFFECT_PP_ONE):
+        needs.append("has a move below its full PP")
     return " or ".join(needs)

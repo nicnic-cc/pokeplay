@@ -36,6 +36,7 @@ from battle_ram import (
     BATTLE_MOVED,
     BATTLE_SAID,
     BATTLER_STATUS2,
+    EFFECT_PP_ONE,
     FIELD_SCREENS,
     NOTHING_USED,
     PARTY_SCREEN,
@@ -48,11 +49,14 @@ from battle_ram import (
     battleMenu,
     battleOrder,
     changeOffer,
+    itemUseLine,
     medicineNeed,
     medicineTargets,
     ownedSpecies,
     partyMenuLine,
     partySubmenu,
+    ppMoves,
+    ppTargets,
     ramBox,
     readItemEffects,
     sendOutMenu,
@@ -144,6 +148,7 @@ BACK_OUT_PRESSES = 4  # B taps a battle command spends: messages, then menus (su
 BAG_SPENT_WAIT = 5.0  # the game takes the item out at once after the last tap (measured 0.05 s): this is only the cap for a miss
 BAG_SPENT_POLL = 0.25
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
+MOVE_LIST_WAIT = 2.0  # cap for an ETHER's move list to open after the Pokemon is picked
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
 
@@ -568,7 +573,10 @@ class Actions:
                 after = self._menuSettled(after)
             if not after["battle"]:
                 return " - the battle is over"
-            if submenu := partySubmenu(self.client, PARTY_SCREEN if after["menu"] == "party menu" else None):
+            screen = PARTY_SCREEN if after["menu"] == "party menu" else None
+            if use := itemUseLine(self.client, screen, self._lastState()):
+                return f" - {use}"
+            if submenu := partySubmenu(self.client, screen):
                 return f" - {partyMenuLine(submenu)}"
             if after["menu"]:
                 return (f" - the {after['menu']} is open over the battle; "
@@ -652,6 +660,8 @@ class Actions:
             closed = f" - {FIELD_MENUS.get(was, ('the full screen',))[0]} closed"
             return closed + ("; the menu it was opened from is back up" if self._boxUp()
                              else "; you are on the map again")
+        if use := itemUseLine(self.client, now, self._lastState()):
+            return f" - {use}"
         if submenu := partySubmenu(self.client, now):
             return f" - {partyMenuLine(submenu)}"
         name, leave = FIELD_MENUS.get(now, ("a full screen over the map", "the screenshot shows it"))
@@ -1320,7 +1330,12 @@ class Actions:
         # 0.55, `bag master ball` - a ball you do not own - is close enough to
         # GREAT BALL to throw one of those instead, which is a resource the
         # player cannot get back. Better to be told what you actually have.
-        hit = _bestMatch(" ".join(args), table, cutoff=0.85)
+        # The longest run of words that names an item; what follows names the move for an ETHER.
+        hit, moveWords = None, []
+        for n in range(len(args), 0, -1):
+            if hit := _bestMatch(" ".join(args[:n]), table, cutoff=0.85):
+                moveWords = args[n:]
+                break
         if hit is None:
             # Key items are left out of the list for the same reason the report
             # does not name them: offering one is offering a dead end.
@@ -1353,10 +1368,18 @@ class Actions:
         party, out = obs.state.get("party") or [], slotOut(self.client)
         status2 = int.from_bytes(self.client.peek(BATTLER_STATUS2, 4), "little")
         targets = medicineTargets(effect, party, out, status2) if effect else None
+        if targets is None and effect and self.moveBook is not None:
+            targets = ppTargets(effect, party, self._basePP)
         if effect and targets == []:
             raise ActionError(f"nobody in your party {medicineNeed(effect)}, "
                               f"so {name} would do nothing")
-        if targets:
+        askMove = bool(effect and effect[4] & EFFECT_PP_ONE and targets)
+        if moveWords and not askMove:
+            raise ActionError(f"{name} is not used on one move: `bag {name}` alone")
+        moveSlot = None
+        if askMove and targets:
+            target, moveSlot = self._ppMove(party, targets, out, moveWords)
+        elif targets:
             target = min(targets, key=lambda i: (i != out, i))
 
         # The bag reopens on the pocket and line it was left at, and each pocket
@@ -1378,6 +1401,12 @@ class Actions:
             if target is not None:
                 self._menuTap("DOWN", self._battleMenuRow(target))
             self._menuTap("A")
+            # The game asks which move (ItemUseCB_TryRestorePP); its list opens on the first one.
+            # A wrong row is left for the report to show rather than confirmed.
+            if moveSlot is not None and self._awaitPartySubmenu() is not None:
+                self._menuTap("DOWN", moveSlot)
+                if (self._partySubmenu() or {}).get("cursor") == moveSlot:
+                    self._menuTap("A")
         # A battle item is spent by using it, so the count is the witness that the taps landed. A flute is not
         # spent: the cure it gives is the witness. Said in this result: a check a turn later came after the model
         # had already believed "used it".
@@ -1394,9 +1423,10 @@ class Actions:
                     f"again.")
         if target is not None:
             pk = (obs.state.get("party") or [])[target]
+            onMove = (f" for {pk['moves'][moveSlot].get('name')}" if moveSlot is not None else "")
             return (f"took {name} out of the {entry['label']} pocket and used "
                     f"it on {pk.get('nickname') or pk.get('species', '?')} "
-                    f"({pk.get('species', '?')}, party slot {target + 1}), "
+                    f"({pk.get('species', '?')}, party slot {target + 1}){onMove}, "
                     f"who needed it. Check the next screenshot: a text box "
                     f"may need A.")
         return (f"took {name} out of the {entry['label']} pocket and used it "
@@ -1404,6 +1434,45 @@ class Actions:
                 f"{entry['itemIndex'] + 1} down the list). An item from the "
                 f"ITEMS pocket goes to the Pokemon in battle. Check the next "
                 f"screenshot: a text box may need A.")
+
+    def _lastState(self) -> dict:
+        """The last report's GAME_STATE, for names by id: the bag's items do not change under a press."""
+        return self.observation.state if self.observation is not None else {}
+
+    def _basePP(self, move: str) -> int:
+        book = self.moveBook
+        return int((book.move(move) or {}).get("pp") or 0) if book is not None else 0
+
+    def _ppMove(self, party: list, targets: list, out: int | None, moveWords: list) -> tuple:
+        """(party slot, move slot) for an item used on one move: the move named, or the one with the fewest PP
+        left, on the Pokemon in battle first."""
+        order = sorted(targets, key=lambda i: (i != out, i))
+        if not moveWords:
+            mon = order[0]
+            moves = party[mon]["moves"]
+            return mon, min(ppMoves(party[mon], self._basePP), key=lambda m: (int(moves[m].get("pp") or 0), m))
+        for mon in order:
+            low = [(party[mon]["moves"][m].get("name") or "", m) for m in ppMoves(party[mon], self._basePP)]
+            if hit := _bestMatch(" ".join(moveWords), low):
+                return mon, hit[1]
+        offer = "; ".join(f"{party[i].get('nickname') or party[i].get('species')}: "
+                          + ", ".join(party[i]["moves"][m].get("name") for m in ppMoves(party[i], self._basePP))
+                          for i in order)
+        raise ActionError(f"{' '.join(moveWords)!r} is no move below its full PP. Those are - {offer}")
+
+    def _partySubmenu(self) -> dict | None:
+        if self.client is None:
+            return None
+        try:
+            return partySubmenu(self.client, self.client.screen().get("callback2"))
+        except (MGBAError, ValueError):
+            return None
+
+    def _awaitPartySubmenu(self) -> dict | None:
+        gone = self._gameDeadline(MOVE_LIST_WAIT)
+        while (menu := self._partySubmenu()) is None and not gone():
+            self._gameSleep(BAG_SPENT_POLL)
+        return menu
 
     def _bagLeft(self, entry: dict, name: str) -> int:
         """How many of an item are in the bag once the game has taken the one used, or what is there at BAG_SPENT_WAIT."""

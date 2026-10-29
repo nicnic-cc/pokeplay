@@ -168,6 +168,7 @@ from battle_ram import (
     beyondSafariSteps,
     changeOffer,
     fieldOrderParty,
+    itemUseLine,
     medicineNeed,  # noqa: F401
     medicineTargets,  # noqa: F401
     nextFoe,
@@ -768,6 +769,7 @@ class PlayerAI:
         if not inBattle and not obs.namingOpen and not obs.menuScreen:
             obs.menu = self.actions._readMenu()
         obs.partyMenu = partySubmenu(self.client, screen.get("callback2"))
+        obs.itemUse = itemUseLine(self.client, screen.get("callback2"), state) or ""
         # Counted through the PC's own menu: the box and it hand the player back and forth.
         self._menuTurns = self._menuTurns + 1 if obs.menuScreen or obs.held or obs.menu else 0
 

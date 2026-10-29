@@ -75,7 +75,7 @@ The commands, by context:
 
 - Anywhere: `press <button> [times]`, `note`, `unnote`, `check <trainer>`, `wait`.
 - On the map: `move`, `goto <place>`, `talk [person]`, `examine [thing]`, `heal`, `train`, `catch <species>`, `collect <item>`.
-- In battle: `use <move>`, `switch <pokemon>`, `bag [item]`, `run`. In a Safari battle only `bag` (`bag safari ball`, `bag bait`, `bag rock`) and `run`.
+- In battle: `use <move>`, `switch <pokemon>`, `bag [item] [move]` (the move for an ETHER), `run`. In a Safari battle only `bag` (`bag safari ball`, `bag bait`, `bag rock`) and `run`.
 - On a prompt: `forget <move>` or `keep` for a new move, `name <text>` on the keyboard, `yes` or `no`, `pick <line>` in a list menu.
 
 ## What it is deliberately not told
