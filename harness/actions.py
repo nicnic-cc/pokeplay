@@ -1133,8 +1133,8 @@ class Actions:
             self._menuTap("A")  # past "<name> has no moves left!"
             return ("every move is out of PP, so this picked FIGHT and the game "
                     "uses Struggle: it hits the foe and hurts you by a quarter "
-                    "of the damage it does. Heal at a Pokemon Center after "
-                    "the battle to refill the PP")
+                    "of the damage it does. PP comes back at a Pokemon Center, "
+                    "or from an ETHER or ELIXIR item")
         names = ", ".join(m for m, _i in obs.moveSlots)
         if not args:
             raise ActionError(f"use needs a move: {names}")
