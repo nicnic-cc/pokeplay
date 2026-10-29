@@ -44,6 +44,7 @@ def test_a_nurse_only_for_what_the_bag_and_a_fight_cannot_fix(state, change, nur
     assert (nurse in reasons) if nurse else reasons == [], (reasons, notes)
     if note is not None:
         assert any(note in n for n in notes), notes
+    assert not any("next battle" in n for n in notes), notes  # bag works on the map too
 
 
 def test_the_map_report_names_a_low_move_without_sending_the_player_to_a_nurse():

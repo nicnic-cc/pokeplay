@@ -8,7 +8,7 @@ import struct
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 HERE = Path(__file__).resolve().parent
 for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
@@ -1307,6 +1307,8 @@ class Actions:
         to it (_requireActionMenu), and the bag count after the taps says
         plainly if they landed somewhere unexpected (_bagLeft).
         """
+        if self.observation is not None and not self.observation.inBattle:
+            return self._bagOnMap(args)
         obs = self._requireBattle()
         if obs.safariBattle:
             return self._safariThrow(obs, args)
@@ -1330,12 +1332,7 @@ class Actions:
         # 0.55, `bag master ball` - a ball you do not own - is close enough to
         # GREAT BALL to throw one of those instead, which is a resource the
         # player cannot get back. Better to be told what you actually have.
-        # The longest run of words that names an item; what follows names the move for an ETHER.
-        hit, moveWords = None, []
-        for n in range(len(args), 0, -1):
-            if hit := _bestMatch(" ".join(args[:n]), table, cutoff=0.85):
-                moveWords = args[n:]
-                break
+        hit, moveWords = self._bagHit(args, table)
         if hit is None:
             # Key items are left out of the list for the same reason the report
             # does not name them: offering one is offering a dead end.
@@ -1357,12 +1354,7 @@ class Actions:
         # Pokemon. Otherwise it goes on one who needs it, the Pokemon in battle
         # first: the party list opens on it, in battle order.
         target = None
-        if self.itemEffects is None:
-            try:
-                self.itemEffects = readItemEffects(self.client)
-            except (MGBAError, ValueError):
-                pass  # tried again on the next bag
-        effect = (self.itemEffects or {}).get(entry["id"])
+        effect = self._itemEffect(entry["id"])
         # Not battleOrder: it holds the last battle's order until the party menu opens. The menu then lists
         # the one out first and the rest in party order (pokefirered BufferBattlePartyOrder).
         party, out = obs.state.get("party") or [], slotOut(self.client)
@@ -1434,6 +1426,122 @@ class Actions:
                 f"{entry['itemIndex'] + 1} down the list). An item from the "
                 f"ITEMS pocket goes to the Pokemon in battle. Check the next "
                 f"screenshot: a text box may need A.")
+
+    @staticmethod
+    def _bagHit(args: list, table: list) -> tuple:
+        """((name, entry) or None, the words after the name): the longest run of words that names an item, so what
+        follows can name a move or a Pokemon. An exact name first: _bestMatch takes a name inside longer words, so
+        `bag ether tackle` matched ETHER whole and the move was lost."""
+        for n in range(len(args), 0, -1):
+            exact = [(name, entry) for name, entry in table if _tokens(name) == _tokens(" ".join(args[:n]))]
+            if exact:
+                return exact[0], args[n:]
+        for n in range(len(args), 0, -1):
+            if hit := _bestMatch(" ".join(args[:n]), table, cutoff=0.85):
+                return hit, args[n:]
+        return None, []
+
+    def _itemEffect(self, item) -> bytes | None:
+        if self.itemEffects is None:
+            try:
+                self.itemEffects = readItemEffects(self.client)
+            except (MGBAError, ValueError):
+                pass  # tried again on the next bag
+        return (self.itemEffects or {}).get(item)
+
+    def _mapTargets(self, effect: bytes | None, party: list) -> list | None:
+        """Who a medicine or PP item would help out of battle; None for any other item, which the map refuses."""
+        if not effect:
+            return None
+        targets = medicineTargets(effect, party)
+        if targets is None and self.moveBook is not None:
+            targets = ppTargets(effect, party, self._basePP)
+        return targets
+
+    def mapItems(self, state: dict) -> list:
+        """[(name, count)] of the ITEMS pocket's medicines and PP items, the ones `bag` uses on the map."""
+        return [(str(e.get("name")), int(e.get("quantity") or 0)) for e in (state.get("bag") or {}).get("items") or []
+                if self._mapTargets(self._itemEffect(e.get("id")), []) is not None]
+
+    def _bagOnMap(self, args: list) -> str:
+        """`bag <item> [pokemon]`, or `bag <item> [move]` for an ETHER, out of battle: START, BAG, the item's USE,
+        the Pokemon and its move, then back to the map. Every cursor is read back after its taps, as teach.run does,
+        since a dropped tap there spends the wrong item."""
+        self._requireNoDialog()
+        client = self.client
+        if client is None:
+            raise ActionError("the emulator is missing, so no item can be used")
+        state = client.game_state()
+        party = state.get("party") or []
+        table = self._bagIndex(state)
+        offer = f"What works on the map: {', '.join(n for n, _ in self.mapItems(state)) or 'nothing in your bag'}"
+        hit, words = self._bagHit(args, table) if args else (None, [])
+        if hit is None:
+            raise ActionError((f"you have no {' '.join(args)!r}. " if args else "name the item, e.g. `bag potion`. ")
+                              + offer)
+        name, entry = hit
+        effect = self._itemEffect(entry["id"])
+        targets = self._mapTargets(effect, party) if entry["pocket"] == "items" else None
+        if effect is None or targets is None:
+            raise ActionError(f"on the map `bag` uses only a medicine or a PP item, and {name} is neither. {offer}")
+        if not targets:
+            raise ActionError(f"nobody in your party {medicineNeed(effect)}, so {name} would do nothing")
+        moveSlot = None
+        if effect[4] & EFFECT_PP_ONE:
+            target, moveSlot = self._ppMove(party, targets, None, words)
+        else:
+            target = self._partySlot(party, " ".join(words)) if words else targets[0]
+            if target not in targets:
+                raise ActionError(f"{name} would do nothing for {teaching.label(party[target])}: it is for a "
+                                  f"Pokemon that {medicineNeed(effect)}")
+
+        def giveUp(why: str) -> NoReturn:
+            teaching._close(self)
+            raise ActionError(f"{why}; nothing was used")
+
+        menu = self._readMenu()
+        if menu is None:
+            self._menuTap("START")
+        elif "BAG" not in menu["lines"]:
+            raise ActionError(f"a menu is open: {menus.describe(menu)}. `press b` to close it first")
+        if not teaching._pickLine(self, "BAG") or not teaching._await(self, teaching.BAG):
+            giveUp("the START menu did not open the bag")
+        u16 = lambda at: struct.unpack("<H", client.peek(at, 2))[0]
+        if not (teaching._aim(self, lambda: u16(teaching.BAG_POCKET), 0, "LEFT", "RIGHT")
+                and teaching._aim(self, lambda: u16(teaching.BAG_CURSOR) + u16(teaching.BAG_ABOVE), entry["itemIndex"])):
+            giveUp(f"could not get the bag's cursor onto {name}")
+        self._menuTap("A")
+        if not teaching._pickLine(self, "USE") or not teaching._await(self, PARTY_SCREEN):
+            giveUp(f"the bag did not ask which Pokemon {name} is for")
+        if not teaching._aim(self, lambda: client.peek(teaching.PARTY_SLOT, 1)[0], target):
+            giveUp(f"could not get the party cursor onto number {target + 1}")
+        self._menuTap("A")
+        if moveSlot is not None:
+            if self._awaitPartySubmenu() is None or not teaching._aim(
+                    self, lambda: (self._partySubmenu() or {}).get("cursor", -1), moveSlot):
+                giveUp("could not get the cursor onto the move")
+            self._menuTap("A")
+        # "<item> was used on <name>." waits for A on a screen of its own, then the result on the party screen
+        teaching._aUntil(self, teaching.BAG)
+        after = client.game_state()
+        teaching._close(self)
+        left = next((int(e.get("quantity") or 0) for e in (after.get("bag") or {}).get("items") or []
+                     if e.get("name") == name), 0)
+        if left >= entry["quantity"]:
+            return (f"you still have {left} {name} - none was used, so those taps did not land where the harness "
+                    f"expected. Check the screenshot: a menu may still be open.")
+        was, now = party[target], (after.get("party") or party)[target]
+        changes = []
+        if int(now.get("hp") or 0) != int(was.get("hp") or 0):
+            changes.append(f"HP {was.get('hp')}/{was.get('max_hp')} -> {now.get('hp')}/{now.get('max_hp')}")
+        status = (was.get("status") or "OK").upper()
+        if status != (now.get("status") or "OK").upper():
+            changes.append(f"no longer {status}")
+        for old, new in zip(was.get("moves") or [], now.get("moves") or [], strict=False):
+            if int(new.get("pp") or 0) != int(old.get("pp") or 0):
+                changes.append(f"{new.get('name')} PP {old.get('pp')} -> {new.get('pp')}")
+        return (f"used {name} on {teaching.label(was)} (party slot {target + 1}): "
+                f"{', '.join(changes) or 'the party shows no change'}. {left} {name} left.")
 
     def _lastState(self) -> dict:
         """The last report's GAME_STATE, for names by id: the bag's items do not change under a press."""

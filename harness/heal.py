@@ -85,14 +85,8 @@ class PPWatcher:
         return watcher
 
 
-
-
-# Until `bag` works on the map, an item fixes things only once a battle starts.
-ITEM_WHEN = "in your next battle: "
-
-
 def _bagItems(bag: dict | None, effects: dict | None) -> list:
-    """[(name, effect bytes)] for each item in the bag's ITEMS pocket that `bag` can use in a battle."""
+    """[(name, effect bytes)] for each item in the bag's ITEMS pocket that `bag` can use."""
     out = []
     for item in (bag or {}).get("items") or []:
         effect = (effects or {}).get(item.get("id"))
@@ -108,7 +102,7 @@ def _medicines(items: list, mon: dict, **only) -> list:
 
 
 def _fixLine(names: list, what: str) -> str:
-    return ITEM_WHEN + " or ".join(f"`bag {name}`" for name in names) + f" would fix {what}"
+    return " or ".join(f"`bag {name}`" for name in names) + f" would fix {what}"
 
 
 def healReasons(party: list, watcher: PPWatcher | None = None, bag: dict | None = None,

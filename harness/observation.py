@@ -124,6 +124,7 @@ class Observation:
     learn: object = None                # move_learn.Pending, if a prompt is up
     learnBlock: str = ""                # the ranked advice for that prompt
     teachBlock: str = ""                # teach.block: an HM nobody knows, and whom to teach it
+    mapItems: list = field(default_factory=list)  # Actions.mapItems: what `bag` uses on the map
     screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
     onWarp: dict | None = None          # the warp under @ (tiles.warpUnder), out of battle
     people: str = ""                    # PEOPLE and THINGS NEAR YOU (npcs.report), out of battle
@@ -215,6 +216,7 @@ class Observation:
             # exactly the same reason: offering it while a box is up would
             # contradict the block that just said you cannot walk.
             if not self._screenCovered():
+                blocks.append(self._mapBag())
                 blocks.append(self._healing())
             # No point listing places to walk to in the same breath as
             # refusing to walk - that is the contradiction the model would
@@ -247,11 +249,12 @@ class Observation:
         return {c.name for c in COMMANDS if self.offers(c)}
 
     def offers(self, command: Command) -> bool:
-        """Whether this turn's report offers the command: its context, a list menu for a listmenu one, or switch at a
-        trainer's change question."""
+        """Whether this turn's report offers the command: its context, a list menu for a listmenu one, switch at a
+        trainer's change question, or bag on the map. Not "any" for bag: that would offer it on a naming keyboard."""
         return (command.context in ("any", self.context) or (command.context == "listmenu" and bool(self.menu))
                 or (self.context == "safari" and command.name in SAFARI_VERBS)
-                or (command.name == "switch" and self.changeOffer == "question"))
+                or (command.name == "switch" and self.changeOffer == "question")
+                or (command.name == "bag" and self.context == "overworld"))
 
     @property
     def context(self) -> str:
@@ -600,6 +603,11 @@ class Observation:
                      "poke ball`, `bag potion`. You never need to press left or "
                      "right to change pocket yourself.")
         return "\n".join(lines)
+
+    def _mapBag(self) -> str:
+        """The bag's medicines and PP items: the battle's bag block shows only in battle, and HEALING's advice to
+        use one needs the count."""
+        return ("BAG: " + ", ".join(f"{name} x{count}" for name, count in self.mapItems)) if self.mapItems else ""
 
     def _healing(self) -> str:
         """Say whether the nurse has anything to do, and name it if she does.

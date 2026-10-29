@@ -66,7 +66,7 @@ The report's blocks, in order. A block shows only when it has something to say.
 5. What the last closed text box said, for 5 turns.
 6. Where you are: map, tile, money and badges, or the battle. Standing on a warp, which the grid's `@` hides: what it is, where it leads and the step that takes it. In the Safari Zone, its steps and balls left.
 7. In battle: a damage table for each move, the calculator's pick, whether the foe is one to catch or a species already caught, the party and the bag. When a new move is offered, a block for that replaces the table. A Safari battle shows its own menu instead.
-8. On the map: the screen as a text grid of tiles, the people and things near you, and the party. Then healing advice, the nearest places to walk to, and an unfinished walk.
+8. On the map: the screen as a text grid of tiles, the people and things near you, and the party. Then the bag's medicines and PP items, healing advice, the nearest places to walk to, and an unfinished walk.
 9. NOTE: the harness's warnings, such as a repeated action, a stuck model or a loaded save.
 10. The last 6 actions of this context with their results. In battle, also the last 3 from the map.
 11. The commands that work in this context, and only those.
@@ -74,7 +74,7 @@ The report's blocks, in order. A block shows only when it has something to say.
 The commands, by context:
 
 - Anywhere: `press <button> [times]`, `note`, `unnote`, `check <trainer>`, `wait`.
-- On the map: `move`, `goto <place>`, `talk [person]`, `examine [thing]`, `heal`, `train`, `catch <species>`, `collect <item>`.
+- On the map: `move`, `goto <place>`, `talk [person]`, `examine [thing]`, `heal`, `train`, `catch <species>`, `collect <item>`, `bag <item> [pokemon]` (a medicine or a PP item, `bag <item> [move]` for an ETHER).
 - In battle: `use <move>`, `switch <pokemon>`, `bag [item] [move]` (the move for an ETHER), `run`. In a Safari battle only `bag` (`bag safari ball`, `bag bait`, `bag rock`) and `run`.
 - On a prompt: `forget <move>` or `keep` for a new move, `name <text>` on the keyboard, `yes` or `no`, `pick <line>` in a list menu.
 

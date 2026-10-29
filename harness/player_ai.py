@@ -889,6 +889,7 @@ class PlayerAI:
                 pass  # tried again next turn, and HEALING names no item meanwhile
         obs.healReasons, obs.healNotes = healReasons(state.get("party") or [], self._pp, state.get("bag"),
                                                      self.actions.itemEffects, self.moveBook)
+        obs.mapItems = self.actions.mapItems(state)
 
         # The hunt ends when the party says it ended, the same way objectives do
         # - the model is never asked whether it caught the thing.
