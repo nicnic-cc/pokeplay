@@ -7,7 +7,8 @@ The harness presses A through pages that only wait for A and quotes them: a KO's
 too), a trainer's "about to use" but never its question, the pages a command starts on, and the last page with no A
 landing on the map after it (taps counted). A trainer's challenge box on the map is pressed through to "What will",
 from a press or a walk into its sight. The nurse's box is pressed through to its end, YES answered, after any
-command and after a blackout. No other box is pressed.
+command and after a blackout. No other box is pressed. Her heal is remembered as the last nurse heal, and a hurt
+party's HEALING names it and the town a blackout sends you to.
 
 Live, on tests/states/battle_action_menu and battle_move_menu (Mt Moon, cursors on FIGHT and TACKLE), party_wiped, greg_intro_box, miguel_intro_box (a trainer's challenge box) and
 route3 (nothing ahead), vermilion_city_gym (a trash can's box up, facing that can above, another can below), greg_what_will (its "What will NOODLE do?", the foe moves second; a TACKLE crit faints it first, so the test uses LEECH SEED),
@@ -432,6 +433,22 @@ def test_the_nurses_box_is_pressed_through(state, command):
     result = play(ai, command)
     assert not player_ai.dialog.Conversation.fieldByte(ai.client), result
     assert "restored your POKéMON" in result and '"We hope to see you again!"' in result, result
+
+
+def test_healing_names_the_respawn_and_the_last_nurse_heal():
+    """pewter: a hurt party's HEALING says where a blackout sends you. Her heal raises the game's count, so it is
+    remembered as the last, and a party she has healed gets neither line."""
+    ai = newPlayer()
+    loadState(ai, "pewter")
+    obs = ai.observe()
+    obs.healReasons = ["BULBY has fainted"]  # the saved party is healthy: its HEALING would say nothing is needed
+    assert "A blackout sends you to the Pokemon Center in Pewter City." in obs.render(ai.cfg, ai.history)
+    play(ai, ["heal", "now"])
+    ai.turn += 1  # the next turn's report, as step counts it
+    obs = ai.observe()
+    assert obs.lastHeal and obs.lastHeal["turn"] == ai.turn - 1, obs.lastHeal
+    assert obs.lastHeal["map"].endswith("PewterCity_PokemonCenter_1F"), obs.lastHeal
+    assert "Last nurse heal" not in obs.render(ai.cfg, ai.history)
 
 
 def test_a_walk_into_a_trainers_sight_ends_in_the_battle():

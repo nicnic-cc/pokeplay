@@ -131,6 +131,20 @@ RIVAL_NAME, PERSON_NAME_LEN = 0x3A4C, 8
 BOXES_AT, BOX_SLOTS, BOX_MON_SIZE = 4, 14 * 30, 80
 NICKNAME, NICKNAME_LEN, FLAGS = 8, 10, 19  # flags: bit 0 bad egg, bit 1 has a species, bit 2 egg
 HAS_SPECIES, NOT_A_MON = 0x2, 0x5
+# SaveBlock1's lastHealLocation (map group, number: the town a blackout sends you to, set on entering its Center),
+# its game stat 15, the nurse's heals (a whiteout's heal leaves it), and SaveBlock2's key it is XORed with
+# (both measured 2026-10-29: Mt Moon's respawn reads Route 4, and a heal at nurse_welcome took the count 6 to 7).
+RESPAWN_AT, NURSE_HEALS_AT, STAT_KEY_AT = 0x1C, 0x123C, 0xF20
+
+
+def respawnAndHeals(client) -> tuple | None:
+    """((group, number) of the respawn town, the nurse's heals so far), or None before the save blocks are set."""
+    ptr = lambda at: struct.unpack("<I", client.peek(at, 4))[0]
+    sb1, sb2 = ptr(SAVE_BLOCK1_PTR), ptr(SAVE_BLOCK2_PTR)
+    if not sb1 or not sb2:
+        return None
+    group, number = client.peek(sb1 + RESPAWN_AT, 2)
+    return (group, number), ptr(sb1 + NURSE_HEALS_AT) ^ ptr(sb2 + STAT_KEY_AT)
 
 
 @functools.cache

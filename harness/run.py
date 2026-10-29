@@ -173,6 +173,8 @@ class Runner(player_ai.Watcher):
         p._failNote = ""
         p.memory.data.pop("failed", None)  # walks that failed after the save, or a world the save puts back
         p.memory.data.pop("fight_start", None)  # the fight before the save: setdefault would keep it into the next one
+        p.memory.data.pop("last_heal", None)  # may be a heal after the save
+        p._nurseHeals = None  # the save's count differs: a rise from it is no heal
         p._pendingMove = p._pendingForget = None
         p._clearPursuit()  # an unfinished goto from after the save
         p.nav.loaded()

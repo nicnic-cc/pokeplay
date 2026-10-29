@@ -650,6 +650,7 @@ class PlayerAI:
         self._pp = PPWatcher.fromDict(self.memory.data.get("pp_seen"))
         self._menuTurns = 0         # observations in a row on a full screen over the map
         self._failNote = ""         # _recordMove: this turn's command has failed here before
+        self._nurseHeals = None     # _readHeals: the game's count at the last observation, None until one is read
         # Set after a `use`, checked on the next observation: the battle cursor
         # trick is the one assumption in here the game could still surprise us
         # on, so it gets verified against the PP that actually moved.
@@ -896,6 +897,7 @@ class PlayerAI:
         obs.healReasons, obs.healNotes = healReasons(state.get("party") or [], self._pp, state.get("bag"),
                                                      self.actions.itemEffects, self.moveBook)
         obs.healShop = self._healShop(obs, state) if obs.healReasons else None
+        self._readHeals(obs)
         obs.mapItems = self.actions.mapItems(state)
 
         # The hunt ends when the party says it ended, the same way objectives do
@@ -1136,6 +1138,24 @@ class PlayerAI:
         room = max(self.cfg.destinationLimit - len(keep), 0)
         head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
         return head + rest[room:] + [e for e in found if not e["found"]]
+
+    def _readHeals(self, obs: Observation) -> None:
+        """obs.respawn from RAM, and memory's last_heal when the nurse's count rose since the last observation."""
+        try:
+            read = offmap.respawnAndHeals(self.client)
+        except (MGBAError, ConnectionError, struct.error):
+            return
+        if read is None:
+            return
+        at, heals = read
+        obs.respawn = self.maps.names.get(at, "")
+        if self.memory is None:
+            return
+        if self._nurseHeals is not None and heals > self._nurseHeals:
+            where = obs.fix["mapName"] if obs.fix else obs.respawn
+            self.memory.data["last_heal"] = {"turn": self.turn - 1, "map": where}  # the command before this report
+        self._nurseHeals = heals
+        obs.lastHeal = self.memory.data.get("last_heal")
 
     def _healShop(self, obs: Observation, state: dict) -> tuple | None:
         """(map, steps, [(ware, label)]) for the nearest clerk in PLACES who sells what fixes a nurse reason."""

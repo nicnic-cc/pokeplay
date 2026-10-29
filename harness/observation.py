@@ -88,6 +88,8 @@ class Observation:
     healReasons: list = field(default_factory=list)  # what only a nurse fixes (heal.healReasons)
     healNotes: list = field(default_factory=list)    # what the bag or one more fight fixes
     healShop: tuple | None = None  # (map, steps, [(rommaps.Ware, label)]): PlayerAI._healShop
+    respawn: str = ""                   # the town a blackout sends you to, from RAM (offmap.respawnAndHeals)
+    lastHeal: dict | None = None        # {"turn", "map"} of the last nurse heal: PlayerAI._readHeals
     moveSlots: list = field(default_factory=list)   # [(moveName, slotIndex)]
     destinations: list = field(default_factory=list)
     screenshotPath: Path | None = None
@@ -650,7 +652,21 @@ class Observation:
                          f"`buy {next(iter(who)).name.lower()}` at its clerk.")
         if self.healReasons:
             lines.append("  Heal before anything risky - a trainer, a cave, or a long route.")
+        if line := self._lastHealLine():
+            lines.append(line)
         return "\n".join(lines)
+
+    def _lastHealLine(self) -> str:
+        said = []
+        if self.lastHeal:
+            ago = max(0, self.turn - self.lastHeal["turn"])
+            said.append(f"Last nurse heal: {friendlyMapName(self.lastHeal['map'])}, turn {self.lastHeal['turn']} "
+                        f"({ago} turns ago).")
+        if self.respawn:
+            town = friendlyMapName(self.respawn)
+            said.append("A blackout sends you home to Pallet Town." if town == "Pallet Town"
+                        else f"A blackout sends you to the Pokemon Center in {town}.")
+        return ("  " + " ".join(said)) if said else ""
 
     def _places(self, limit: int) -> str:
         # A lost fix has to be named as one. "Nowhere is reachable" is a
