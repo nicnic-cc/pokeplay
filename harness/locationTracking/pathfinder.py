@@ -950,25 +950,36 @@ class Pathfinder:
             dr = currRow - prevRow
 
             if dc == 1:
-                directions.append('Right')
+                plain = 'Right'
             elif dc == -1:
-                directions.append('Left')
+                plain = 'Left'
             elif dr == 1:
-                directions.append('Down')
+                plain = 'Down'
             elif dr == -1:
-                directions.append('Up')
-            elif way := self._slideWay(currMap, (prevCol, prevRow), (currCol, currRow), capabilities):
+                plain = 'Up'
+            else:
+                plain = None
+            # An edge one tile off on an axis can still be a slide, so the press is the one whose edge ends there.
+            way = self._edgeWay(currMap, (prevCol, prevRow), (currCol, currRow), capabilities) or plain
+            if way:
                 directions.append(way)
 
         return directions
 
-    def _slideWay(self, mapName, start, landing, capabilities):
-        """The step from ``start`` whose slide ends on ``landing``, or None."""
+    def _edgeWay(self, mapName, start, landing, capabilities):
+        """The press from ``start`` whose edge ends on ``landing`` (a step, or the slide it starts), or None. When
+        two presses end there the first in DIRECTIONS wins, as it does in the search that made the edge."""
         grid = self._mapGrid(mapName)
+        if not grid or not grid[5]:
+            return None
         avoid = self.avoid.get(mapName, ())
         for dName in DIRECTIONS:
-            step = grid and self._stepTo(grid, start, dName, capabilities, avoid=avoid)
-            if step and step[0] in grid[5] and self._slide(grid, step[0], dName, capabilities, avoid) == landing:
+            step = self._stepTo(grid, start, dName, capabilities, avoid=avoid)
+            if step and step[0] in grid[5]:
+                end = self._slide(grid, step[0], dName, capabilities, avoid)
+            else:
+                end = step and step[0]
+            if end == landing:
                 return dName
         return None
 
