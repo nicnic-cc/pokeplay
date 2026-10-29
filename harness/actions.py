@@ -1796,12 +1796,12 @@ class Actions:
     # ---- dispatch ---------------------------------------------------------
 
     def execute(self, verb: str, args: list) -> str:
-        self.lastRefused = None  # before a refusal below, or the last command's step is counted again
+        # before a refusal below, or PlayerAI._recordMove and _setPursuit read the last command's walk as this one's
+        self.lastRefused, self.lastTarget, self.lastStatus = None, "", ""
         method = getattr(self, verb, None)
         if method is None:
             raise ActionError(f"unknown command {verb!r}")
         self._requireContext(verb)
-        self.lastTarget, self.lastStatus = "", ""
         self.lastForget, self.battleSaid, self.autoPresses = None, [], 0
         before, page, fought = self._battleText(), self._battlePage(), self._inBattle()
         try:
