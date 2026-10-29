@@ -59,6 +59,7 @@ from battle_ram import (
     ppTargets,
     ramBox,
     readItemEffects,
+    seenSpecies,
     sendOutMenu,
     slotOut,
 )
@@ -999,8 +1000,12 @@ class Actions:
         known = [(s, s) for s in self.nav.species()]
         hit = _bestMatch(" ".join(args), known)
         if hit is None:
+            # Only the seen ones: an unseen name would tell the model what the routes hold (decided 2026-10-30, user).
+            seen = {_norm(name) for name in seenSpecies(self.client).values()}
+            listed = [s for s, _ in known if _norm(s) in seen][:20]
             raise ActionError(f"no grass is tagged with {' '.join(args)!r}. "
-                              f"Known species: {', '.join(s for s, _ in known[:20])}")
+                              + (f"Wild species you have seen: {', '.join(listed)}" if listed
+                                 else "You have not seen a wild species yet"))
         # The matched name, not what the model typed: `catch pidgy` has to be
         # remembered as PIDGEY or the reminder will never recognise the foe.
         self.lastTarget = hit[1]

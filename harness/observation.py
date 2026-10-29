@@ -90,6 +90,8 @@ class Observation:
     healShop: tuple | None = None  # (map, steps, [(rommaps.Ware, label)]): PlayerAI._healShop
     respawn: str = ""                   # the town a blackout sends you to, from RAM (offmap.respawnAndHeals)
     lastHeal: dict | None = None        # {"turn", "map"} of the last nurse heal: PlayerAI._readHeals
+    dexCounts: tuple | None = None      # (caught, seen) in the Kanto Pokedex, None before Oak gives it: PlayerAI._readDex
+    wildHere: tuple = ((), 0)           # ([(seen species, caught)], how many more not seen yet) on this map
     moveSlots: list = field(default_factory=list)   # [(moveName, slotIndex)]
     destinations: list = field(default_factory=list)
     screenshotPath: Path | None = None
@@ -220,6 +222,7 @@ class Observation:
             if not self._screenCovered():
                 blocks += [self.screenMap, self.people]
             blocks.append(self._party())
+            blocks.append(self._pokedex())
             blocks.append(self.teachBlock)
             # `heal` is a walking command, so it belongs with the places for
             # exactly the same reason: offering it while a box is up would
@@ -617,6 +620,19 @@ class Observation:
         """The bag's medicines and PP items: the battle's bag block shows only in battle, and HEALING's advice to
         use one needs the count."""
         return ("BAG: " + ", ".join(f"{name} x{count}" for name, count in self.mapItems)) if self.mapItems else ""
+
+    def _pokedex(self) -> str:
+        if self.dexCounts is None:
+            return ""
+        caught, seen = self.dexCounts
+        lines = [f"POKEDEX: {caught} caught, {seen} seen"]
+        named, unseen = self.wildHere
+        if named or unseen:
+            wild = [f"{name} (caught)" if have else name for name, have in named]
+            if unseen:
+                wild.append(f"{unseen} {'kind' if unseen == 1 else 'kinds'} you have not seen yet")
+            lines.append(f"  Wild Pokemon here: {', '.join(wild)}.")
+        return "\n".join(lines)
 
     def _healing(self) -> str:
         """Say whether the nurse has anything to do, and name it if she does.

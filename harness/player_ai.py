@@ -168,7 +168,9 @@ from battle_ram import (
     beyondSafariSteps,
     changeOffer,
     fieldOrderParty,
+    hasPokedex,
     itemUseLine,
+    kantoCount,
     medicineNeed,  # noqa: F401
     medicineTargets,  # noqa: F401
     nextFoe,
@@ -179,6 +181,7 @@ from battle_ram import (
     readItemEffects,
     safariBattle,
     safariCounts,
+    seenSpecies,
     sendOutMenu,
     slotOut,  # noqa: F401
 )
@@ -898,6 +901,7 @@ class PlayerAI:
                                                      self.actions.itemEffects, self.moveBook)
         obs.healShop = self._healShop(obs, state) if obs.healReasons else None
         self._readHeals(obs)
+        self._readDex(obs)
         obs.mapItems = self.actions.mapItems(state)
 
         # The hunt ends when the party says it ended, the same way objectives do
@@ -1157,6 +1161,23 @@ class PlayerAI:
         self._nurseHeals = heals
         obs.lastHeal = self.memory.data.get("last_heal")
 
+    def dexCaught(self) -> int:
+        """The Kanto Pokedex's caught count, for an objective's dex_caught."""
+        return kantoCount(ownedSpecies(self.client))
+
+    def _readDex(self, obs: Observation) -> None:
+        """obs.dexCounts, the Pokedex's Kanto caught and seen, and obs.wildHere: this map's wild species, the seen
+        ones by name, caught or not, and a count of the rest, never named (decided 2026-10-30, user)."""
+        try:
+            if not hasPokedex(self.client):
+                return
+            seen, owned = seenSpecies(self.client), ownedSpecies(self.client)
+        except (MGBAError, ConnectionError, struct.error):
+            return
+        obs.dexCounts = (kantoCount(owned), kantoCount(seen))
+        here = dict.fromkeys(e["id"] for e in self.nav.pf.encountersOn(obs.fix["mapName"] if obs.fix else ""))
+        obs.wildHere = ([(seen[sid], sid in owned) for sid in here if sid in seen], sum(sid not in seen for sid in here))
+
     def _healShop(self, obs: Observation, state: dict) -> tuple | None:
         """(map, steps, [(ware, label)]) for the nearest clerk in PLACES who sells what fixes a nurse reason."""
         steps = {(e["map"], tuple(e.get("tile") or ())): e["steps"] for e in obs.destinations if e["found"]}
@@ -1191,7 +1212,7 @@ class PlayerAI:
         self.book.sync(state, self.memory, turn=self.turn,
                        trainerReady=lambda tid: self._ready(state, tid),
                        setFlags=lambda: readSetFlags(self.client), setVars=lambda: readVars(self.client),
-                       passed=passed)
+                       passed=passed, dexCaught=self.dexCaught)
         objective = self.book.current(self.memory)
 
         readiness = ""

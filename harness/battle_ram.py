@@ -20,7 +20,7 @@ for _p in (HERE / "mGBA", HERE / "battle"):
 
 from mgba_client import MGBAError
 from move_learn import SUMMARY_CALLBACK, battlePages
-from offmap import SAVE_BLOCK2_PTR, WHITEOUT_CB2
+from offmap import SAVE_BLOCK1_PTR, SAVE_BLOCK2_PTR, WHITEOUT_CB2
 from rommaps import RomReader
 
 # a result that quotes the battle keeps all its words in the history: the model reads every page the harness passed
@@ -127,9 +127,12 @@ def safariBattle(client) -> bool:
     return bool(client.peek(BATTLE_TYPE_FLAGS, 1)[0] & BATTLE_TYPE_SAFARI)
 
 
-# SaveBlock2's pokedex.owned (pokefirered include/global.h): a bit per national dex number, set by a catch, gift,
-# trade or evolution and never cleared, so a Pokemon in the PC counts, which the party alone missed.
-DEX_OWNED, DEX_OWNED_LEN = 0x28, 52
+# SaveBlock2's pokedex.owned and .seen (pokefirered include/global.h): a bit per national dex number. Owned is set by
+# a catch, gift, trade or evolution and never cleared, so a Pokemon in the PC counts, which the party alone missed.
+# Measured 2026-10-30: route3 reads 12 seen, 2 owned, as the game's POKéDEX screen does.
+DEX_OWNED, DEX_SEEN, DEX_FLAGS_LEN = 0x28, 0x5C, 52
+# The Kanto dex the game shows until the Hall of Fame, and FLAG_SYS_POKEDEX_GET in SaveBlock1's flags.
+KANTO_DEX, FLAGS_AT, POKEDEX_FLAG = 151, 0xEE0, 0x829
 # sSpeciesToNationalPokedexNum maps species 1-251 to themselves, a run the ROM holds once (LeafGreen v1.1).
 NATIONAL_RUN, SPECIES_COUNT = struct.pack("<251H", *range(1, 252)), 411
 
@@ -145,11 +148,31 @@ def _dexTable() -> tuple:
     return tuple((sid, n, rom.speciesName(sid)) for sid, n in enumerate(numbers, 1))
 
 
+def _dexSpecies(client, at: int) -> dict:
+    base = struct.unpack("<I", client.peek(SAVE_BLOCK2_PTR, 4))[0]
+    flags = client.read_range(base + at, DEX_FLAGS_LEN)
+    return {sid: name for sid, n, name in _dexTable() if flags[(n - 1) // 8] >> (n - 1) % 8 & 1}
+
+
 def ownedSpecies(client) -> dict:
     """{species id: name} of every species the Pokedex marks caught."""
-    base = struct.unpack("<I", client.peek(SAVE_BLOCK2_PTR, 4))[0]
-    flags = client.read_range(base + DEX_OWNED, DEX_OWNED_LEN)
-    return {sid: name for sid, n, name in _dexTable() if flags[(n - 1) // 8] >> (n - 1) % 8 & 1}
+    return _dexSpecies(client, DEX_OWNED)
+
+
+def seenSpecies(client) -> dict:
+    """{species id: name} of every species the Pokedex marks seen: a foe is marked once it is sent out."""
+    return _dexSpecies(client, DEX_SEEN)
+
+
+def kantoCount(species: dict) -> int:
+    """How many of species (ownedSpecies, seenSpecies) the game's Kanto Pokedex counts."""
+    return sum(1 for sid, n, _ in _dexTable() if sid in species and n <= KANTO_DEX)
+
+
+def hasPokedex(client) -> bool:
+    """Oak has given the Pokedex: before it the player has no counts to read."""
+    base = struct.unpack("<I", client.peek(SAVE_BLOCK1_PTR, 4))[0]
+    return bool(client.peek(base + FLAGS_AT + POKEDEX_FLAG // 8, 1)[0] >> POKEDEX_FLAG % 8 & 1)
 
 
 def beyondSafariSteps(destinations: list, steps: int):

@@ -1,4 +1,4 @@
-"""The real harness on real save states: what the model may do on each kind of screen, and save/load itself.
+"""The real harness on real save states: what the model may do on each kind of screen, save/load itself, and the Pokedex.
 
 Runs against a test box's emulator: deploy/test-box.sh run tests
 """
@@ -20,6 +20,7 @@ import offmap
 import player_ai
 import rommaps
 from mgba_client import GEN3_DECODE, MGBAClient
+from objectives import Context, isSatisfied
 
 STATES = Path(__file__).parent / "states"
 BOX_STATES = Path("/data/states")
@@ -222,6 +223,25 @@ def test_bag_potion_is_used_when_the_bag_reopens_on_another_pocket(ai):
     after = ai.client.game_state()
     potions = [i["quantity"] for i in after["bag"]["items"] if i["name"] == "POTION"]
     assert not potions and after["party"][0]["hp"] > hp, (potions, after["party"][0]["hp"])
+
+
+def test_the_pokedex_counts_and_names_only_wild_kinds_seen(ai):
+    """route3: the game's POKéDEX screen reads 12 seen, 2 owned (2026-10-30). Of Route 3's 6 wild kinds 2 are seen,
+    one of them a NIDORAN: the two share a decoded name, so only ids tell them apart. JIGGLYPUFF, not seen, goes
+    unnamed, by `catch` too. bedroom: before Oak gives the Pokedex there is no block."""
+    load("route3")
+    obs = ai.observe()
+    assert "POKEDEX: 2 caught, 12 seen" in obs.render(ai.cfg, []), obs.wildHere
+    assert len(obs.wildHere[0]) == 2 and obs.wildHere[1] == 4, obs.wildHere
+    assert isSatisfied({"dex_caught": 2}, Context({}, dexCaught=ai.dexCaught))
+    assert not isSatisfied({"dex_caught": 3}, Context({}, dexCaught=ai.dexCaught))
+    ai.actions.observation = obs
+    with pytest.raises(player_ai.ActionError) as refused:
+        ai.actions.catch(["qqqq"])
+    assert "PIDGEY" in str(refused.value).upper() and "JIGGLYPUFF" not in str(refused.value).upper(), refused.value
+    assert "JIGGLYPUFF" not in obs.render(ai.cfg, [])
+    load("bedroom")
+    assert ai.observe().dexCounts is None
 
 
 # DOWN taps from where the START menu opens in pewter.ss0 to each full screen, measured 2026-10-25

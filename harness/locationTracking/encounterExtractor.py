@@ -112,6 +112,7 @@ class RomReader:
         result = []
         for sid, a in agg.items():
             result.append({
+                "id": sid,  # both Nidorans decode to one name: the id tells them apart
                 "species": self.speciesName(sid),
                 "levelMin": a["minL"],
                 "levelMax": a["maxL"],

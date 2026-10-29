@@ -46,6 +46,7 @@ game state, numbers mean "at least", and dicts combine with all/any/not:
                                            least that number: for an event that sets no flag, and a var that
                                            only counts up. Every name in the dict has to hold
     {"ready_for": "brock"}                 the damage calculator says you'd win
+    {"dex_caught": 10}                     the Kanto Pokedex counts 10+ caught, as the game's aides do
     {"all": [...]}  {"any": [...]}  {"not": {...}}
 
 Several keys in one dict all have to hold, so {"party": 1, "badges": 1} is an
@@ -228,12 +229,13 @@ def _moveBook():
 class Context:
     """Everything a condition is allowed to look at."""
 
-    def __init__(self, state: dict, trainerReady=None, setFlags=None, passed=(), setVars=None):
+    def __init__(self, state: dict, trainerReady=None, setFlags=None, passed=(), setVars=None, dexCaught=None):
         """setFlags: the set flag ids, or a function that reads them, called the first time a name needs it.
         Without it the state's own "set_flags" list, and without that a flag name the state lacks reads false and says so.
         setVars: var id -> value, or a function that reads them, called the first time a var name needs it. Without it
         the state's own "vars" dict, and without that a var condition reads false and says so.
-        passed: names of maps walked through since the last check, which a map condition counts as well as this one."""
+        passed: names of maps walked through since the last check, which a map condition counts as well as this one.
+        dexCaught: the Kanto caught count, or a function that reads it. Without it a dex_caught condition reads false."""
         self.state = state or {}
         self.passed = tuple(passed)
         self.player = self.state.get("player", {}) or {}
@@ -242,6 +244,7 @@ class Context:
         self._trainerReady = trainerReady
         self._setFlags = setFlags if setFlags is not None else self.state.get("set_flags", _noSetFlags)
         self._vars = setVars if setVars is not None else self.state.get("vars", _noVars)
+        self._dexCaught = dexCaught
 
     def _setIds(self) -> set | None:
         """The set flag ids, read once per context. None when the game can't be read."""
@@ -263,6 +266,17 @@ class Context:
                 print(f"objectives: could not read the game's vars ({exc}) - a var condition reads false.")
                 self._vars = None
         return None if self._vars is None else {int(i): int(v) for i, v in self._vars.items()}
+
+    @property
+    def dexCaught(self) -> int:
+        """The Kanto caught count, read once per context. 0 when the game can't be read."""
+        if callable(self._dexCaught):
+            try:
+                self._dexCaught = self._dexCaught()
+            except (RuntimeError, OSError) as exc:  # MGBAError is a RuntimeError
+                print(f"objectives: could not read the Pokedex ({exc}) - a dex_caught condition reads false.")
+                self._dexCaught = None
+        return self._dexCaught if isinstance(self._dexCaught, int) else 0
 
     @staticmethod
     def _mapIds() -> dict:
@@ -437,6 +451,8 @@ def isSatisfied(condition, ctx: Context) -> bool:
             checks.append(ctx.varsAtLeast(value))
         elif key == "ready_for":
             checks.append(ctx.readyFor(value))
+        elif key == "dex_caught":
+            checks.append(ctx.dexCaught >= int(value))
         else:
             print(f"objectives: unknown condition {key!r} - treating as unmet.")
             checks.append(False)
@@ -488,6 +504,8 @@ def describeCondition(condition) -> str:
             parts.append(" and ".join(f"the game's {_flagWords(name)} is {number}+" for name, number in value.items()))
         elif key == "ready_for":
             parts.append(f"the damage calculator says you can beat {value}")
+        elif key == "dex_caught":
+            parts.append(f"your Pokedex counts {value}+ kinds caught")
         else:
             parts.append(f"{key}={value}")
     return "; ".join(parts)
@@ -628,7 +646,7 @@ class ObjectiveBook:
         return self.at(memory.index)
 
     def sync(self, state: dict, memory: Memory, turn: int = 0,
-             trainerReady=None, announce: bool = True, setFlags=None, passed=(), setVars=None) -> list:
+             trainerReady=None, announce: bool = True, setFlags=None, passed=(), setVars=None, dexCaught=None) -> list:
         """Advance past every objective whose condition is now met.
 
         Returns the objectives finished by this call. Only the *current* one is
@@ -637,9 +655,10 @@ class ObjectiveBook:
         one exception is a fresh memories.json, which fast-forwards from the
         start so that pointing the harness at a save mid-playthrough lands on
         the right objective instead of the first one.
-        passed: maps walked through since the last sync (Context). setFlags and setVars are read lazily there.
+        passed: maps walked through since the last sync (Context). setFlags, setVars and dexCaught are read lazily there.
         """
-        ctx = self.ctx = Context(state, trainerReady=trainerReady, setFlags=setFlags, passed=passed, setVars=setVars)
+        ctx = self.ctx = Context(state, trainerReady=trainerReady, setFlags=setFlags, passed=passed, setVars=setVars,
+                                 dexCaught=dexCaught)
         memory.matchPlayer(state, announce=announce)
         memory.learnStarter(state, announce=announce)
         catchingUp = memory.isFresh
