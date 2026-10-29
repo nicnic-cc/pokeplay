@@ -420,7 +420,7 @@ async function screen() {
   const img = document.getElementById("game");
   for (;;) {
     try {
-      const blob = await (await fetch("/frame.jpg", { cache: "no-store" })).blob();
+      const blob = await (await fetch("/frame.png", { cache: "no-store" })).blob();
       const old = img.src;
       img.src = URL.createObjectURL(blob);
       await img.decode();

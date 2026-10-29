@@ -1,6 +1,6 @@
 """The page: the live game screen, the model's last turns and its memories file.
 
-The page fetches one JPEG at a time: Safari shows a broken image for an MJPEG stream that Chrome plays.
+The page fetches one PNG at a time: Safari shows a broken image for an MJPEG stream that Chrome plays.
 """
 
 import contextlib
@@ -24,9 +24,13 @@ from conftest import emulatorLock  # the lock tests take while their own game is
 from mgba_client import MGBAClient
 
 PORT = 8090
+# mGBA draws at exactly 3x, so every third pixel is the game's own; the pages scale it back up with image-rendering: pixelated.
+# PNG, since JPEG smears pixel art's hard edges and the browser magnifies the smear 3x. 240x160 PNG: about 5 KiB a frame.
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",
           "-f", "x11grab", "-draw_mouse", "0", "-video_size", "720x480", "-framerate", "30", "-i", ":99",
-          "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "pipe:1"]
+          "-vf", "scale=240:160:flags=neighbor", "-c:v", "png", "-f", "image2pipe", "pipe:1"]
+PNG_START = b"\x89PNG\r\n\x1a\n"
+PNG_END = b"IEND\xaeB`\x82"
 
 HERE = Path(__file__).resolve().parent
 LOG = Path(os.environ.get("LOG", "/data/run.jsonl"))
@@ -84,7 +88,7 @@ def memories():
 
 
 def capture():
-    """Run ffmpeg while someone asks for frames and keep the latest JPEG; restart it if it dies."""
+    """Run ffmpeg while someone asks for frames and keep the latest PNG; restart it if it dies."""
     global frame
     while True:
         while time.monotonic() - asked > IDLE_SECONDS:
@@ -94,12 +98,12 @@ def capture():
         buf = b""
         while time.monotonic() - asked <= IDLE_SECONDS and (chunk := os.read(proc.stdout.fileno(), 65536)):
             buf += chunk
-            # A JPEG runs from FFD8 to FFD9; ffmpeg's mjpeg output has no thumbnails to confuse this.
-            while (start := buf.find(b"\xff\xd8")) != -1 and (end := buf.find(b"\xff\xd9", start)) != -1:
+            # A PNG runs from its signature to its IEND chunk, whose 8 bytes (with the fixed CRC) never vary.
+            while (start := buf.find(PNG_START)) != -1 and (end := buf.find(PNG_END, start)) != -1:
                 with newFrame:
-                    frame = buf[start:end + 2]
+                    frame = buf[start:end + len(PNG_END)]
                     newFrame.notify_all()
-                buf = buf[end + 2:]
+                buf = buf[end + len(PNG_END):]
         proc.terminate()
         proc.stdout.close()  # still open, ffmpeg's last write on SIGTERM blocks on the full pipe and wait() never returns
         proc.wait()
@@ -253,8 +257,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/states":
             saved = savedStates()
             self.json(200, {"states": [n for n, _ in saved], "saved": [t for _, t in saved]})
-        elif self.path.startswith("/frame.jpg"):
-            self.send(200, "image/jpeg", nextFrame())
+        elif self.path.startswith("/frame.png"):
+            self.send(200, "image/png", nextFrame())
         else:
             self.dashboardGet(self.path.split("?", 1)[0])
 
@@ -273,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, RuntimeError, ValueError) as e:
                 self.json(502, {"error": f"no game state from mGBA: {e}"})
         elif path == "/screenshot":
-            self.send(200, "image/jpeg", nextFrame())
+            self.send(200, "image/png", nextFrame())
         elif path == "/screenshot/grid":
             self.send(200, "image/svg+xml", gridSvg())
         elif path == "/control":

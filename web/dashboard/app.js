@@ -10,7 +10,7 @@
    Copied from NousResearch/pokemon-agent at f8a03e4 (MIT, see LICENSE),
    now pokeplay's own. web/live.py answers its REST routes from pokeplay's
    data. It has no /ws, so the field log polls /turns and the screen
-   loops on /frame.jpg.
+   loops on /frame.png.
    ================================================================= */
 (function () {
     'use strict';
@@ -354,7 +354,7 @@
         .catch(function(){ if(!wsLive) setStatus(false,'no signal'); });
     }
 
-    // pokeplay: frames one after another; live.py holds each /frame.jpg until a new frame exists.
+    // pokeplay: frames one after another; live.py holds each /frame.png until a new frame exists.
     // fetch() after "load", not img.src: image loads keep the page "loading" and Chrome's tab spinner on.
     // A canvas, not an img: Safari can paint an img blank while its new src loads, and the screen flickered.
     function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
@@ -363,7 +363,7 @@
         for(;;){
             if(gridMode){ await sleep(500); continue; }
             try{
-                var blob=await (await fetch(baseURL+'/frame.jpg',{cache:'no-store'})).blob();
+                var blob=await (await fetch(baseURL+'/frame.png',{cache:'no-store'})).blob();
                 if(gridMode) continue;
                 var bitmap=await createImageBitmap(blob);
                 ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
