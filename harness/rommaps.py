@@ -9,6 +9,7 @@ import os
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import NamedTuple
 
 TRACKING = Path(__file__).resolve().parent / "locationTracking"
 if str(TRACKING) not in sys.path:
@@ -365,6 +366,72 @@ def turnBacks(rom: bytes, script: int, var: int, value: int, written: set | froz
     return [(w, mover) for w, mover in dict.fromkeys(out) if not any(len(c) == 3 and c[0] in written for c in w)]
 
 
+POKEMART, POKE_BALLS = 0x86, 3  # pokemart <item list>; POCKET_POKE_BALLS, an item's pocket in gItems
+
+
+def martLists(rom: bytes, script: int) -> list:
+    """(when, item ids) for each pokemart a path through script opens, when as holds() reads it: Two Island's clerk
+    sells more as its scene var counts up. A test no flag or saved var decides (a special's result) goes both ways."""
+    base = tiles.ROM_BASE
+    u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
+    u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
+    isPtr = lambda at: base <= at < base + len(rom)
+    todo: list[tuple] = [(script, (), ())]
+    out, seen, count = [], set(), 0
+    while todo and count < _MAX_TRIGGER_STEPS:
+        pc, when, stack = todo.pop(0)
+        test = None
+        while isPtr(pc) and (pc, when, stack) not in seen and count < _MAX_TRIGGER_STEPS:
+            seen.add((pc, when, stack))
+            count += 1
+            op = rom[pc - base]
+            if op == POKEMART and isPtr(items := u32(pc + 1)):
+                ids = []
+                while isPtr(items) and (item := u16(items)):
+                    ids.append(item)
+                    items += 2
+                out.append((when, tuple(ids)))
+            if op == RETURN and stack:
+                pc, stack = stack[-1], stack[:-1]
+                continue
+            if op in _END:
+                break
+            if op in (_CALL, _GOTO):
+                stack += (pc + 5,) if op == _CALL else ()
+                pc = u32(pc + 1)
+                continue
+            if op in (_GOTO_IF, _CALL_IF):
+                cond, target, after = rom[pc - base + 1], u32(pc + 2), pc + 6
+                if test and test[0] == "flag" and cond in (0, 1):
+                    taken, stays = when + ((test[1], cond == 1),), when + ((test[1], cond != 1),)
+                elif test and test[0] == "var" and cond in NEGATION:
+                    taken, stays = when + ((test[1], cond, test[2]),), when + ((test[1], NEGATION[cond], test[2]),)
+                else:
+                    taken = stays = when
+                todo.append((target, taken, stack + (after,) if op == _CALL_IF else stack))
+                pc, when, test = after, stays, None
+                continue
+            if op not in SCRIPT_LEN:
+                break
+            a, b = u16(pc + 1), u16(pc + 3)
+            test = ("flag", a) if op == CHECK_FLAG else ("var", a, b) if op == COMPARE_VAR and a in SAVED_VARS else None
+            pc += SCRIPT_LEN[op]
+    return list(dict.fromkeys(out))
+
+
+class Ware(NamedTuple):
+    item: int  # its id in gItems
+    name: str
+    price: int
+    pocket: int  # POKE_BALLS for a ball
+
+
+class Mart(NamedTuple):
+    id: int  # the clerk's local id in the map's object table
+    tile: tuple  # (x, y) of its place in PLACES: the counter in front of the clerk, else the clerk's own tile
+    stock: list  # [Ware] in the BUY list's order
+
+
 SET_DYNAMIC_WARP, CASE_VAR = 0x3F, 0x8000  # setdynamicwarp; a switch copies its var to VAR_0x8000 for its cases
 
 
@@ -461,6 +528,7 @@ class RomMaps:
         self.switches = defaultdict(dict)  # map -> {floor switch tile: {tile: block} its script sets}
         self.holes = defaultdict(set)  # map -> tiles a boulder falls through
         self.switchTiles = set()  # (map, x, y) a floor switch opens: planned through with Strength while shut
+        self.clerks = defaultdict(list)  # map -> [(local id, place tile, martLists())] of each clerk: see marts()
         self.maps = {name: (b, n) for (b, n), name in self.names.items()}
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
@@ -469,7 +537,9 @@ class RomMaps:
         self.lastFlag = max(f for f, *_ in self.flagged + self.still
                             + [c for when, *_ in self.guards + self.moves + self.scripted for c in when if len(c) == 2]
                             + [c for whens, *_ in self.triggers for when in whens for c in when if len(c) == 2]
-                            + [c for lift in self.lifts for c in lift["when"]])
+                            + [c for lift in self.lifts for c in lift["when"]]
+                            + [c for clerks in self.clerks.values() for *_, lists in clerks for when, _ in lists
+                               for c in when if len(c) == 2])
 
     def _size(self, bank, number):
         layout = tiles._layout(self.rom, bank, number)
@@ -487,6 +557,20 @@ class RomMaps:
 
     def _itemName(self, item: int) -> str:
         return _decode(self.rom, ITEMS + ITEM_SIZE * item - tiles.ROM_BASE, 14) or f"item {item}"
+
+    def ware(self, item: int) -> Ware:
+        at = ITEMS + ITEM_SIZE * item - tiles.ROM_BASE
+        return Ware(item, self._itemName(item), int.from_bytes(self.rom[at + 16:at + 18], "little"), self.rom[at + 26])
+
+    def marts(self, name: str, hidden: set, vars: dict) -> list:
+        """[Mart] for each clerk on the map who sells now, with the set flags hidden and the save's vars (holds()).
+        Viridian's clerk sells only once he has handed over the parcel."""
+        out = []
+        for localId, tile, lists in self.clerks.get(name, []):
+            stock = next((ids for when, ids in lists if holds(when, hidden, vars)), None)
+            if stock is not None:
+                out.append(Mart(localId, tile, [self.ware(item) for item in stock]))
+        return out
 
     def _giftName(self, script: int) -> str:
         """The Pokemon or item a ball's script shows, gives or fights first, its vars set on the way; "" if none.
@@ -622,6 +706,8 @@ class RomMaps:
                 if obj["flag"]:
                     self.flagged.append((obj["flag"], name, (x, y), ground, grid[y][x], None))
                 continue
+            if script and (lists := martLists(self.rom, script)):
+                self.clerks[name].append((obj["id"], self._across(layout, (x, y)), lists))
             ids = list(dict.fromkeys(t for t, _ in self.trainers.battlesInScript(script))) if script else []
             if ids:
                 _, className = self.trainers.trainerClass(ids[0])

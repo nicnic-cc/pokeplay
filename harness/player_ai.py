@@ -621,6 +621,7 @@ class PlayerAI:
         self.nav = Navigator(client=self.client)
         self.maps = rommaps.need()
         self._lastHideFlag = self.maps.lastFlag
+        self._save: tuple = (set(), {})  # the set flags and the save's vars, as observe() last read them
         self.battle = Session(data=GameData.load())
         self.roster = Roster.load()
         self.brain = Brain(cfg)
@@ -713,8 +714,8 @@ class PlayerAI:
             flags = {int(f, 16) for f in client.flags(0, self._lastHideFlag).get("set", [])}
             saveBlock = int.from_bytes(client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
             raw = client.peek(saveBlock + rommaps.VARS_AT, 0x200)
-            self.maps.show(self.nav.pf, flags, {0x4000 + i: v for i, v in enumerate(struct.unpack("<256H", raw))},
-                           tiles.readLive(client, saveBlock, self.maps.rom),
+            self._save = flags, {0x4000 + i: v for i, v in enumerate(struct.unpack("<256H", raw))}
+            self.maps.show(self.nav.pf, *self._save, tiles.readLive(client, saveBlock, self.maps.rom),
                            tuple(client.peek(saveBlock + DYNAMIC_WARP, 2)))
         except (MGBAError, ConnectionError, ValueError, struct.error):
             pass  # unread flags or vars: keep the last view, as the planner did before
@@ -858,6 +859,10 @@ class PlayerAI:
                 if objective is not None:
                     self._markTaken(obs.destinations, self.nav.inferCapabilities(state))
                 self._markObjectiveTrainer(obs.destinations, objective, obs.fix, state)
+            if obs.fix is not None:
+                obs.marts = [(name, mart) for name in self.maps.clerks
+                             if name == obs.fix["mapName"] or obs.visited and mapKey(name) in obs.visited
+                             for mart in self.maps.marts(name, *self._save)]
             ram = self.nav._ramPos(state)
             people = npcs.read(self.nav.client, ram)
             met = self.actions.met

@@ -25,6 +25,7 @@ from commands import COMMANDS, Command
 from matching import _norm, friendlyIds, friendlyMapName
 from objectives import mapKey
 from pursuit import Pursuit
+from rommaps import POKE_BALLS
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "battle"))
@@ -60,6 +61,10 @@ MENU_ESCAPE_TURNS = 5  # turns on one of FIELD_MENUS before the harness presses 
 EXIT_HOPS = 1
 EXIT_CATEGORY = "exit"
 NOT_BEEN = " (not been there yet)"  # an exit to a map not in Memory.visited
+
+
+def _wares(stock) -> str:
+    return ", ".join(f"{w.name} ${w.price}" for w in stock)
 
 
 def takenMark(count: int, notBeen: bool = False) -> str:
@@ -130,6 +135,7 @@ class Observation:
     people: str = ""                    # PEOPLE and THINGS NEAR YOU (npcs.report), out of battle
     toldBlock: str = ""                 # what the last closed box said (dialog.Conversation.update)
     lossBlock: str = ""                 # lossBlock: trainers lost to and not beaten since, out of battle
+    marts: list = field(default_factory=list)  # [(map, rommaps.Mart)] selling now on this map and maps visited
 
     # ---- rendering --------------------------------------------------------
 
@@ -663,8 +669,11 @@ class Observation:
                 new = (NOT_BEEN if self.visited is not None and e["category"] == EXIT_CATEGORY
                        and mapKey(e["map"]) not in self.visited else "")  # never in name: goto matches it
                 taken = takenMark(e["taken"], bool(new)) if e.get("taken") is not None else ""
+                stock = next((m.stock for name, m in self.marts
+                              if (name, m.tile) == (e["map"], tuple(e.get("tile") or ()))), None)
+                sells = f"  sells {_wares(stock)}" if stock else ""
                 lines.append(f"  {e['steps']:>4} steps  {e['name']}  "
-                             f"[{e['category']}{back}] on {e['map']}{new}{taken}")
+                             f"[{e['category']}{back}] on {e['map']}{new}{taken}{sells}")
             body = "\n".join(lines)
         # Say that something was withheld and why. Silently shortening the list
         # would leave the model wondering where the lab went and arguing with
@@ -848,6 +857,10 @@ class Observation:
                 "openable in battle, so buy them at a Poke Mart before the hunt "
                 "if you are not sure." if not self.balls else
                 f"  You are carrying {self.balls} Poke Ball(s)."]
+            balls = [f"{friendlyMapName(name)} ({_wares([w for w in m.stock if w.pocket == POKE_BALLS])})"
+                     for name, m in self.marts if any(w.pocket == POKE_BALLS for w in m.stock)]
+            if not self.balls and balls:
+                lines.append(f"  Marts you have been to that sell them: {'; '.join(dict.fromkeys(balls))}.")
             # Halfway to the timeout, stop asserting the goal and ask about it.
             # A reminder that only ever insists is one the model cannot answer,
             # and a hunt it has quietly stopped wanting still costs it a block

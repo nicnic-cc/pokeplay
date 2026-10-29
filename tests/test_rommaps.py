@@ -3,6 +3,8 @@
 Reads only the ROM, so it leaves the live game alone: deploy/test-box.sh run tests/test_rommaps.py
 """
 
+import json
+import re
 import sys
 from itertools import pairwise
 from pathlib import Path
@@ -353,6 +355,42 @@ def test_everyItemBallIsAPlace(planner, maps):
                 assert maps.tileData[name]["items"].get(f"{y},{x}"), (name, obj["tile"])
     lab = {mapName for mapName, *_ in planner.itemIndex["bulbasaur"]}
     assert lab == {"4-3-PalletTown_ProfessorOaksLab"}, lab
+
+
+def test_everyMartListInTheRomIsAClerksStock(maps):
+    """Every pokemart list in the ROM (opcode 0x86, then a pointer to a 0-terminated item list) is the stock of some
+    clerk the map walk reaches, every Mart map has one, POTION costs 300, and no mart sells a PP item (ETHER to MAX
+    ELIXIR, ids 34-37). The scan finds 23 pointers and 22 lists: Trainer Tower's and Seven Island's are the same."""
+    rom, flat = maps.rom, set()
+    for found in re.finditer(rb"\x86...\x08", rom, re.DOTALL):
+        at = int.from_bytes(rom[found.start() + 1:found.end()], "little") - tiles.ROM_BASE
+        ids = []
+        while at < len(rom) - 1 and len(ids) < 40 and (item := int.from_bytes(rom[at:at + 2], "little")):
+            ids.append(item)
+            at += 2
+        if 1 <= len(ids) < 40 and all(0 < i < 375 for i in ids) and len(set(ids)) == len(ids):
+            flat.add(tuple(ids))
+    reached = {ids for clerks in maps.clerks.values() for *_, lists in clerks for _, ids in lists}
+    assert len(flat) == 22 and reached == flat, (len(flat), flat - reached, reached - flat)
+    assert {n for n in maps.names.values() if n.endswith("_Mart")} <= set(maps.clerks)
+    assert {i for ids in reached for i in ids} & {34, 35, 36, 37} == set()
+    assert {w.price for ids in reached for w in map(maps.ware, ids) if w.name == "POTION"} == {300}
+
+
+@pytest.mark.parametrize("name, var, value, first, count", [
+    ("5-3-ViridianCity_Mart", "VAR_MAP_SCENE_VIRIDIAN_CITY_MART", 1, None, 0),  # the parcel first: no shop
+    ("5-3-ViridianCity_Mart", "VAR_MAP_SCENE_VIRIDIAN_CITY_MART", 2, "POKE BALL", 4),
+    ("3-13-TwoIsland", "VAR_MAP_SCENE_TWO_ISLAND", 0, "GREAT BALL", 2),
+    ("3-13-TwoIsland", "VAR_MAP_SCENE_TWO_ISLAND", 4, "ULTRA BALL", 8),
+    ("3-13-TwoIsland", None, 0, None, 0),  # vars unread: nothing is guessed
+])
+def test_aClerksStockFollowsTheSave(maps, name, var, value, first, count):
+    """marts() picks the list the save's flags and vars open: Viridian's clerk sells once the parcel is handed
+    over, Two Island's sells more as its scene var counts up."""
+    ids = json.loads((REPO / "harness/flag_ids.json").read_text())["vars"]
+    found = maps.marts(name, set(), {ids[var]: value} if var else {})
+    assert [m.stock[0].name for m in found] == ([first] if first else [])
+    assert sum(len(m.stock) for m in found) == count
 
 
 def test_everyVarGuardIsAWallWhileTheSaveVarsSaySo(planner, maps):
