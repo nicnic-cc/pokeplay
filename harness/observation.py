@@ -80,7 +80,8 @@ class Observation:
     battleReport: str = ""
     battleMessage: str = ""             # the battle's text box (battlePages), "" at "What will X do?"
     recommendation: str = ""
-    healReasons: list = field(default_factory=list)  # why a nurse would help
+    healReasons: list = field(default_factory=list)  # what only a nurse fixes (heal.healReasons)
+    healNotes: list = field(default_factory=list)    # what the bag or one more fight fixes
     moveSlots: list = field(default_factory=list)   # [(moveName, slotIndex)]
     destinations: list = field(default_factory=list)
     screenshotPath: Path | None = None
@@ -610,20 +611,22 @@ class Observation:
         """
         if not (self.state.get("party") or []):
             return ""
-        if not self.healReasons:
+        if not self.healReasons and not self.healNotes:
             return ("HEALING\n"
-                    "  Nothing here needs a Pokemon Center: nobody is statused, "
-                    "everyone is above half HP, and every move has more than "
-                    "half its PP. Walking back to a nurse now would only cost "
-                    "you turns.")
-        lines = ["HEALING  (command: heal)",
-                 "  A Pokemon Center would fix:"]
-        for reason in self.healReasons:
-            lines.append(f"    - {reason}")
-        lines.append("  Heal before anything risky - a trainer, a cave, or a "
-                     "long route. If you are already somewhere safe and only "
-                     "one thing above is wrong, a Potion or one more fight may "
-                     "be cheaper than the walk.")
+                    "  Nothing here needs a Pokemon Center: nobody has fainted or is statused, your lead is above "
+                    "half HP and the rest above a quarter, and every move has more than half its PP. Walking back "
+                    "to a nurse now would only cost you turns.")
+        if self.healReasons:
+            lines = ["HEALING  (command: heal)", "  A Pokemon Center would fix:"]
+            lines += [f"    - {reason}" for reason in self.healReasons]
+        else:
+            lines = ["HEALING", ("  Nothing here needs a Pokemon Center. Walking back to a nurse now would only "
+                                 "cost you turns.")]
+        if self.healNotes:
+            lines.append("  No walk needed for these:")
+            lines += [f"    - {note}" for note in self.healNotes]
+        if self.healReasons:
+            lines.append("  Heal before anything risky - a trainer, a cave, or a long route.")
         return "\n".join(lines)
 
     def _places(self, limit: int) -> str:

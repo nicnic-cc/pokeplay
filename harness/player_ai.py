@@ -176,7 +176,7 @@ from battle_ram import (
     partyMenuLine,  # noqa: F401
     partySubmenu,
     ramBox,
-    readItemEffects,  # noqa: F401
+    readItemEffects,
     safariBattle,
     safariCounts,
     sendOutMenu,
@@ -882,7 +882,13 @@ class PlayerAI:
                 self.memory.data.setdefault("fight_start", partyAtStart(state.get("party") or [], self._pp))
             else:
                 self.memory.data.pop("fight_start", None)
-        obs.healReasons = healReasons(state.get("party") or [], self._pp)
+        if self.actions.itemEffects is None:
+            try:
+                self.actions.itemEffects = readItemEffects(self.client)
+            except (MGBAError, ValueError):
+                pass  # tried again next turn, and HEALING names no item meanwhile
+        obs.healReasons, obs.healNotes = healReasons(state.get("party") or [], self._pp, state.get("bag"),
+                                                     self.actions.itemEffects, self.moveBook)
 
         # The hunt ends when the party says it ended, the same way objectives do
         # - the model is never asked whether it caught the thing.

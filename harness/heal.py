@@ -1,21 +1,24 @@
 """Heal advice: whether a trip to the nurse is worth the walk.
 
-The thresholds, `PPWatcher` (the highest PP seen for each move) and `healReasons`, the list the report's HEALING
-block prints. Nothing here reads the game.
+The thresholds, `PPWatcher` (the highest PP seen for each move) and `healReasons`, the two lists the report's HEALING
+block prints: what only a nurse fixes, and what an item in the bag or one more fight fixes. Nothing here reads the game.
 """
 
 from __future__ import annotations
 
 import json
 
+from battle_ram import fullPP, medicineTargets, ppTargets
+
 # A Pokemon Center trip costs nothing but turns, and turns are the only thing
 # this harness is short of. So the advice is tied to the party as it actually
-# is, and there are exactly three things a nurse fixes that the player cannot:
-# a status condition, missing HP, and spent PP. Half is the threshold for the
-# latter two because below half you are one bad fight from a whiteout, and
-# above it a detour costs more than it buys.
+# is: a nurse fixes a status, missing HP and spent PP, and so does an item in
+# the bag. Half is the threshold because below half you are one bad fight from
+# a whiteout, and above it a detour costs more than it buys.
 HEAL_HP_FRACTION = 0.5
 HEAL_PP_FRACTION = 0.5
+# A member that is not the lead fights only when switched in, so it can sink lower. A guess, not measured.
+HEAL_BENCH_HP_FRACTION = 0.25
 
 
 class PPWatcher:
@@ -82,14 +85,50 @@ class PPWatcher:
         return watcher
 
 
-def healReasons(party: list, watcher: PPWatcher | None = None) -> list:
-    """Everything a nurse would fix right now, one short phrase each.
 
-    An empty list is a real answer - the party is fine - and is reported as
-    plainly as a full one, because "no reason to heal" is what stops the model
-    walking back to the Center between every patch of grass.
+
+# Until `bag` works on the map, an item fixes things only once a battle starts.
+ITEM_WHEN = "in your next battle: "
+
+
+def _bagItems(bag: dict | None, effects: dict | None) -> list:
+    """[(name, effect bytes)] for each item in the bag's ITEMS pocket that `bag` can use in a battle."""
+    out = []
+    for item in (bag or {}).get("items") or []:
+        effect = (effects or {}).get(item.get("id"))
+        if effect and item.get("battle_usage") != 0 and int(item.get("quantity") or 0) > 0:
+            out.append((str(item.get("name") or "?"), effect))
+    return out
+
+
+def _medicines(items: list, mon: dict, **only) -> list:
+    """The items that would fix `mon` if `only` were its one problem, by medicineTargets on that Pokemon alone."""
+    alone = {**mon, **only}
+    return [name for name, effect in items if medicineTargets(effect, [alone]) == [0]]
+
+
+def _fixLine(names: list, what: str) -> str:
+    return ITEM_WHEN + " or ".join(f"`bag {name}`" for name in names) + f" would fix {what}"
+
+
+def healReasons(party: list, watcher: PPWatcher | None = None, bag: dict | None = None,
+                effects: dict | None = None, book=None) -> tuple[list, list]:
+    """(what only a nurse fixes, what the bag or a fight fixes), one short phrase each.
+
+    `effects` is readItemEffects and `book` a MoveBook. Without the book a move's maximum is the watcher's mark.
     """
-    reasons = []
+    nurse, notes = [], []
+    items = _bagItems(bag, effects)
+    ppItems = [name for name, effect in items if ppTargets(effect, [], lambda _name: 0) is not None]
+
+    def basePP(name: str) -> int:
+        return int((book.move(name) or {}).get("pp") or 0) if book is not None else 0
+
+    def damaging(name: str) -> bool:
+        return book is None or int((book.move(name) or {}).get("power", 1) or 0) > 0
+
+    alive = [mon for mon in party or [] if not mon.get("is_egg") and int(mon.get("hp") or 0) > 0]
+    lead = alive[0] if alive else None
     for mon in party or []:
         if mon.get("is_egg"):
             continue           # an egg has no HP, no status and no moves
@@ -97,30 +136,42 @@ def healReasons(party: list, watcher: PPWatcher | None = None) -> list:
 
         status = (mon.get("status") or "OK").upper()
         if status not in ("OK", ""):
-            reasons.append(f"{label} is {status}")
+            if fixes := _medicines(items, mon, hp=mon.get("max_hp")):
+                notes.append(_fixLine(fixes, f"{label}, who is {status}"))
+            else:
+                nurse.append(f"{label} is {status}")
 
         maxHp = int(mon.get("max_hp") or 0)
         hp = int(mon.get("hp") or 0)
-        if maxHp > 0 and hp < maxHp * HEAL_HP_FRACTION:
-            where = "has fainted" if hp <= 0 else (
-                f"is on {hp}/{maxHp} HP ({100 * hp / maxHp:.0f}%)")
-            reasons.append(f"{label} {where}")
+        line = HEAL_HP_FRACTION if mon is lead else HEAL_BENCH_HP_FRACTION
+        if maxHp > 0 and hp < maxHp * line:
+            where = "has fainted" if hp <= 0 else f"is on {hp}/{maxHp} HP ({100 * hp / maxHp:.0f}%)"
+            if fixes := _medicines(items, mon, status="OK"):
+                notes.append(_fixLine(fixes, f"{label}, who {where}"))
+            else:
+                nurse.append(f"{label} {where}")
 
         for move in mon.get("moves") or []:
             if not move.get("name"):
                 continue           # an empty slot is not a move with no PP
-            full = watcher.maxFor(mon, move) if watcher else None
+            base = basePP(move["name"])
+            full = fullPP(base, int(move.get("pp_up") or 0)) if base else (
+                watcher.maxFor(mon, move) if watcher else None)
             pp = int(move.get("pp") or 0)
-            # Zero is the one shortage that needs no maximum to recognise, and
-            # it is the worst one: the move cannot be used at all. Reporting it
-            # only when the high-water mark happens to be known is how a move
-            # already spent when the harness started stayed invisible - the
-            # mark was zero, so `full` was falsy, so the block below skipped it
-            # and HEALING went on claiming every move was above half its PP.
+            # Zero needs no maximum to recognise: a move spent before the harness started has no mark at all.
             if pp <= 0:
-                reasons.append(f"{label}'s {move.get('name')} is out of PP "
-                               f"and cannot be used")
+                what, said = f"{label}'s {move['name']}, out of PP", "is out of PP"
             elif full and pp < full * HEAL_PP_FRACTION:
-                reasons.append(f"{label}'s {move.get('name')} is on "
-                               f"{pp}/{full} PP")
-    return reasons
+                what, said = f"{label}'s {move['name']} at {pp}/{full} PP", f"is on {pp}/{full} PP"
+            else:
+                continue
+            notes.append(_fixLine(ppItems, what) if ppItems else f"{label}'s {move['name']} {said}")
+
+    # A move short of PP is a nurse's job only once the lead cannot hit at all; a lead with no damaging move
+    # (a SPLASH alone) is left out, since a nurse would not change that.
+    if lead is not None and not ppItems:
+        hits = [m for m in lead.get("moves") or [] if m.get("name") and damaging(m["name"])]
+        if hits and all(int(m.get("pp") or 0) <= 0 for m in hits):
+            label = lead.get("nickname") or lead.get("species") or "?"
+            nurse.append(f"{label}, your lead, has no damaging move with PP left")
+    return nurse, notes
