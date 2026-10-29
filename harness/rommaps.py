@@ -44,7 +44,7 @@ THINGS = {int(k): label for k, label in SPRITES["things"].items()}
 # (TryDoorWarp); arrows and stairs by pressing their way while standing on them (TryArrowWarp); the rest by
 # stepping onto them (TryStartWarpEventScript). A warp event on any other tile only fires from a script.
 DOOR = 0x69
-CAVE_DOOR = 0x60  # a gate or cave mouth: arriving on one walks the player a tile on (Task_ExitNonAnimDoor)
+CAVE_DOOR = 0x60  # a gate or cave mouth: arriving on one walks the player a tile south (Task_ExitNonAnimDoor)
 PRESS_ON = {0x62: "Right", 0x63: "Left", 0x64: "Up", 0x65: "Down",
             0x6C: "Right", 0x6D: "Left", 0x6E: "Right", 0x6F: "Left"}
 STEP_ON = {0x60, 0x61, 0x66, 0x67, 0x6A, 0x6B, 0x71}
@@ -889,14 +889,14 @@ class RomMaps:
         x, y = warps[warpId]["tile"]
         return (x, y + 1) if tiles._layout(self.rom, bank, number)[(x, y)][1] == DOOR else (x, y)
 
-    def _walkedOn(self, to, landing, press):
-        """Where the player stands once a warp onto `landing` ends: a cave door walks them a tile on the way they
-        faced, unless that tile is shut. Aimed at the door itself, a walk stepped back through it."""
+    def _walkedOn(self, to, landing):
+        """Where the player stands once a warp onto `landing` ends: a cave door walks them a tile south whichever
+        way the warp was pressed (GetAdjustedInitialDirection), unless that tile is shut. Aimed at the door
+        itself, a walk stepped back through it."""
         layout = tiles._layout(self.rom, *to)
         x, y = landing
-        dx, dy = tiles.STEP[press]
-        if layout[x, y][1] == CAVE_DOOR and layout.get((x + dx, y + dy), (1, 0))[0] == 0:
-            return x + dx, y + dy
+        if layout[x, y][1] == CAVE_DOOR and layout.get((x, y + 1), (1, 0))[0] == 0:
+            return x, y + 1
         return landing
 
     def _connections(self, bank, number) -> list:
@@ -936,7 +936,7 @@ class RomMaps:
                     if 0 <= fy < len(grid) and 0 <= fx < len(grid[0]) and (
                             grid[fy][fx] in pf.WALKABLE_TYPES or (fx, fy) in opened):
                         built = [{"type": "stairs" if behaviour in STAIRS else "door", "fromTile": [fx, fy],
-                                  "toMap": self.names[to], "toTile": list(self._walkedOn(to, landing, press)),
+                                  "toMap": self.names[to], "toTile": list(self._walkedOn(to, landing)),
                                   "press": press, **lift}
                                  for to, landing, lift in targets if to in self.names and landing is not None]
                         if scripted:
