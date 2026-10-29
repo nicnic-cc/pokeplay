@@ -297,6 +297,11 @@ EFFECT_STATUS = {"SLP": 0x20, "PSN": 0x10, "TOX": 0x10, "BRN": 0x08,
 EFFECT_HEAL_HP, EFFECT_REVIVE, EFFECT_FRIENDSHIP = 0x04, 0x40, 0xE0
 # Only on the Pokemon in battle: byte 0 cures love, byte 3 confusion.
 EFFECT_LOVE, EFFECT_CONFUSION = 0x80, 0x01
+# The only battle items the game never takes out of the bag (IsItemFlute, party_menu.c: ItemUseCB_MedicineStep
+# skips RemoveBagItem for them). Every other battleUsage item in items.json is spent: the balls, the stat boosters
+# and the POKE DOLL in item_use.c, medicines and ethers in party_menu.c. The POKE FLUTE is a key item, so bag
+# refuses it before this matters.
+UNSPENT_ITEMS = frozenset({39, 40, 41})  # BLUE, YELLOW, RED FLUTE
 
 
 def readItemEffects(client) -> dict:

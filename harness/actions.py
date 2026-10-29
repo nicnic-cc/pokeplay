@@ -43,6 +43,7 @@ from battle_ram import (
     SAFARI_ACTIONS,
     SAFARI_NO_TRAINING,
     SEND_OUT_HINT,
+    UNSPENT_ITEMS,
     battleChoice,
     battleMenu,
     battleOrder,
@@ -1377,9 +1378,15 @@ class Actions:
             if target is not None:
                 self._menuTap("DOWN", self._battleMenuRow(target))
             self._menuTap("A")
-        # Every battle item is spent by using it, so the count is the one witness that the taps landed. Said in
-        # this result: a check a turn later came after the model had already believed "used it".
-        left = self._bagLeft(entry, name)
+        # A battle item is spent by using it, so the count is the witness that the taps landed. A flute is not
+        # spent: the cure it gives is the witness. Said in this result: a check a turn later came after the model
+        # had already believed "used it".
+        if entry["id"] in UNSPENT_ITEMS:
+            # no effect table read: nothing to judge the cure by, so it is taken as used rather than called a miss
+            landed = self._cureLanded(effect, target, out) if effect and target is not None else None
+            left = entry["quantity"] if landed is False else 0
+        else:
+            left = self._bagLeft(entry, name)
         if left >= entry["quantity"]:
             return (f"you still have {left} {name} - none was used, so those taps "
                     f"did not land where the harness expected and the bag may "
@@ -1406,6 +1413,18 @@ class Actions:
             left = next((int(e.get("quantity") or 0) for e in pocket if e.get("name") == name), 0)
             if left < entry["quantity"] or gone():
                 return left
+            self._gameSleep(BAG_SPENT_POLL)
+
+    def _cureLanded(self, effect: bytes, target: int, out: int | None) -> bool:
+        """Whether `effect` no longer has anything to do on party slot `target`, once the game has applied it."""
+        gone = self._gameDeadline(BAG_SPENT_WAIT)
+        while True:
+            party = self.client.game_state().get("party") or []
+            status2 = int.from_bytes(self.client.peek(BATTLER_STATUS2, 4), "little")
+            if target not in (medicineTargets(effect, party, out, status2) or []):
+                return True
+            if gone():
+                return False
             self._gameSleep(BAG_SPENT_POLL)
 
     @staticmethod
