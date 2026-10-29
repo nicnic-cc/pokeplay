@@ -61,8 +61,8 @@ BATTLE_CURSORS = 0x02023FF8
 # Screens a battle opens over itself, by callback2 (LeafGreen v1.1). The battle
 # message buffer does not change under them, so only the screen id shows them.
 PARTY_SCREEN = "0811EBF1"  # the party menu's callback2, in battle and on the map
-BATTLE_MENUS = {"08107F31": "bag", PARTY_SCREEN: "party menu",
-                SUMMARY_CALLBACK: "summary screen"}
+BATTLE_MENUS: dict[str | None, str] = {"08107F31": "bag", PARTY_SCREEN: "party menu",
+                                       SUMMARY_CALLBACK: "summary screen"}
 BATTLE_MAIN = "08011115"
 
 # callback2 while the player is on the map or fading to or from it, and while a battle starts
