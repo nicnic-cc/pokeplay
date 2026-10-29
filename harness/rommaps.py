@@ -725,7 +725,8 @@ class RomMaps:
                     out.append((name, (x, y), ground, tiles.drawnWord(self.rom, *at, block) or "something solid"))
         return out
 
-    def show(self, planner, hidden: set, vars: dict | None = None, live: tuple | None = None):
+    def show(self, planner, hidden: set, vars: dict | None = None, live: tuple | None = None,
+             dynamic: tuple | None = None):
         """Put planner's grids, items and people in step with the game's set flags, hidden, and its vars: an object whose hide flag
         is set (an item ball picked up, a Snorlax gone) is ground, and one whose flag is clear again (after a Load) is
         back. A guard (placements()) is a wall while his flags and vars say he stands there, and at his ROM tile while
@@ -738,11 +739,15 @@ class RomMaps:
         number), {tile: block}) from tiles.readLive, is the map the player is on: it replaces that map's scripted
         tiles, since it also holds what a script changed mid-map or the game's C code. The rest paints over them.
         A tile a load script sets on something not read keeps, from other maps, the block the live map last had
-        there (kept), until the player is back or a Load (loaded()): else a plan walks to it again after each exit."""
+        there (kept), until the player is back or a Load (loaded()): else a plan walks to it again after each exit.
+
+        dynamic, the (bank, number) in the save's dynamic warp: a lift the player stands in leads there whatever its
+        panel refuses, since walking in set it to the floor they came from (SetupWarp). Only from inside: a stale
+        one is no way into a lift whose key is missing."""
         vars = vars or {}
         if live and self.undecided.get(live[0]):
             self.kept[live[0]] = {tile: live[1][tile] for tile in self.undecided[live[0]] if tile in live[1]}
-        shown = (hidden, vars, live and (live[0], frozenset(live[1].items())),
+        shown = (hidden, vars, live and (live[0], frozenset(live[1].items())), dynamic,
                  frozenset((at, frozenset(blocks.items())) for at, blocks in self.kept.items()))
         if getattr(planner, "_romShown", None) == shown:
             return
@@ -812,8 +817,10 @@ class RomMaps:
         items, objects = planner._romIndex
         planner.itemIndex = defaultdict(list, {k: [e for e in v if e not in gone] for k, v in items.items()})
         planner.objectIndex = defaultdict(list, {k: [e for e in v if e[:3] not in gone] for k, v in objects.items()})
+        inside = {id(c) for c in self.connections.get(self.names.get(live[0] if live else None), [])}
         for lift in self.lifts:  # a floor its panel refuses until a flag (the lift key) is not on the way
-            lift["shut"] = not holds(lift["when"], hidden, vars)
+            came = id(lift) in inside and dynamic == self.maps[lift["toMap"]]
+            lift["shut"] = not (came or holds(lift["when"], hidden, vars))
         planner._romShown = shown
         planner._reachCache.clear()  # reach was flooded on the old grids
 

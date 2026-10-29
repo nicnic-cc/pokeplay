@@ -257,7 +257,7 @@ from move_learn import (
 )
 from naming_screen import currentName
 from naming_screen import isOpen as namingScreenOpen
-from navigator import Navigator
+from navigator import DYNAMIC_WARP, Navigator
 from objectives import (
     Memory,
     ObjectiveBook,
@@ -712,7 +712,8 @@ class PlayerAI:
             saveBlock = int.from_bytes(client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
             raw = client.peek(saveBlock + rommaps.VARS_AT, 0x200)
             self.maps.show(self.nav.pf, flags, {0x4000 + i: v for i, v in enumerate(struct.unpack("<256H", raw))},
-                           tiles.readLive(client, saveBlock, self.maps.rom))
+                           tiles.readLive(client, saveBlock, self.maps.rom),
+                           tuple(client.peek(saveBlock + DYNAMIC_WARP, 2)))
         except (MGBAError, ConnectionError, ValueError, struct.error):
             pass  # unread flags or vars: keep the last view, as the planner did before
         self.client.screenshot(str(self.cfg.screenshotPath))
