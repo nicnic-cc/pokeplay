@@ -162,6 +162,19 @@ INPUT_QUIET = 0.4  # the PC's menu starts its fade-in ~0.25 s after callback2 re
 # Pokemon to a trade NPC.
 MAX_PRESSES = 8
 
+
+def _partyCursorTaps(here: int, row: int, count: int) -> tuple[str, int]:
+    """The key and taps from the party menu's cursor `here` to party row `row`, `count` mons in the party.
+
+    The single layout is a ring of the rows with Cancel after the last: DOWN from Cancel is row 0 and UP from it the
+    last row (UpdatePartySelectionSingleLayout), so Cancel (slotId 7, SLOT_CANCEL) is the one past the last row,
+    whatever the party's size. The ring is walked the short way."""
+    ring = count + 1
+    place = min(count, here)  # 7 is Cancel, 6 is Confirm which only a pick-several menu holds
+    down = (row - place) % ring
+    return ("DOWN", down) if down <= ring - down else ("UP", ring - down)
+
+
 def blockedWords(nav, fix: dict, state, entry: dict) -> str:
     """"the way is blocked by a fossil at (13, 7)" when only object walls or drawn tiles shut the way from fix to
     entry (RomMaps.blockers), else "". States the fact only, never what to do about it (decided 2026-10-24)."""
@@ -1220,7 +1233,8 @@ class Actions:
         except (MGBAError, ValueError, IndexError):
             here = 0
         # an open menu keeps the cursor the model left on it
-        self._menuTap("DOWN" if row > here else "UP", abs(row - here))
+        key, taps = _partyCursorTaps(here, row, len(party))
+        self._menuTap(key, taps)
         self._menuTap("A")
         self._gameSleep(BAG_MENU_DELAY)
         self._menuTap("A")
