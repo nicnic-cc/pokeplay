@@ -49,7 +49,7 @@ What survives what:
 
 - A runner restart keeps `memories.json`. It loses the recent moves and any request from the page.
 - A box restart boots the ROM and loads the newest savestate.
-- A Load on the page clears the recent moves, cuts the log and notes back to the save's time, and rebuilds progress from RAM. The model gets a one-time NOTE about it.
+- A Load on the page clears the recent moves and the fight start, cuts the log, notes and lost battles back to the save's time, and rebuilds progress from RAM. The model gets a one-time NOTE about it.
 - A different trainer id in the game wipes the memory.
 - `deploy/fresh-run.sh` loads the bedroom state and moves the old memory to `.data/old-<time>/`.
 

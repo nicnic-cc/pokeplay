@@ -560,7 +560,8 @@ def recordLosses(losses: dict, result: str, turn: int, party: list, start: list 
     for name in _LOST.findall(result or ""):
         entry = losses.setdefault(name, {"n": 0})
         entry.pop("start", None)  # the last loss's, never an older fight's
-        entry.update(n=entry["n"] + 1, turn=turn, levels=[p.get("level") or 0 for p in party])
+        entry.update(n=entry["n"] + 1, turn=turn, levels=[p.get("level") or 0 for p in party],
+                     time=datetime.now().isoformat(timespec="seconds"))  # a Load drops the losses after its save
         if start:
             entry["start"] = start
 

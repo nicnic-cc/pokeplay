@@ -171,6 +171,7 @@ class Runner(player_ai.Watcher):
         p.actions.looked.reset()
         p._failNote = ""
         p.memory.data.pop("failed", None)  # walks that failed after the save, or a world the save puts back
+        p.memory.data.pop("fight_start", None)  # the fight before the save: setdefault would keep it into the next one
         p._pendingMove = p._pendingForget = None
         p._clearPursuit()  # an unfinished goto from after the save
         p.nav.loaded()
@@ -184,6 +185,7 @@ class Runner(player_ai.Watcher):
         if savedAt is not None:
             done.append(self.cutLog(savedAt))
             done.append(self.cutNotes(savedAt, keepNotes))
+            done.append(self.cutLosses(savedAt))
         synced = self.rebuildProgress()  # after the turn counter: sync stamps completed objectives with it
         try:
             p.memory.save()
@@ -226,6 +228,16 @@ class Runner(player_ai.Watcher):
             return f"{len(later)} later notes kept"
         self.player.memory.data["notes"] = [n for n in notes if n not in later]
         return f"{len(later)} later notes dropped"
+
+    def cutLosses(self, savedAt: datetime) -> str:
+        """Drop the trainers whose last loss was after the save: the loaded game never had it.
+
+        An entry that also counts a loss from before the save goes whole, since its older losses are not kept apart."""
+        losses = self.player.memory.data.get("losses") or {}
+        later = [name for name, e in losses.items() if after(e, savedAt)[0]]
+        for name in later:
+            del losses[name]
+        return f"{len(later)} later losses dropped"
 
     def rebuildProgress(self) -> bool:
         """Objective and completed list from the loaded game's RAM; False when the sync failed and the next turn's must catch up."""
