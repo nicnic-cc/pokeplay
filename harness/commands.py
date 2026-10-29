@@ -62,7 +62,7 @@ COMMANDS = (
             aliases=("inspect", "look"), context="overworld"),
     Command("heal", "heal",
             "Walk to the nearest Pokemon Center and step up to the nurse. "
-            "Only worth it when the HEALING block above lists a reason.",
+            "Only worth it when the HEALING block above lists something a Pokemon Center would fix.",
             aliases=("pc", "center"), context="overworld"),
     Command("train", "train",
             "Walk to the nearest wild grass and pace until something attacks. "
