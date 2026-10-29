@@ -2,11 +2,30 @@
 # Test boxes pp-test-1..N, each with its own emulator, so tests run in parallel and never touch the live game in pp.
 #   deploy/test-box.sh [N]                 (re)start N boxes (default 2), remove any above N
 #   deploy/test-box.sh run [pytest args]   split the test ids (default: tests) across the boxes, one pytest per box
+#   deploy/test-box.sh 0                   remove them all
+# A box stops itself after IDLE seconds with no pytest, one_turn.py or hold.py in it: a forgotten box burns most of a core.
 # Run from the repo root. No .data mount: tests copy states into /data/states, which must not be the live box's.
 set -euo pipefail
 # The freeze under load was mGBA's painter giving up on a frame (fixed by deploy/mgba-painter-retry.patch).
 # 2 boxes passed three whole-suite runs with the patch; more were not tried with it. CPUs capped per box.
 CPUS=2
+IDLE=600
+# PID 1 of the box: start.sh in the background, and this watch, whose exit stops the box.
+# Matched by argument name, since the watch's own command line holds these words.
+WATCH='
+import os, sys, time
+busy = {"pytest", "one_turn.py", "hold.py"}
+last = time.time()
+while time.time() - last < float(sys.argv[1]):
+    time.sleep(10)
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            args = open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="replace").split("\0")
+        except OSError:
+            continue
+        if busy & {os.path.basename(a) for a in args}:
+            last = time.time()
+            break'
 # With no GPU, mGBA draws through llvmpipe, 8 threads by default, at about 4x the emulation's CPU: one is enough.
 
 boxes() { docker ps -a --format '{{.Names}}' | grep -E '^pp-test-[0-9]+$' | sort -t- -k3 -n || true; }
@@ -19,7 +38,8 @@ start() {
   rom=$roms
   for name in $(boxes); do docker rm -f "$name" >/dev/null; done
   for i in $(seq 1 "$n"); do
-    docker run -d --name "pp-test-$i" --cpus "$CPUS" -v "$PWD:/repo" -e ROM="/repo/rom/$rom" -e LP_NUM_THREADS=1 pokeplay-test >/dev/null
+    docker run -d --name "pp-test-$i" --cpus "$CPUS" -v "$PWD:/repo" -e ROM="/repo/rom/$rom" -e LP_NUM_THREADS=1 pokeplay-test \
+      sh -c 'sh /repo/deploy/start.sh & exec python3 -c "$1" "$2"' watch "$WATCH" "$IDLE" >/dev/null
   done
   # The emulator answers on 54322 once mGBA has loaded savestate.lua; capped, since a box that fails to boot never does.
   for i in $(seq 1 "$n"); do

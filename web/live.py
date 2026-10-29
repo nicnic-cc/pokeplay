@@ -51,6 +51,8 @@ TEST_SAVE = re.compile(r"^(test_|pretest$)")  # the same filter as web/index.htm
 
 frame = b""
 newFrame = threading.Condition()
+asked = -float("inf")  # when a page last asked for a frame
+IDLE_SECONDS = 10  # ffmpeg grabs and encodes at 30 fps for a third of a core: it stops this long after the last page leaves
 stateLock = threading.Lock()
 stateCache = (0.0, {})
 stilling = threading.Lock()  # one save or load at a time: a second would read the runner paused and never resume it
@@ -82,13 +84,15 @@ def memories():
 
 
 def capture():
-    """Run ffmpeg forever and keep the latest JPEG; restart it if it dies."""
+    """Run ffmpeg while someone asks for frames and keep the latest JPEG; restart it if it dies."""
     global frame
     while True:
+        while time.monotonic() - asked > IDLE_SECONDS:
+            time.sleep(0.2)
         proc = subprocess.Popen(FFMPEG, stdout=subprocess.PIPE)
         assert proc.stdout is not None
         buf = b""
-        while chunk := os.read(proc.stdout.fileno(), 65536):
+        while time.monotonic() - asked <= IDLE_SECONDS and (chunk := os.read(proc.stdout.fileno(), 65536)):
             buf += chunk
             # A JPEG runs from FFD8 to FFD9; ffmpeg's mjpeg output has no thumbnails to confuse this.
             while (start := buf.find(b"\xff\xd8")) != -1 and (end := buf.find(b"\xff\xd9", start)) != -1:
@@ -96,7 +100,18 @@ def capture():
                     frame = buf[start:end + 2]
                     newFrame.notify_all()
                 buf = buf[end + 2:]
+        proc.terminate()
+        proc.stdout.close()  # still open, ffmpeg's last write on SIGTERM blocks on the full pipe and wait() never returns
         proc.wait()
+
+
+def nextFrame() -> bytes:
+    """The next frame; after an idle spell it waits for ffmpeg to start."""
+    global asked
+    asked = time.monotonic()
+    with newFrame:
+        newFrame.wait(timeout=5)
+        return frame
 
 
 def runner(method: str, path: str, body: bytes | None = None) -> tuple[int, dict]:
@@ -239,10 +254,7 @@ class Handler(BaseHTTPRequestHandler):
             saved = savedStates()
             self.json(200, {"states": [n for n, _ in saved], "saved": [t for _, t in saved]})
         elif self.path.startswith("/frame.jpg"):
-            with newFrame:
-                newFrame.wait(timeout=5)
-                jpeg = frame
-            self.send(200, "image/jpeg", jpeg)
+            self.send(200, "image/jpeg", nextFrame())
         else:
             self.dashboardGet(self.path.split("?", 1)[0])
 
@@ -261,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, RuntimeError, ValueError) as e:
                 self.json(502, {"error": f"no game state from mGBA: {e}"})
         elif path == "/screenshot":
-            self.send(200, "image/jpeg", frame)
+            self.send(200, "image/jpeg", nextFrame())
         elif path == "/screenshot/grid":
             self.send(200, "image/svg+xml", gridSvg())
         elif path == "/control":
