@@ -853,9 +853,8 @@ class Observation:
                 f"`catch {p.target}` walks to the grass it lives in and paces "
                 f"there until one appears; run it again, and keep running it "
                 f"after each wild battle, until a {want} is in your party."),
-                "  Make sure you have Poke Balls first - the bag is only "
-                "openable in battle, so buy them at a Poke Mart before the hunt "
-                "if you are not sure." if not self.balls else
+                "  You have no Poke Balls. Buy some at a Poke Mart before the hunt."
+                if not self.balls else
                 f"  You are carrying {self.balls} Poke Ball(s)."]
             balls = [f"{friendlyMapName(name)} ({_wares([w for w in m.stock if w.pocket == POKE_BALLS])})"
                      for name, m in self.marts if any(w.pocket == POKE_BALLS for w in m.stock)]
