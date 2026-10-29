@@ -147,14 +147,15 @@ def _ink(band: np.ndarray) -> np.ndarray:
     return band != np.bincount(band.ravel()).argmax()
 
 
-def boxText(client) -> str:
+def boxText(client, windowId: int = 0) -> str:
     """The words drawn in the message box now, "" when it is not up or a line does not read in full (mid-scroll).
 
     Some text goes into the box straight from the ROM, never through gStringVar4: a menu's help for its cursor's
     line (the PC's), "party full". The box is window 0, two lines of FONT_NORMAL (pokefirered
     AddTextPrinterParameterized2), the first at BOX_LINES[0], each next one a letter's height plus one below.
+    The party screen prints into its own box the same way, window 6 (PartyMenuPrintText).
     """
-    pixels = _window(client, 0)
+    pixels = _window(client, windowId)
     if pixels is None:
         return ""
     glyphs = _font(BOX_FONT, len(tiles._rom()))

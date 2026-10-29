@@ -5,9 +5,11 @@ in the bag) and tests/states/battle_bag_on_key_items (a POTION in the bag, the I
 party list's cursor is put on the living Ivysaur, so the game says the REVIVE has no effect and leaves the party screen
 up. And tests/states/battle_max_ether (saved live with the MAX ETHER's move list open on the lead's party entry, the
 lead's moves below full PP): the report says which item is in use and never B, bag picks the move, and a PP item nobody
-needs is refused: deploy/test-box.sh run tests/test_bag_result.py
+needs is refused. tests/states/battle_max_ether_result (A pressed on that list, the result text up): the report quotes the
+text: deploy/test-box.sh run tests/test_bag_result.py
 """
 
+import pytest
 from one_turn import loadState, newPlayer, report
 
 
@@ -45,12 +47,16 @@ def _lead(ai) -> dict:
     return {m["name"]: int(m["pp"]) for m in ai.observe().state["party"][0]["moves"]}
 
 
-def test_the_report_names_the_item_in_use_and_never_says_b():
+@pytest.mark.parametrize("state, says, never", [
+    ("battle_max_ether", ["you are using MAX ETHER", "which move"], []),
+    ("battle_max_ether_result", ['the game says: "', "`press a` moves it on"], ["asks which", "press down"]),
+])
+def test_the_report_says_what_the_item_use_shows_and_never_says_b(state, says, never):
     ai = newPlayer()
-    loadState(ai, "battle_max_ether")
+    loadState(ai, state)
     text = report(ai)
-    assert "you are using MAX ETHER" in text and "which move" in text, text
-    assert "Press B" not in text and "B goes back" not in text, text
+    assert all(words in text for words in says), text
+    assert not any(words in text for words in never + ["Press B", "B goes back"]), text
 
 
 def test_bag_max_ether_picks_the_move_with_the_fewest_pp_left():

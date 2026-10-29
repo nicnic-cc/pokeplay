@@ -216,12 +216,24 @@ def partySubmenu(client, callback2: str | None) -> dict | None:
         return None
 
 
+PARTY_MESSAGE = 6  # the party screen's message box (pokefirered PartyMenuPrintText)
+
+
 def itemUseLine(client, callback2: str | None, state: dict) -> str | None:
     """What the party screen asks while a bag item is in use, or None when none is. It never offers B: B drops
     the use, and a model told "B goes back" pressed it on an ETHER's move list until the turn ran out."""
     item = itemInUse(client, callback2)
     if item is None:
         return None
+    # The item's result, or a miss, prints while both bytes itemInUse reads stay put, and the item may be gone.
+    try:
+        message = menus.placed(client, PARTY_MESSAGE)
+        words = menus.boxText(client, PARTY_MESSAGE) if message else ""
+    except (MGBAError, ValueError, IndexError, struct.error):
+        message, words = False, ""
+    if message:
+        said = f'the game says: "{words}"' if words else "the game is printing a message about the item"
+        return f"{said}, and `press a` moves it on"
     name = next((e.get("name") for pocket in (state.get("bag") or {}).values() if isinstance(pocket, list)
                  for e in pocket if e.get("id") == item), None) or "an item from the bag"
     if submenu := partySubmenu(client, callback2):
