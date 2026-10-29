@@ -1,6 +1,6 @@
 """What a load does to the model's memory: Runner.loaded rebuilds progress from the game, cuts the log and notes, and drops the failed walks (run.py).
 
-Runs against a test box's emulator: deploy/test-box.sh run tests/test_load.py
+And Runner.autosave never saves the game before the map. Runs against a test box's emulator: deploy/test-box.sh run tests/test_load.py
 """
 
 import json
@@ -115,3 +115,14 @@ def test_load_with_a_garbled_log_leaves_it_and_carries_on(ai, tmp_path):
     assert b"\xff\xfe" in ai.cfg.logPath.read_bytes()
     assert not list(tmp_path.glob("run-abandoned-*.jsonl"))
     assert [n["text"] for n in json.loads(ai.cfg.memoriesPath.read_text())["notes"]] == ["the miller wants three apples"]
+
+
+@pytest.mark.parametrize(("state", "saves"), [("intro_oak", False), ("bedroom", True)])
+def test_autosave_skips_the_game_before_the_map(ai, tmp_path, monkeypatch, state, saves):
+    """A title-screen autosave became the newest save, and the next box boot loaded it (2026-10-29)."""
+    import run
+    calls = []
+    monkeypatch.setattr(run, "stateCommand", lambda command, **_: calls.append(command) or "OK")
+    load(state)
+    Runner(ai, autosaveEvery=1, states=tmp_path).autosave(ai.observe())
+    assert bool(calls) == saves, calls

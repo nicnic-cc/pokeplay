@@ -33,12 +33,17 @@ def ramOf(state: dict) -> tuple:
     return (p.get("map_bank"), p.get("map_number"), p.get("x"), p.get("y"))
 
 
+def beforeMap(state: dict) -> bool:
+    """Whether the game is on the title, a menu or the intro: no map loaded yet."""
+    return not state.get("in_battle") and ramOf(state) == INTRO_RAM
+
+
 def markOffMap(obs, state: dict):
     """Turn an off-map observation into a text-box turn: press and note only, no map, places or objective.
 
     Same move upstream makes for a wiped party (see _partyWiped). The naming keyboard keeps its own context.
     """
-    if state.get("in_battle") or ramOf(state) != INTRO_RAM:
+    if not beforeMap(state):
         return
     obs.dialogOpen, obs.choiceOpen = True, False
     obs.dialogText, obs.dialogTextLive = "", False  # NOTE carries the harness's words; "It says:" quotes only the game

@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import offmap
 import player_ai
 from feasibility import FeasibilityWorker, Referee
 from objectives import readSetFlags, readVars
@@ -125,8 +126,8 @@ class Runner(player_ai.Watcher):
             return
         trainer = bool(obs.inBattle and obs.trainerBattle)
         first, self.wasTrainer = trainer and not self.wasTrainer, trainer
-        if not (first or self.player.turn % self.autosaveEvery == 0):
-            return
+        if not (first or self.player.turn % self.autosaveEvery == 0) or offmap.beforeMap(obs.state):
+            return  # a title-screen save would be the newest, and the next box boot loads the newest
         name = "auto-" + datetime.now().strftime("%Y%m%d-%H%M%S")
         try:
             reply = stateCommand(f"SAVE {name}")
@@ -391,10 +392,12 @@ def main(argv=None) -> int:
         print(f"Could not connect to mGBA on {cfg.mgbaHost}:{cfg.mgbaPort} - {exc}")
         return 1
     with player:
-        player.brain.preload()
         runner = Runner(player, args.request_turns, args.autosave_every, args.autosave_keep, args.states)
+        # Before the model: start.sh asks for the load only on a box's first start, and a model still down
+        # then made it skip the load for good (2026-10-29), so the runner played on from the title.
         if args.load_newest:
             loadNewest(runner, args.states)
+        player.brain.preload()
         server = ThreadingHTTPServer(("127.0.0.1", args.port), handlerFor(runner))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         runner.thread.start()
