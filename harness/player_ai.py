@@ -207,6 +207,7 @@ from heal import (
     HEAL_PP_FRACTION,
     PPWatcher,
     healReasons,
+    shopFixes,
 )
 from live_calc import (
     Session,
@@ -894,6 +895,7 @@ class PlayerAI:
                 pass  # tried again next turn, and HEALING names no item meanwhile
         obs.healReasons, obs.healNotes = healReasons(state.get("party") or [], self._pp, state.get("bag"),
                                                      self.actions.itemEffects, self.moveBook)
+        obs.healShop = self._healShop(obs, state) if obs.healReasons else None
         obs.mapItems = self.actions.mapItems(state)
 
         # The hunt ends when the party says it ended, the same way objectives do
@@ -1134,6 +1136,17 @@ class PlayerAI:
         room = max(self.cfg.destinationLimit - len(keep), 0)
         head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
         return head + rest[room:] + [e for e in found if not e["found"]]
+
+    def _healShop(self, obs: Observation, state: dict) -> tuple | None:
+        """(map, steps, [(ware, label)]) for the nearest clerk in PLACES who sells what fixes a nurse reason."""
+        steps = {(e["map"], tuple(e.get("tile") or ())): e["steps"] for e in obs.destinations if e["found"]}
+        best = None
+        for name, mart in obs.marts:
+            far = steps.get((name, tuple(mart.tile)))
+            if far is not None and (best is None or far < best[1]) and (
+                    fixes := shopFixes(state.get("party") or [], mart.stock, state.get("bag"), self.actions.itemEffects)):
+                best = (name, far, fixes)
+        return best
 
     def _markObjectiveTrainer(self, found: list, objective, fix: dict | None = None, state=None) -> None:
         """Mark "objective" the places that are the objective's trainer, by ROM trainer id: _places lists them past

@@ -167,6 +167,13 @@ INPUT_QUIET = 0.4  # the PC's menu starts its fade-in ~0.25 s after callback2 re
 # usually confused, and 50 blind A presses in the overworld can sell your
 # Pokemon to a trade NPC.
 MAX_PRESSES = 8
+# The BUY list (pokefirered src/shop.c), measured on LeafGreen v1.1 2026-10-29. sShopData: selectedRow at +0x0C and
+# scrollOffset at +0x0E. The shop task's func says which part is up (Task_BuyMenu, the count, the thank-you), its
+# data[1] the count and data[5] the item. The functions sit 0x18 below the FireRed symbol file's.
+SHOP_DATA, BUY_SCREEN = 0x02039934, "0809ADCD"
+BUY_LIST, BUY_COUNT, BUY_THANKS = 0x0809BBA9, 0x0809BD75, 0x0809BF51
+BUY_MAX = 99  # the count box stops there
+SHOP_EXIT_PRESSES = 8  # B from the count box to the map: the list, the shop menu, "Please come again!"
 
 
 def _partyCursorTaps(here: int, row: int, count: int) -> tuple[str, int]:
@@ -1073,6 +1080,111 @@ class Actions:
                     f"check the screenshot")
         gone = f", forgetting {known[forget]}" if forget is not None else ""
         return f"taught {move['name']} from {itemName} to {entry['label']}{gone}"
+
+    def _shopTask(self) -> tuple | None:
+        """(func, count, item id) of the BUY screen's task, or None while none runs (its func changes stage by stage)."""
+        if self.client is None:
+            return None
+        raw = bytes(self.client.peek(offmap.G_TASKS, offmap.TASK_SIZE * 16))
+        for i in range(16):
+            func, active = struct.unpack_from("<IB", raw, i * offmap.TASK_SIZE)
+            if active and func in (BUY_LIST, BUY_COUNT, BUY_THANKS):
+                data = struct.unpack_from("<16h", raw, i * offmap.TASK_SIZE + 8)
+                return func, data[1], data[5]
+        return None
+
+    def _awaitShopTask(self, func: int) -> tuple | None:
+        expired = self._gameDeadline(teaching.SCREEN_WAIT)
+        while (task := self._shopTask()) is None or task[0] != func:
+            if expired():
+                return None
+            self._gameSleep(BAG_SPENT_POLL)
+        return task
+
+    def _leaveShop(self) -> bool:
+        """B out of the BUY screen and the shop menu, and through "Please come again!", to the map. A B is never
+        a purchase: on YES/NO it says NO."""
+        client = self.client
+        if client is None:
+            return False
+        for _ in range(SHOP_EXIT_PRESSES):
+            if client.screen().get("callback2") != BUY_SCREEN and not dialog.Conversation.fieldByte(client):
+                return True
+            mark = self._inputMark()
+            self._menuTap("B")
+            if mark is not None:
+                self._awaitInput(mark)
+            self._gameSleep(teaching.MOVED)
+        return client.screen().get("callback2") != BUY_SCREEN and not dialog.Conversation.fieldByte(client)
+
+    def buy(self, args: list) -> str:
+        """`buy <item> [count]` in a mart: walk to the clerk who sells it (rommaps.Mart), BUY, the item's row, the
+        count, YES, then out to the map. Every cursor and the count are read back from RAM before the YES."""
+        self._requireNoDialog()
+        client, obs = self.client, self.observation
+        if client is None or obs is None or obs.fix is None:
+            raise ActionError("the emulator or the map is not read, so nothing can be bought")
+        here = [mart for name, mart in obs.marts if name == obs.fix["mapName"]]
+        if not here:
+            visited = "; ".join(dict.fromkeys(friendlyMapName(name) for name, _ in obs.marts)) or "none yet"
+            raise ActionError(f"nobody on this map sells anything: `buy` works inside a mart. Marts you have been "
+                              f"to: {visited}")
+        words, count = list(args), 1
+        if words and words[-1].isdigit():
+            count, words = int(words[-1]), words[:-1]
+        stock = [(ware.name, (mart, row)) for mart in here for row, ware in enumerate(mart.stock)]
+        offer = "This mart sells " + ", ".join(dict.fromkeys(f"{name} ${m.stock[r].price}" for name, (m, r) in stock))
+        hit, _ = self._bagHit(words, stock) if words else (None, [])
+        if hit is None:
+            raise ActionError((f"this mart does not sell {' '.join(words)!r}. " if words
+                               else "name the item, e.g. `buy potion 2`. ") + offer)
+        name, (mart, row) = hit
+        ware = mart.stock[row]
+        money = int((client.game_state().get("player") or {}).get("money") or 0)
+        if not 1 <= count <= BUY_MAX:
+            raise ActionError(f"buy 1 to {BUY_MAX} at a time")
+        if ware.price * count > money:
+            raise ActionError(f"{count} {name} cost ${ware.price * count} and you have ${money}: "
+                              f"you can pay for {money // ware.price}")
+        ram = self.nav._ramPos()
+        clerk = next((p for p in npcs.read(client, ram) if p.localId == mart.id), None) if ram else None
+        if clerk is None:
+            raise ActionError(f"the clerk who sells {name} is not on screen")
+        talked = follow.talkTo(self, clerk, "the clerk")
+        if teaching._menuWith(self, "BUY") is None:
+            return f"{talked} - the shop did not open, so nothing was bought"
+
+        def giveUp(why: str) -> NoReturn:
+            said = menus.boxText(client, 2) if client.screen().get("callback2") == BUY_SCREEN else ""
+            self._leaveShop()
+            raise ActionError(f"{why}{f' (the clerk said: {said!r})' if said else ''}; nothing was bought")
+
+        u16 = lambda at: struct.unpack("<H", client.peek(at, 2))[0]
+        if not teaching._pickLine(self, "BUY") or not teaching._await(self, BUY_SCREEN) \
+                or self._awaitShopTask(BUY_LIST) is None:
+            giveUp("the shop menu did not open the BUY list")
+        if not teaching._aim(self, lambda: u16(SHOP_DATA + 0xC) + u16(SHOP_DATA + 0xE), row):
+            giveUp(f"could not get the cursor onto {name}")
+        self._menuTap("A")
+        task = self._awaitShopTask(BUY_COUNT)
+        if task is None or task[2] != ware.item:
+            giveUp(f"the BUY list did not ask how many {name}")
+        countNow = lambda: (self._shopTask() or (0, 0, 0))[1]
+        if not (teaching._aim(self, lambda: countNow() // 10, count // 10, "LEFT", "RIGHT")
+                and teaching._aim(self, countNow, count, "DOWN", "UP")):
+            giveUp(f"could not set the count to {count}")
+        self._menuTap("A")
+        if teaching._menuWith(self, "YES") is None or not teaching._pickLine(self, "YES"):
+            giveUp("the clerk did not ask to confirm")
+        if self._awaitShopTask(BUY_THANKS) is None:
+            giveUp("the clerk did not hand it over")
+        left = self._leaveShop()
+        after = client.game_state()
+        now = int((after.get("player") or {}).get("money") or 0)
+        have = sum(int(e.get("quantity") or 0) for pocket, _ in BAG_POCKETS
+                   for e in (after.get("bag") or {}).get(pocket) or [] if e.get("id") == ware.item)
+        out = f"bought {count} {name} for ${money - now}: money ${money:,} -> ${now:,}, {have} {name} in the bag now"
+        return out if left else out + ". The shop is still on screen: check the screenshot"
 
     def _partySlot(self, party: list, words: str) -> int:
         """The party member words name: a number, a species, a nickname or "NICK (SPECIES)"; two by one name

@@ -1,7 +1,8 @@
 """Heal advice: whether a trip to the nurse is worth the walk.
 
 The thresholds, `PPWatcher` (the highest PP seen for each move) and `healReasons`, the two lists the report's HEALING
-block prints: what only a nurse fixes, and what an item in the bag or one more fight fixes. Nothing here reads the game.
+block prints: what only a nurse fixes, and what an item in the bag or one more fight fixes. `shopFixes`: what a mart
+sells that would fix a nurse reason. Nothing here reads the game.
 """
 
 from __future__ import annotations
@@ -96,9 +97,30 @@ def _bagItems(bag: dict | None, effects: dict | None) -> list:
 
 
 def _medicines(items: list, mon: dict, **only) -> list:
-    """The items that would fix `mon` if `only` were its one problem, by medicineTargets on that Pokemon alone."""
+    """The keys of the (key, effect) items that would fix `mon` if `only` were its one problem, by medicineTargets
+    on that Pokemon alone."""
     alone = {**mon, **only}
     return [name for name, effect in items if medicineTargets(effect, [alone]) == [0]]
+
+
+def _lead(party: list) -> dict | None:
+    alive = [mon for mon in party or [] if not mon.get("is_egg") and int(mon.get("hp") or 0) > 0]
+    return alive[0] if alive else None
+
+
+def _needs(mon: dict, isLead: bool) -> list:
+    """(what, only) for its status and for HP below its line: what in words ("is POISON"), only the fields that
+    leave it the one problem, for _medicines."""
+    out = []
+    status = (mon.get("status") or "OK").upper()
+    if status not in ("OK", ""):
+        out.append((f"is {status}", {"hp": mon.get("max_hp")}))
+    maxHp = int(mon.get("max_hp") or 0)
+    hp = int(mon.get("hp") or 0)
+    if maxHp > 0 and hp < maxHp * (HEAL_HP_FRACTION if isLead else HEAL_BENCH_HP_FRACTION):
+        out.append(("has fainted" if hp <= 0 else f"is on {hp}/{maxHp} HP ({100 * hp / maxHp:.0f}%)",
+                    {"status": "OK"}))
+    return out
 
 
 def _fixLine(names: list, what: str) -> str:
@@ -121,29 +143,16 @@ def healReasons(party: list, watcher: PPWatcher | None = None, bag: dict | None 
     def damaging(name: str) -> bool:
         return book is None or int((book.move(name) or {}).get("power", 1) or 0) > 0
 
-    alive = [mon for mon in party or [] if not mon.get("is_egg") and int(mon.get("hp") or 0) > 0]
-    lead = alive[0] if alive else None
+    lead = _lead(party)
     for mon in party or []:
         if mon.get("is_egg"):
             continue           # an egg has no HP, no status and no moves
         label = mon.get("nickname") or mon.get("species") or "?"
-
-        status = (mon.get("status") or "OK").upper()
-        if status not in ("OK", ""):
-            if fixes := _medicines(items, mon, hp=mon.get("max_hp")):
-                notes.append(_fixLine(fixes, f"{label}, who is {status}"))
+        for what, only in _needs(mon, mon is lead):
+            if fixes := _medicines(items, mon, **only):
+                notes.append(_fixLine(fixes, f"{label}, who {what}"))
             else:
-                nurse.append(f"{label} is {status}")
-
-        maxHp = int(mon.get("max_hp") or 0)
-        hp = int(mon.get("hp") or 0)
-        line = HEAL_HP_FRACTION if mon is lead else HEAL_BENCH_HP_FRACTION
-        if maxHp > 0 and hp < maxHp * line:
-            where = "has fainted" if hp <= 0 else f"is on {hp}/{maxHp} HP ({100 * hp / maxHp:.0f}%)"
-            if fixes := _medicines(items, mon, status="OK"):
-                notes.append(_fixLine(fixes, f"{label}, who {where}"))
-            else:
-                nurse.append(f"{label} {where}")
+                nurse.append(f"{label} {what}")
 
         for move in mon.get("moves") or []:
             if not move.get("name"):
@@ -169,3 +178,18 @@ def healReasons(party: list, watcher: PPWatcher | None = None, bag: dict | None 
             label = lead.get("nickname") or lead.get("species") or "?"
             nurse.append(f"{label}, your lead, has no damaging move with PP left")
     return nurse, notes
+
+
+def shopFixes(party: list, wares: list, bag: dict | None, effects: dict | None) -> list:
+    """[(ware, label)]: for each nurse reason healReasons gives for a status or HP, the cheapest of `wares`
+    (rommaps.Ware) that would fix it, by the test the bag's items get. A reason no ware fixes is left out."""
+    items = _bagItems(bag, effects)
+    stock = [(ware, effect) for ware in wares if (effect := (effects or {}).get(ware.item))]
+    lead, out = _lead(party), []
+    for mon in party or []:
+        if mon.get("is_egg"):
+            continue
+        for _, only in _needs(mon, mon is lead):
+            if not _medicines(items, mon, **only) and (fixes := _medicines(stock, mon, **only)):
+                out.append((min(fixes, key=lambda w: w.price), mon.get("nickname") or mon.get("species") or "?"))
+    return out

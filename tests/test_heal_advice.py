@@ -3,7 +3,8 @@
 On the party and bag of saved states, some changed in a copy to leave one thing wrong: tests/states/mtmoon_1f_2026
 (the lead's RAZOR LEAF at 0 PP, VINE WHIP with PP), battle_bag_on_key_items (a POTION, the Ivysaur at 24/71),
 battle_max_ether (a MAX ETHER, RAZOR LEAF at 8/25), battle_zubat_fainted (a fainted Zubat, a REVIVE) and
-route6_underground_loop (on the map, RAZOR LEAF at 7/25): deploy/test-box.sh run tests/test_heal_advice.py
+route6_underground_loop (on the map, RAZOR LEAF at 7/25), pewter_mart (inside the mart, the lead set to 1 HP and
+the bag emptied: the mart line): deploy/test-box.sh run tests/test_heal_advice.py
 """
 
 import copy
@@ -54,3 +55,17 @@ def test_the_map_report_names_a_low_move_without_sending_the_player_to_a_nurse()
     block = text[text.index("HEALING"):].split("\n\n")[0]
     assert "NOODLE's RAZOR LEAF is on 7/25 PP" in block, block
     assert "(command: heal)" not in block and "Heal before anything risky" not in block, block
+
+
+def test_a_hurt_lead_with_an_empty_bag_is_told_which_mart_sells_the_fix():
+    ai = newPlayer()
+    loadState(ai, "pewter_mart")
+    obs = ai.observe()
+    party = copy.deepcopy(obs.state["party"])
+    party[0]["hp"] = 1
+    state = {**obs.state, "party": party, "bag": {}}
+    obs.healReasons, obs.healNotes = healReasons(party, ai._pp, {}, ai.actions.itemEffects, ai.moveBook)
+    obs.healShop = ai._healShop(obs, state)
+    block = obs._healing()
+    label = party[0].get("nickname") or party[0]["species"]
+    assert f"POTION $300 for {label} at Pewter City Mart" in block and "`buy potion`" in block, block

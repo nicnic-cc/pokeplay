@@ -87,6 +87,7 @@ class Observation:
     recommendation: str = ""
     healReasons: list = field(default_factory=list)  # what only a nurse fixes (heal.healReasons)
     healNotes: list = field(default_factory=list)    # what the bag or one more fight fixes
+    healShop: tuple | None = None  # (map, steps, [(rommaps.Ware, label)]): PlayerAI._healShop
     moveSlots: list = field(default_factory=list)   # [(moveName, slotIndex)]
     destinations: list = field(default_factory=list)
     screenshotPath: Path | None = None
@@ -639,6 +640,14 @@ class Observation:
         if self.healNotes:
             lines.append("  No walk needed for these:")
             lines += [f"    - {note}" for note in self.healNotes]
+        if self.healReasons and self.healShop:
+            name, steps, fixes = self.healShop
+            who: dict = {}
+            for ware, label in fixes:
+                who.setdefault(ware, []).append(label)
+            wares = ", ".join(f"{w.name} ${w.price} for {' and '.join(dict.fromkeys(labels))}" for w, labels in who.items())
+            lines.append(f"  Or buy the fix: {wares} at {friendlyMapName(name)}, {steps} steps away - "
+                         f"`buy {next(iter(who)).name.lower()}` at its clerk.")
         if self.healReasons:
             lines.append("  Heal before anything risky - a trainer, a cave, or a long route.")
         return "\n".join(lines)

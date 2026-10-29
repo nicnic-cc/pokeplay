@@ -100,6 +100,10 @@ COMMANDS = (
             "directions yourself.",
             # on the map too: Observation.offers
             aliases=("item", "items", "use_item", "throw"), context="battle"),
+    Command("buy", "buy <item> [count]",
+            "Inside a mart: walk to the clerk who sells it and buy that many, e.g. `buy potion 3` (1 if no count). "
+            "What each clerk sells and the price is on its line in the places list.",
+            aliases=("purchase", "shop"), context="overworld"),
     Command("run", "run",
             "Try to flee the battle. Only works against wild Pokemon.",
             aliases=("flee", "escape"), context="battle"),
