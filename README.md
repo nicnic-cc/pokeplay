@@ -96,7 +96,7 @@ The commands, by context:
    ```
    docker run -d --name pp -p 8090:8090 -v $PWD:/repo -v $PWD/.data:/data \
      -e ROM="/repo/rom/<file>.gba" -e MODEL=<model> \
-     -e OLLAMA_HOST=http://<host>:11434 pokeplay-test
+     -e OLLAMA_HOST=http://<host>:11434 -e LP_NUM_THREADS=1 pokeplay-test
    ```
 
 4. Open http://localhost:8090. A second view is at http://localhost:8090/dashboard/.
