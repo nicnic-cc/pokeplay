@@ -369,7 +369,7 @@
     {
       "id": "teach-surf",
       "title": "Teach Surf to one of your Pokemon",
-      "detail": "Surf carries you across water, and Cinnabar Island can only be reached across the sea. Teach it to a Water Pokemon in your party if you have one: the TEACH block says who should carry it.",
+      "detail": "Surf carries you across water, and Cinnabar Island can only be reached across the sea. Any kind that can learn it will do: the TEACH block says who should carry it, or which kind to catch.",
       "hint": "`teach surf <party number or name>`, as the TEACH block suggests.",
       "completion": "a Pokemon in your party knows SURF",
       "done": { "knows": "SURF" },
