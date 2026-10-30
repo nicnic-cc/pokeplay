@@ -89,8 +89,29 @@ def candidates(book, party: list, item: int) -> list:
     return sorted(out, key=lambda c: (bool(c["why"]), hm and not c["free"], c["cost"], c["level"]))
 
 
-def block(book, state: dict) -> str:
-    """TEACH: each HM in the bag whose move nobody in the party knows, who could carry it, and the pick. "" for none."""
+def hunt(item: int, seen: dict, owned, reach) -> list:
+    """Lines for an HM nobody in the party can learn. Only seen kinds, split by what `catch` can do, since it fails on
+    any it can't reach and bag refuses a ball at an owned foe (decided 2026-10-30, user). reach: name -> map or None."""
+    kinds: dict = {}
+    for species, name in seen.items():
+        if canLearn(species, item):
+            kinds[name] = kinds.get(name, True) and species in owned  # both Nidorans decode to one name
+    places = {name: reach(name) for name, have in kinds.items() if not have}
+    lines = ["  Nobody in your party can learn it."]
+    if near := [f"`catch {name.lower()}` ({where})" for name, where in places.items() if where]:
+        lines.append(f"  Seen and in reach: {', '.join(near)}. A long walk stops at its step limit: repeat `catch`.")
+    if far := [name for name, where in places.items() if not where]:
+        lines.append(f"  Seen, but `catch` cannot reach them now: {', '.join(far)}.")
+    if mine := [name for name, have in kinds.items() if have]:
+        lines.append(f"  The Pokedex marks {', '.join(mine)} caught: it may be in a PC box.")
+    if not kinds:
+        lines.append("  You have seen no kind that can learn it yet.")
+    return lines
+
+
+def block(book, state: dict, seen: dict, owned, reach) -> str:
+    """TEACH: each HM in the bag whose move nobody in the party knows, who could carry it, and the pick, or where to
+    find a kind that can (hunt). "" for none. seen, owned: the Pokedex's, by species id."""
     party = state.get("party") or []  # eggs too: the numbers are the party screen's, and canLearn turns eggs down
     known = {m.get("id") for mon in party for m in mon.get("moves") or []}
     hms = [i for i in (state.get("bag") or {}).get("tms_hms") or [] if HM01 <= int(i.get("id") or 0) <= HM08]
@@ -109,7 +130,7 @@ def block(book, state: dict) -> str:
             lines.append(f"    {c['slot'] + 1}. {c['label']}: {room}")
         pick = next((c for c in ranked if not c["why"]), None)
         if pick is None:
-            lines.append("  Nobody in your party can learn it: catch a Pokemon that can.")
+            lines.extend(hunt(item, seen, owned, reach))
             continue
         drop = "" if pick["free"] else f" forget {pick['forget'].lower()}"
         lines.append(f"  PICK: `teach {move['name'].lower()} {pick['slot'] + 1}{drop}`. A free slot loses nothing, "

@@ -41,3 +41,19 @@ def test_an_hm_goes_to_a_free_slot_before_the_strongest_battler():
     assert [(c["slot"], c["free"], c["why"]) for c in ranked] == [
         (2, True, ""), (0, False, ""), (1, True, "cannot learn CUT")]
     assert ranked[1]["forget"]  # the full one still names the move it would drop
+
+
+@pytest.mark.parametrize("seen, owned, named, notNamed", [
+    ({115: "KANGASKHAN", 143: "SNORLAX", 16: "PIDGEY"}, {}, ["`catch kangaskhan` (Safari Zone East)", "SNORLAX"],
+     ["catch snorlax", "PIDGEY", "TAUROS"]),
+    ({115: "KANGASKHAN"}, {115: "KANGASKHAN"}, ["KANGASKHAN"], ["catch kangaskhan"]),  # bag refuses a ball at an owned foe
+    ({16: "PIDGEY"}, {}, [], ["PIDGEY", "catch"]),
+])
+def test_an_hm_nobody_can_learn_names_only_seen_kinds_that_can(seen, owned, named, notNamed):
+    roms = sorted((ROOT / "rom").glob("*.gba"))
+    if not roms:
+        pytest.skip("no ROM in rom/")
+    os.environ.setdefault("ROM", str(roms[0]))
+    state = {"party": PARTY[1:2], "bag": {"tms_hms": [{"id": teach.HM01 + 2, "name": "HM03"}]}}
+    text = teach.block(MoveBook.load(), state, seen, owned, {"KANGASKHAN": "Safari Zone East"}.get)
+    assert all(words in text for words in named) and not any(words in text for words in notNamed), text

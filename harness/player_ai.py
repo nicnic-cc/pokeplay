@@ -811,8 +811,6 @@ class PlayerAI:
         # one: a level-up prompt runs with in_battle still set, and the table is
         # advice for a fight that is not what the screen is asking about.
         self._checkLearn(obs, state, screen)
-        if self.moveBook is not None and not obs.inBattle:
-            obs.teachBlock = teaching.block(self.moveBook, state)
         if self.memory is not None:
             obs.lossBlock = lossBlock(self.memory.data.get("losses") or {}, state.get("party") or [])
 
@@ -901,7 +899,9 @@ class PlayerAI:
                                                      self.actions.itemEffects, self.moveBook)
         obs.healShop = self._healShop(obs, state) if obs.healReasons else None
         self._readHeals(obs)
-        self._readDex(obs)
+        seen, owned = self._readDex(obs)
+        if self.moveBook is not None and not obs.inBattle:
+            obs.teachBlock = teaching.block(self.moveBook, state, seen, owned, lambda name: self._catchMap(obs, state, name))
         obs.mapItems = self.actions.mapItems(state)
 
         # The hunt ends when the party says it ended, the same way objectives do
@@ -1165,18 +1165,29 @@ class PlayerAI:
         """The Kanto Pokedex's caught count, for an objective's dex_caught."""
         return kantoCount(ownedSpecies(self.client))
 
-    def _readDex(self, obs: Observation) -> None:
+    def _readDex(self, obs: Observation) -> tuple:
         """obs.dexCounts, the Pokedex's Kanto caught and seen, and obs.wildHere: this map's wild species, the seen
-        ones by name, caught or not, and a count of the rest, never named (decided 2026-10-30, user)."""
+        ones by name, caught or not, and a count of the rest, never named (decided 2026-10-30, user). Returns the
+        (seen, owned) species, empty before the Pokedex."""
         try:
             if not hasPokedex(self.client):
-                return
+                return {}, {}
             seen, owned = seenSpecies(self.client), ownedSpecies(self.client)
         except (MGBAError, ConnectionError, struct.error):
-            return
+            return {}, {}
         obs.dexCounts = (kantoCount(owned), kantoCount(seen))
         here = dict.fromkeys(e["id"] for e in self.nav.pf.encountersOn(obs.fix["mapName"] if obs.fix else ""))
         obs.wildHere = ([(seen[sid], sid in owned) for sid in here if sid in seen], sum(sid not in seen for sid in here))
+        return seen, owned
+
+    def _catchMap(self, obs: Observation, state: dict, name: str) -> str | None:
+        """The map `catch name` would walk to from here, or None. The live planner: observe synced its flags, and
+        without them Snorlax walls off everything north of Route 12."""
+        if obs.fix is None:
+            return None
+        plan = self.nav.pf.planToCatch(name, obs.fix["mapName"], tuple(obs.fix["tile"]),
+                                       capabilities=self.nav.inferCapabilities(state), warpStack=self.nav.warpStack)
+        return friendlyMapName(plan["target"]["map"]) if plan["found"] else None
 
     def _healShop(self, obs: Observation, state: dict) -> tuple | None:
         """(map, steps, [(ware, label)]) for the nearest clerk in PLACES who sells what fixes a nurse reason."""
