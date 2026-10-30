@@ -907,8 +907,8 @@ class Actions:
             pool = [c for c in pool if _tokens(c[0]) == _tokens(name)]
         hit = _bestMatch(name, _sharingAWord(name, pool), cutoff=cutoff)
         if hit is None and named is not None:
-            raise ActionError(f"{named} is not one of the places listed this turn. Pick one of "
-                              f"the places listed in the report.")
+            raise ActionError(f"{named} is out of goto's range from here. goto reaches only the places listed "
+                              f"in the report.")
         if hit is None:
             raise ActionError(f"I don't know a place called {name!r}. Pick one of "
                               f"the places listed in the report.")
