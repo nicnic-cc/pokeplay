@@ -984,7 +984,9 @@ class Actions:
     def train(self, args: list) -> str:
         self._requireNoDialog()
         if self.observation is not None and self.observation.safari:
-            raise ActionError(f"{SAFARI_NO_TRAINING} To train, leave first: `goto Fuchsia City`, then `train`")
+            # Fuchsia City is out of goto's range from the rest houses (run turns 17172, 17173): name the way, not a map.
+            raise ActionError(f"{SAFARI_NO_TRAINING} To train, leave first: `goto` back through the Safari Zone places "
+                              f"to the Safari Zone Entrance. Answer YES if the gate asks to leave early, then `train`")
         return self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget))
 
     def catch(self, args: list) -> str:

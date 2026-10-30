@@ -864,7 +864,8 @@ class Observation:
                     "otherwise win it.")
         if self.safari:
             return ("YOU CAME OUT HERE TO TRAIN, BUT THIS IS THE SAFARI ZONE\n"
-                    f"  {SAFARI_NO_TRAINING} To train, `goto Fuchsia City` and `train` there.")
+                    f"  {SAFARI_NO_TRAINING} To train, `goto` back through the Safari Zone places to the Safari Zone "
+                    "Entrance. Answer YES if the gate asks to leave early, then `train`.")
         if self.inBattle:
             return ("YOU CAME OUT HERE TO TRAIN, AND THIS IS THE FIGHT.\n"
                     "  Win it - the experience is the point, and nothing here "
