@@ -33,6 +33,10 @@ step is refused, look on it for open ground that leads past what stopped you,
 and walk there. Trying the same step again never works. Turn back only when
 the map shows no way past.
 
+An item ball a short walk away is worth the detour: it is free, and the
+objective will still be there afterwards. When the places list shows an [item]
+close by, `collect <item>` picks it up, then go back to the objective.
+
 A battle is an interruption, not a new plan. Whatever you were walking towards
 when it started is still waiting for you afterwards, and the report will keep
 telling you what it was - finish the fight, then pick it back up. The one case
