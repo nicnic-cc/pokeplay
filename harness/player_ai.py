@@ -862,6 +862,7 @@ class PlayerAI:
                 if objective is not None:
                     self._markTaken(obs.destinations, self.nav.inferCapabilities(state))
                 self._markObjectiveTrainer(obs.destinations, objective, obs.fix, state)
+                self._markHint(obs, objective)
             if obs.fix is not None:
                 obs.marts = [(name, mart) for name in self.maps.clerks
                              if name == obs.fix["mapName"] or obs.visited and mapKey(name) in obs.visited
@@ -1142,6 +1143,15 @@ class PlayerAI:
         room = max(self.cfg.destinationLimit - len(keep), 0)
         head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
         return head + rest[room:] + [e for e in found if not e["found"]]
+
+    def _markHint(self, obs: Observation, objective) -> None:
+        """A fact under the hint for its maps goto would refuse now: the run asked for one such place 58 times from
+        inside the Safari Zone. The hint stays, since it is right for later, and the line states the fact only."""
+        far = self.actions.hintedBeyond(obs, objective.hint) if objective is not None and objective.hint else []
+        if far:
+            line = f"  Hint: {objective.hint}"
+            obs.objectiveText = obs.objectiveText.replace(
+                line, f"{line}\n  Out of goto's range from here: {', '.join(far)}.")
 
     def _readHeals(self, obs: Observation) -> None:
         """obs.respawn from RAM, and memory's last_heal when the nurse's count rose since the last observation."""

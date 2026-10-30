@@ -210,14 +210,18 @@ def _goto(pf, curMap, asked):
     return _gotoOn(obs, walked, asked)
 
 
-def _gotoOn(obs, nav, asked):
-    """Actions.goto against this observation and nav: what nav's walk returned, or the refusal's words."""
+def _actionsOn(obs, nav):
     ai = player_ai.Actions.__new__(player_ai.Actions)
     vars(ai).update(observation=obs, nav=nav, lastTarget=None, lastStatus=None, cfg=player_ai.Config(moveBudget=1),
                     _requireNoDialog=lambda: None, _onScreen=lambda: (None, []), _describeRun=lambda r: r,
                     _blockedBy=lambda entry: "")
+    return ai
+
+
+def _gotoOn(obs, nav, asked):
+    """Actions.goto against this observation and nav: what nav's walk returned, or the refusal's words."""
     try:
-        return player_ai.Actions.goto(ai, asked.split())
+        return _actionsOn(obs, nav).goto(asked.split())
     except player_ai.ActionError as e:
         return str(e)
 
@@ -309,6 +313,32 @@ def test_anObjectivesHideHoldsAgainstAPrintedLine(indexed):
                          "interact": True}]
     obs.hiddenPlaces, obs.hiddenReason = ["Oaks Lab"], "the lab is shut for now"
     assert _gotoOn(obs, SimpleNamespace(pf=indexed), player_ai.friendlyMapName(lab)) == "the lab is shut for now"
+
+
+def test_aHintMarksExactlyTheGotosGotoWouldRefuse(indexed):
+    """Every hinted name, from a map with nothing on its list: it is marked if and only if goto refuses it as out of
+    range. Marking a person's name would call a working hint unreachable. The line goes right under the Hint."""
+    names = sorted(set(re.findall(r"`goto ([^`]+)`", (REPO / "harness/objectives.json").read_text())))
+    hint = ", ".join(f"`goto {n}`" for n in names)
+    here = "3-0-PalletTown"
+    obs = player_ai.Observation(turn=1, state={}, fix={"mapName": here, "tile": (0, 0)})
+    nav = SimpleNamespace(pf=indexed, goTo=lambda name, **k: f"go to {name}", beatenTrainers=lambda: set())
+    ai = _actionsOn(obs, nav)
+    marked = set(ai.hintedBeyond(obs, hint))
+    refused = {player_ai.friendlyMapName(m) for m in indexed.connections for n in names
+               if player_ai._tokens(player_ai.friendlyMapName(m)) == player_ai._tokens(n)
+               and "out of goto's range" in str(_gotoOn(obs, nav, n))}
+    assert marked == refused and len(marked) >= 30
+    assert "Pallet Town" not in marked
+
+    obs.objectiveText = f"  Hint: {hint}\n  This is done when: x"
+    objective = SimpleNamespace(hint=hint)
+    player_ai.PlayerAI._markHint(cast(player_ai.PlayerAI, SimpleNamespace(actions=ai)), obs, objective)
+    assert obs.objectiveText.split("\n")[1].startswith("  Out of goto's range from here: ")
+
+    line = {"category": player_ai.EXIT_CATEGORY, "name": "x", "tile": (0, 0), "found": True, "steps": 1, "interact": False}
+    obs.destinations = [{**line, "map": m} for m in indexed.connections]
+    assert ai.hintedBeyond(obs, hint) == []
 
 
 @pytest.mark.parametrize("asked", ["trash can", "gym entrance"])  # walked to RARE CANDY, GENTLEMAN TUCKER (2026-10-26)

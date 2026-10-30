@@ -864,7 +864,7 @@ class Actions:
         if named is not None:
             # A map's name means that map: by fewest extra words, "Route 12 Fishing House" beat "Route 12, second
             # north part", and the gate refused `goto Route 12` over a house behind the Snorlax.
-            entry = self._mapLine(named)
+            entry = self._mapLine(obs, named)
             if entry is not None and entry.get("category") != EXIT_CATEGORY:
                 entry = self._intoMap(obs, named, entry)
             hit = entry and (entry["name"], entry)
@@ -922,10 +922,9 @@ class Actions:
         """The map's friendly name when `name` is exactly one, else None."""
         return next((m for m in {friendlyMapName(k) for k in self.nav.pf.connections} if _tokens(m) == _tokens(name)), None)
 
-    def _mapLine(self, named: str) -> dict | None:
+    def _mapLine(self, obs, named: str) -> dict | None:
         """The entry a map's name goes by: its nearest exit, else its nearest line in the report, else None. Past the
         report's lines the survey holds the whole ROM, and going by those would walk the game for the model."""
-        obs = self.observation
         if obs is None:
             return None
         ids = {m for m in self.nav.pf.connections if friendlyMapName(m) == named}
@@ -936,6 +935,13 @@ class Actions:
         if any(_bestMatch(named, [(p, p)], cutoff=0.75) for p in obs.hiddenPlaces):
             return None
         return next((e for e in obs.listed(self.cfg.destinationLimit) if e["map"] in ids), None)
+
+    def hintedBeyond(self, obs, hint: str) -> list:
+        """The maps in hint's `goto`s that goto would refuse now. People and things are never refused as out of range,
+        so a hint naming one stays unmarked."""
+        here = friendlyMapName(obs.fix["mapName"])
+        named = [self._namedMap(n) for n in re.findall(r"`goto ([^`]+)`", hint)]
+        return list(dict.fromkeys(m for m in named if m and m != here and self._mapLine(obs, m) is None))
 
     def _intoMap(self, obs, named: str, line: dict) -> dict:
         """line's walk cut at its first tile on the map. A map's name presses A on nobody: the nearest line on a map
