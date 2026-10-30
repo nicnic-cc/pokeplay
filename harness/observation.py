@@ -894,12 +894,10 @@ class Observation:
                 f"`catch {p.target}` walks to the grass it lives in and paces "
                 f"there until one appears; run it again, and keep running it "
                 f"after each wild battle, until a {want} is in your party."),
-                "  You have no Poke Balls. Buy some at a Poke Mart before the hunt."
-                if not self.balls else
-                f"  You are carrying {self.balls} Poke Ball(s)."]
+                self._throwable()]
             balls = [f"{friendlyMapName(name)} ({_wares([w for w in m.stock if w.pocket == POKE_BALLS])})"
                      for name, m in self.marts if any(w.pocket == POKE_BALLS for w in m.stock)]
-            if not self.balls and balls:
+            if not self.balls and not self.safari and balls:
                 lines.append(f"  Marts you have been to that sell them: {'; '.join(dict.fromkeys(balls))}.")
             # Halfway to the timeout, stop asserting the goal and ask about it.
             # A reminder that only ever insists is one the model cannot answer,
@@ -954,6 +952,15 @@ class Observation:
                      else "  WARNING: you have no Poke Balls. You cannot catch "
                           "anything until you buy some, so just win or `run`.")
         return "\n".join(lines)
+
+    def _throwable(self) -> str:
+        """The balls the next throw can use: a Safari battle takes only Safari Balls, never the bag's."""
+        if self.safari:
+            n = self.safari["balls"]
+            return f"  You have {n} Safari Ball(s) left." if n else "  You have no Safari Balls left."
+        if not self.balls:
+            return "  You have no Poke Balls. Buy some at a Poke Mart before the hunt."
+        return f"  You are carrying {self.balls} Poke Ball(s)."
 
     def _foeIsHunted(self) -> bool:
         p = self.pursuit
