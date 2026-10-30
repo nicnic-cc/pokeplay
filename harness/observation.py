@@ -684,6 +684,14 @@ class Observation:
                         else f"A blackout sends you to the Pokemon Center in {town}.")
         return ("  " + " ".join(said)) if said else ""
 
+    def listed(self, limit: int) -> list:
+        """The lines _places prints. Goto's map names stop here: destinations is the whole ROM's survey."""
+        if self.lostOnMap:
+            return []
+        reachable = [e for e in self.destinations if e["found"]]
+        lines = reachable[:max(limit, sum(1 for x in reachable if x.get("own")))]
+        return lines + [e for e in reachable[len(lines):] if e.get("objective")]
+
     def _places(self, limit: int) -> str:
         # A lost fix has to be named as one. "Nowhere is reachable" is a
         # statement about the map; "I don't know where you are" is a statement
@@ -697,14 +705,12 @@ class Observation:
                     "of the map - and it should sort itself out. `goto` will "
                     "work again once it does.")
 
-        reachable = [e for e in self.destinations if e["found"]]
-        if not reachable:
+        listed = self.listed(limit)
+        if not listed:
             body = ("PLACES YOU CAN WALK TO\n  (none reachable from here - use "
                     "`move` to explore)")
         else:
             lines = ["PLACES YOU CAN WALK TO  (command: goto <name>)"]
-            listed = reachable[:max(limit, sum(1 for x in reachable if x.get("own")))]
-            listed += [e for e in reachable[len(listed):] if e.get("objective")]
             for e in listed:
                 back = ", the way you came in" if e.get("back") else ""
                 new = (NOT_BEEN if self.visited is not None and e["category"] == EXIT_CATEGORY

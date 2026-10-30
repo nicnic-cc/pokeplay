@@ -20,7 +20,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking")]
 import player_ai
 import rommaps
-from pathfinder import RETURN_TARGET, Pathfinder
+from pathfinder import RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
 
 
 @pytest.fixture(scope="module")
@@ -207,9 +207,15 @@ def _goto(pf, curMap, asked):
                          "tile": (0, 0), "found": True, "steps": 1, "interact": False}
                         for m in sorted({c["toMap"] for c in _exits(pf, curMap)})]
     walked = SimpleNamespace(goToTile=lambda *a, **k: k["label"], goTo=lambda name, **k: f"go to {name}", pf=pf)
-    ai = cast(player_ai.Actions, SimpleNamespace(
-        observation=obs, nav=walked, cfg=SimpleNamespace(moveBudget=1), lastTarget=None,
-        _requireNoDialog=lambda: None, _onScreen=lambda: (None, []), _describeRun=lambda r: r))
+    return _gotoOn(obs, walked, asked)
+
+
+def _gotoOn(obs, nav, asked):
+    """Actions.goto against this observation and nav: what nav's walk returned, or the refusal's words."""
+    ai = player_ai.Actions.__new__(player_ai.Actions)
+    vars(ai).update(observation=obs, nav=nav, lastTarget=None, lastStatus=None, cfg=player_ai.Config(moveBudget=1),
+                    _requireNoDialog=lambda: None, _onScreen=lambda: (None, []), _describeRun=lambda r: r,
+                    _blockedBy=lambda entry: "")
     try:
         return player_ai.Actions.goto(ai, asked.split())
     except player_ai.ActionError as e:
@@ -242,6 +248,67 @@ def indexed(planner) -> Pathfinder:
     pf.tileData, pf.connections = planner.tileData, planner.connections
     pf._buildSemanticIndexes()
     return pf
+
+
+def _farLines(pf):
+    """(start map, its tile, the map 3 hops off, a line on it) for each start and each such map with an object on it:
+    no exit line reaches these, as Rock Tunnel B1F's none reached Route 10's Center (run turn 16771)."""
+    starts = {}
+    for conns in pf.connections.values():
+        for c in conns:
+            if c.get("toMap") in pf.connections and c.get("toTile"):
+                starts.setdefault(c["toMap"], tuple(c["toTile"]))
+    onMap = {}
+    for category, entries in pf.objectIndex.items():
+        for m, col, row, name in entries:
+            onMap.setdefault(m, (category, name, (col, row), category not in WALK_THROUGH_OBJECT_CATEGORIES))
+
+    def hop(ms):
+        return {c["toMap"] for m in ms for c in pf.connections.get(m, []) if c.get("toMap") in pf.connections}
+
+    for start, tile in starts.items():
+        one, two = hop({start}), hop(hop({start}))
+        for m in sorted(hop(two) - two - one - {start}):
+            if m in onMap:
+                category, name, at, interact = onMap[m]
+                if pf.planToTile(start, tile, m, at, interact=interact)["found"]:
+                    yield start, tile, m, {"category": category, "name": name, "map": m, "tile": at, "found": True,
+                                           "steps": 1, "interact": interact}
+
+
+def test_aPrintedLineOpensItsMapAtItsFirstTile(indexed):
+    """Every map with no exit line: a printed line lets goto name the map, and the walk stops on arriving, pressing A
+    on nobody. Past the printed list, or with the position lost, the survey's line opens nothing."""
+    nav = SimpleNamespace(pf=indexed, inferCapabilities=lambda state: None, warpStack=None,
+                          goToTile=lambda m, tile, interact, **k: (m, tuple(tile), interact))
+    filler = {"category": "item", "name": "x", "tile": (0, 0), "found": True, "steps": 1, "interact": True}
+    wrong, checked = {}, 0
+    for start, tile, m, line in _farLines(indexed):
+        checked += 1
+        name = player_ai.friendlyMapName(m)
+        obs = player_ai.Observation(turn=1, state={}, fix={"mapName": start, "tile": tile})
+        obs.destinations = [line]
+        walked = _gotoOn(obs, nav, name)
+        if not (isinstance(walked, tuple) and walked[0] == m and walked[2] is False
+                and indexed.planToTile(start, tile, *walked[:2])["found"]):
+            wrong[start, m] = walked
+        obs.lostOnMap = True
+        lost = _gotoOn(obs, nav, name)
+        obs.lostOnMap, obs.destinations = False, [{**filler, "map": start}] * 10 + [line]
+        cut = _gotoOn(obs, nav, name)
+        if "out of goto's range" not in f"{lost} {cut}" or isinstance(lost, tuple) or isinstance(cut, tuple):
+            wrong[start, m, "refused"] = (lost, cut)
+    assert checked > 500 and not wrong, list(wrong.items())[:5]
+
+
+def test_anObjectivesHideHoldsAgainstAPrintedLine(indexed):
+    """The Rival's line on Oak's Lab stays on the list during find-oak, which hides the lab."""
+    lab = next(m for m in indexed.connections if m.endswith("PalletTown_ProfessorOaksLab"))
+    obs = player_ai.Observation(turn=1, state={}, fix={"mapName": "3-0-PalletTown", "tile": (0, 0)})
+    obs.destinations = [{"category": "npc", "name": "Rival", "map": lab, "tile": (5, 5), "found": True, "steps": 1,
+                         "interact": True}]
+    obs.hiddenPlaces, obs.hiddenReason = ["Oaks Lab"], "the lab is shut for now"
+    assert _gotoOn(obs, SimpleNamespace(pf=indexed), player_ai.friendlyMapName(lab)) == "the lab is shut for now"
 
 
 @pytest.mark.parametrize("asked", ["trash can", "gym entrance"])  # walked to RARE CANDY, GENTLEMAN TUCKER (2026-10-26)
@@ -291,14 +358,7 @@ def _gotoAmong(pf, destinations, asked):
     obs = player_ai.Observation(turn=1, state={}, fix={"mapName": curMap, "tile": (0, 0)})
     obs.destinations = destinations
     walked = SimpleNamespace(goToTile=lambda *a, **k: k["label"], goTo=lambda name, **k: f"go to {name}", pf=pf)
-    ai = cast(player_ai.Actions, SimpleNamespace(
-        observation=obs, nav=walked, cfg=SimpleNamespace(moveBudget=1), lastTarget=None, lastStatus=None,
-        _requireNoDialog=lambda: None, _onScreen=lambda: (None, []), _describeRun=lambda r: r,
-        _blockedBy=lambda entry: ""))
-    try:
-        return player_ai.Actions.goto(ai, asked.split())
-    except player_ai.ActionError as e:
-        return str(e)
+    return _gotoOn(obs, walked, asked)
 
 
 def _exitEntry(m, tile, found, steps):

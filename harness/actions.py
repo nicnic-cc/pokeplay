@@ -855,8 +855,7 @@ class Actions:
         # different maps own a "Pokemon Center".
         # A map's own name is never a typo for another: off the list, a loose guess walked "SS Anne 3F Corridor"
         # to the Deck. Matching stops at whole words, and naming the map you stand on says so.
-        maps = {friendlyMapName(m) for m in self.nav.pf.connections}
-        named = next((m for m in maps if _tokens(m) == _tokens(name)), None)
+        named = self._namedMap(name)
         here = obs.fix["mapName"] if obs is not None and obs.fix else None
         if named is not None and here is not None and named == friendlyMapName(here):
             raise ActionError(f"you are already on {named}")
@@ -865,10 +864,9 @@ class Actions:
         if named is not None:
             # A map's name means that map: by fewest extra words, "Route 12 Fishing House" beat "Route 12, second
             # north part", and the gate refused `goto Route 12` over a house behind the Snorlax.
-            ids = {m for m in self.nav.pf.connections if friendlyMapName(m) == named}
-            own = [e for e in destinations if e["map"] in ids and e.get("category") == EXIT_CATEGORY]
-            found = [e for e in own if e["found"]]
-            entry = min(found, key=lambda e: e["steps"]) if found else own[0] if own else None
+            entry = self._mapLine(named)
+            if entry is not None and entry.get("category") != EXIT_CATEGORY:
+                entry = self._intoMap(obs, named, entry)
             hit = entry and (entry["name"], entry)
         else:
             hit = _bestMatch(name, _sharingAWord(name, [(e["name"], e) for e in destinations]), cutoff=cutoff)
@@ -919,6 +917,34 @@ class Actions:
             if blocked:
                 result = {**result, "reason": blocked}
         return self._describeRun(result)
+
+    def _namedMap(self, name: str) -> str | None:
+        """The map's friendly name when `name` is exactly one, else None."""
+        return next((m for m in {friendlyMapName(k) for k in self.nav.pf.connections} if _tokens(m) == _tokens(name)), None)
+
+    def _mapLine(self, named: str) -> dict | None:
+        """The entry a map's name goes by: its nearest exit, else its nearest line in the report, else None. Past the
+        report's lines the survey holds the whole ROM, and going by those would walk the game for the model."""
+        obs = self.observation
+        if obs is None:
+            return None
+        ids = {m for m in self.nav.pf.connections if friendlyMapName(m) == named}
+        own = [e for e in obs.destinations if e["map"] in ids and e.get("category") == EXIT_CATEGORY]
+        found = [e for e in own if e["found"]]
+        if own:
+            return min(found, key=lambda e: e["steps"]) if found else own[0]
+        if any(_bestMatch(named, [(p, p)], cutoff=0.75) for p in obs.hiddenPlaces):
+            return None
+        return next((e for e in obs.listed(self.cfg.destinationLimit) if e["map"] in ids), None)
+
+    def _intoMap(self, obs, named: str, line: dict) -> dict:
+        """line's walk cut at its first tile on the map. A map's name presses A on nobody: the nearest line on a map
+        with no exit line is a trainer on over a third of the run's turns."""
+        plan = self.nav.pf.planToTile(obs.fix["mapName"], tuple(obs.fix["tile"]), line["map"], line["tile"],
+                                      capabilities=self.nav.inferCapabilities(obs.state),
+                                      warpStack=self.nav.warpStack, interact=line["interact"])
+        tile = next((tuple(step[1:]) for step in plan["path"] or () if step[0] == line["map"]), line["tile"])
+        return {**line, "name": named, "tile": tile, "interact": False}
 
     def _indexed(self, name: str) -> list:
         """Each place nav.goTo(name) plans to (Pathfinder.planToLandmark), as {map, tile, interact} for _blockedBy."""
