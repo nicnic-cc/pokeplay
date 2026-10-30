@@ -153,6 +153,7 @@ MOVE_LIST_WAIT = 2.0  # cap for an ETHER's move list to open after the Pokemon i
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
 
+NO_ITEM_NAME = {"an", "the", "nearest", "item", "items", "ball", "balls"}  # `collect` words that name no item in a ball
 EDGE_WORDS = {"Up": "above", "Down": "below", "Left": "left of", "Right": "right of"}
 
 YES_NO_LINES = ["YES", "NO"]
@@ -1247,15 +1248,25 @@ class Actions:
 
     def collect(self, args: list) -> str:
         self._requireNoDialog()
-        if not args:
-            raise ActionError("collect needs an item name")
+        words = " ".join(args)
+        if set(_tokens(words)) <= NO_ITEM_NAME:
+            words = self._nearestItem()
         known = [(k, k) for k in self.nav.pf.itemIndex]
-        hit = _bestMatch(" ".join(args), known)
+        hit = _bestMatch(words, known)
         if hit is None:
             raise ActionError(f"no item ball called {' '.join(args)!r} is mapped")
         self.lastTarget = hit[1]
         return self._describeRun(self.nav.collect(hit[1],
                                                   maxSteps=self.cfg.moveBudget))
+
+    def _nearestItem(self) -> str:
+        """The nearest item PLACES could list. THINGS NEAR YOU says "an item ball", and `collect item ball` then matched
+        POKE BALL: 20 steps of the Safari Zone's last ones went past a FULL RESTORE 3 tiles off (run turn 16022)."""
+        near = next((e for e in (self.observation.destinations if self.observation else [])
+                     if e.get("kind") == "item" and e["found"]), None)
+        if near is None:
+            raise ActionError("no item ball can be walked to from here")
+        return near["name"]
 
     def _describeRun(self, result: dict) -> str:
         """Turn a navigator result dict into one line the model can act on.

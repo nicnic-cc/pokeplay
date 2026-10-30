@@ -1,5 +1,6 @@
 """PLACES YOU CAN WALK TO: a map keeps every one of its own exits on the list, however far and however many.
 And talk, examine and goto to someone on screen pick the one named by its offset when several share a name.
+And collect with no item's name takes the nearest item on the list.
 
 Reads only the ROM: deploy/test-box.sh run tests/test_places.py
 """
@@ -216,6 +217,31 @@ def _actionsOn(obs, nav):
                     _requireNoDialog=lambda: None, _onScreen=lambda: (None, []), _describeRun=lambda r: r,
                     _blockedBy=lambda entry: "")
     return ai
+
+
+@pytest.mark.parametrize("asked, picked", [
+    ("item ball", "full restore"),  # walked to a POKE BALL 20 steps off, past this one (run turn 16022)
+    ("an item ball", "full restore"),
+    ("<item>", "full restore"),
+    ("", "full restore"),
+    ("poke ball", "poke ball"),
+])
+def test_collectWithoutAnItemsNameTakesTheNearestOnTheList(asked, picked):
+    obs = player_ai.Observation(turn=1, state={}, fix={"mapName": "Here", "tile": (0, 0)})
+    obs.destinations = [
+        {"kind": "exit", "name": "Route 1", "found": True, "steps": 1},
+        {"kind": "item", "name": "tm18", "found": False, "steps": None},
+        {"kind": "item", "name": "full restore", "found": True, "steps": 4},
+        {"kind": "item", "name": "leaf stone", "found": True, "steps": 6}]
+    pf = SimpleNamespace(itemIndex={"full restore": [], "leaf stone": [], "tm18": [], "poke ball": []})
+    assert _actionsOn(obs, SimpleNamespace(pf=pf, collect=lambda name, **k: name)).collect(asked.split()) == picked
+
+
+def test_collectSaysSoWhenNoItemIsInReach():
+    obs = player_ai.Observation(turn=1, state={}, fix={"mapName": "Here", "tile": (0, 0)})
+    obs.destinations = [{"kind": "item", "name": "tm18", "found": False, "steps": None}]
+    with pytest.raises(player_ai.ActionError, match="no item ball"):
+        _actionsOn(obs, SimpleNamespace(pf=SimpleNamespace(itemIndex={"tm18": []}))).collect(["item", "ball"])
 
 
 def _gotoOn(obs, nav, asked):

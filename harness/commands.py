@@ -77,7 +77,8 @@ COMMANDS = (
             "own one - to level up, use `train`.",
             context="overworld"),
     Command("collect", "collect <item>",
-            "Walk to the nearest uncollected item ball of that name and pick it up.",
+            "Walk to the nearest uncollected item ball of that name and pick it up. `collect item ball` takes the "
+            "nearest one of any name.",
             aliases=("pickup", "grab"), context="overworld"),
     Command("teach", "teach <move> <party number or name> [forget <move>]",
             "Teach the move in a TM or HM from your bag to one party member, e.g. `teach cut 3`. A party member "
