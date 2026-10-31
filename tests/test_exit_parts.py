@@ -183,7 +183,7 @@ def test_open_ground_is_the_largest_patch_on_screen_not_walked():
     """Silph Co 5F's pad: with the way north walked, the line runs east along the corridor below it."""
     pf = Pathfinder()
     none, pad = frozenset(), (10, 20)
-    reach = pf._reachableFrom(SILPH_5F, pad, none)
+    reach = pf._reachableFrom(SILPH_5F, pad, none) or frozenset()
     north = {t for t in reach if t[1] <= 19}
     end = matching._openGround(pf, SILPH_5F, pad, none, north)
     assert end is not None and end[0] > pad[0] and end[1] >= 20, end
@@ -194,6 +194,6 @@ def test_open_ground_is_the_largest_patch_on_screen_not_walked():
         for tile in landings:
             found = matching._openGround(pf, name, tile, none, set())
             near = found and abs(found[0] - tile[0]) <= tiles.SEEN_X and -tiles.SEEN_UP <= found[1] - tile[1] <= tiles.SEEN_DOWN
-            if found and (not near or found not in pf._reachableFrom(name, tile, none) or not matching._heading(tile, found)):
+            if found and (not near or found not in (pf._reachableFrom(name, tile, none) or ()) or not matching._heading(tile, found)):
                 wrong.append((name, tile, found))
     assert not wrong, f"{len(wrong)} lines off screen or out of reach: {wrong[:6]}"
