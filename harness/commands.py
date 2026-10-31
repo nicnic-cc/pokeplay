@@ -13,6 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import tiles
 from matching import _norm, _tokens
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "mGBA"))
@@ -204,13 +205,28 @@ for _c in COMMANDS:
 FUZZY_POOL = [_w for _w, _v in VERB_LOOKUP.items() if _v not in NO_FUZZY]
 
 
+ACTS_ON = {"talk": "P", "examine": "?"}  # the mark on the screen each command acts on
+COUNTED = ("person", "door", "ledge", "barrier")  # legend words that read with "a"
+
+
 def _isPlaceholder(verb: str, words: str) -> bool:
     """`talk person` copies the usage line's `[person]`: it means no name, not a turn lost to "nobody is called person".
+    `talk P` copies the screen's mark for the same thing.
 
     Read from the usage text so the two stay in step when the help changes.
     """
     usage = next(c.usage for c in COMMANDS if c.name == verb)
-    return bool(words) and _tokens(words) == _tokens(usage.split(" ", 1)[1])
+    return bool(words) and (_tokens(words) == _tokens(usage.split(" ", 1)[1]) or words.strip() == ACTS_ON[verb])
+
+
+def _markFact(verb: str, words: str) -> str | None:
+    """What `words` is on the screen, when it is a mark this command does not act on: `examine ?` and `examine sign`
+    on one sign took a third of a loop's turns. From the legend, and the fact only, never where to go."""
+    word = words.strip()
+    what = next((what for marks, what in tiles.MARKS.items() if word in marks.split()), None)
+    if what is None or word == ACTS_ON[verb]:
+        return None
+    return f"{word} on the screen is {'a ' if what.startswith(COUNTED) else ''}{what}"
 
 
 # Anchored on the ACTION: line, but tolerant of the wrappers small models add

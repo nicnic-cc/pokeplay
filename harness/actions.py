@@ -71,6 +71,7 @@ from commands import (
     DIRECTIONS,
     ActionError,
     _isPlaceholder,
+    _markFact,
 )
 from gametime import FPS
 from matching import (
@@ -979,10 +980,12 @@ class Actions:
     def talk(self, args: list) -> str:
         """Walk to the nearest person on screen, or the one named, and press A (follow.py)."""
         self._requireNoDialog()
+        words = " ".join(args)
+        if fact := _markFact("talk", words):
+            raise ActionError(fact)
         ram, near = self._onScreen()
         if not near:
             raise ActionError("nobody is on screen to talk to")
-        words = " ".join(args)
         if not words or _isPlaceholder("talk", words):
             person, label, _ = near[0]
             shown = label
@@ -998,11 +1001,13 @@ class Actions:
     def examine(self, args: list) -> str:
         """Walk beside the nearest thing on screen, or the one named, face it and press A (follow.py)."""
         self._requireNoDialog()
+        words = " ".join(args)
+        if fact := _markFact("examine", words):
+            raise ActionError(fact)
         near = follow.things(self.nav)
         if not near:
             raise ActionError("nothing on screen to examine")
-        thing, words = near[0], " ".join(args)
-        shown = thing.label
+        thing, shown = near[0], near[0].label
         if words and not _isPlaceholder("examine", words):
             hit = _pickNear(words, [(t.label, t.offset, t) for t in near])
             if hit is None:
