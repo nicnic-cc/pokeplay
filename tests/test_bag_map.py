@@ -2,7 +2,8 @@
 
 Live, on tests/states/route6_underground_loop (on the map, NOODLE the Venusaur at 107/116 HP, RAZOR LEAF at 7/25 PP)
 and pewter (on the map, nobody hurt), with the item poked into the first ITEMS slot, as no saved map state holds a
-POTION or an ETHER: deploy/test-box.sh run tests/test_bag_map.py
+POTION or an ETHER. A stone, live on tests/states/route13_moon_stones (the run's autosave of 2026-10-31: two MOON
+STONEs, NIBBLE the Nidorino in slot 4, NIDORINA in slot 5): deploy/test-box.sh run tests/test_bag_map.py
 """
 
 import menus
@@ -71,3 +72,17 @@ def test_a_potion_nobody_named_needs_is_refused_before_any_press(state, words, s
     ai.client.tap = lambda *a, **k: taps.append(a) or tap(*a, **k)
     result = _bag(ai, *words)
     assert says in result and taps == [] and _count(ai, "POTION") == 1, (result, taps)
+
+
+def test_a_moon_stone_names_whom_it_evolves_waits_for_a_name_and_evolves_the_one_named():
+    ai = newPlayer()
+    loadState(ai, "route13_moon_stones")
+    assert "MOON STONE x2 (evolves 4. NIBBLE (NIDORINO), 5. NIDORINA (NIDORINA))" in report(ai)
+    taps = []
+    tap = ai.client.tap
+    ai.client.tap = lambda *a, **k: taps.append(a) or tap(*a, **k)
+    result = _bag(ai, "moon", "stone")
+    assert "say who gets MOON STONE" in result and taps == [], (result, taps)
+    result = _bag(ai, "moon", "stone", "4")
+    assert ai.client.game_state()["party"][3]["species"] == "NIDOKING" and "evolved into NIDOKING" in result, result
+    assert _count(ai, "MOON STONE") == 1 and _onMap(ai), result

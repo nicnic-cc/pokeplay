@@ -618,8 +618,15 @@ class Observation:
 
     def _mapBag(self) -> str:
         """The bag's medicines and PP items: the battle's bag block shows only in battle, and HEALING's advice to
-        use one needs the count."""
-        return ("BAG: " + ", ".join(f"{name} x{count}" for name, count in self.mapItems)) if self.mapItems else ""
+        use one needs the count. A stone names whom it evolves, as the party screen does."""
+        party = self.state.get("party") or []
+
+        def entry(name: str, count: int, slots: list) -> str:
+            fits = ", ".join(f"{i + 1}. {party[i].get('nickname') or party[i].get('species')} "
+                             f"({party[i].get('species')})" for i in slots if i < len(party))
+            return f"{name} x{count}" + (f" (evolves {fits})" if fits else "")
+
+        return ("BAG: " + ", ".join(entry(*item) for item in self.mapItems)) if self.mapItems else ""
 
     def _pokedex(self) -> str:
         if self.dexCounts is None:

@@ -95,8 +95,9 @@ COMMANDS = (
             "Use an item from your bag, e.g. `bag poke ball` or `bag potion` - "
             "it finds the right pocket and the right line for you. An ETHER is "
             "for one move: `bag ether tackle`, or with no move named the one with "
-            "the fewest PP left. On the map it uses a medicine or a PP item, on the "
-            "Pokemon named (`bag potion 2`) or else the first who needs it. In a "
+            "the fewest PP left. On the map it uses a medicine or a PP item on the "
+            "Pokemon named (`bag potion 2`) or else the first who needs it, and an "
+            "evolution stone on the Pokemon named (`bag moon stone 4`). In a "
             "battle, plain `bag` just opens it and leaves you to press the "
             "directions yourself.",
             # on the map too: Observation.offers

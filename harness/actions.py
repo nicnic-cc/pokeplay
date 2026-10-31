@@ -16,6 +16,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
         sys.path.insert(0, str(_p))
 
 import dialog
+import evolve
 import follow
 import gametime
 import menus
@@ -90,7 +91,7 @@ from matchup import (
 from matchup import (
     describe as describeReadiness,
 )
-from mgba_client import BUTTONS, MGBAError
+from mgba_client import BUTTONS, MGBAClient, MGBAError
 from move_learn import (
     BATTLE_TEXT,
     BATTLE_TEXT_LEN,
@@ -150,6 +151,7 @@ BAG_SPENT_WAIT = 5.0  # the game takes the item out at once after the last tap (
 BAG_SPENT_POLL = 0.25
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 MOVE_LIST_WAIT = 2.0  # cap for an ETHER's move list to open after the Pokemon is picked
+EVOLVE_WAIT = 40.0  # game seconds from the stone's A to the bag again: the item animation, the scene and its pages (a guess)
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
 
@@ -1621,9 +1623,16 @@ class Actions:
         return targets
 
     def mapItems(self, state: dict) -> list:
-        """[(name, count)] of the ITEMS pocket's medicines and PP items, the ones `bag` uses on the map."""
-        return [(str(e.get("name")), int(e.get("quantity") or 0)) for e in (state.get("bag") or {}).get("items") or []
-                if self._mapTargets(self._itemEffect(e.get("id")), []) is not None]
+        """[(name, count, slots)] of the ITEMS pocket's medicines and PP items, the ones `bag` uses on the map, and
+        each stone that evolves someone, with the party slots it fits (empty for the rest)."""
+        party = state.get("party") or []
+        out = []
+        for e in (state.get("bag") or {}).get("items") or []:
+            item = int(e.get("id") or 0)
+            slots = evolve.fits(party, item) if item in evolve.stones() else []
+            if slots or self._mapTargets(self._itemEffect(item), []) is not None:
+                out.append((str(e.get("name")), int(e.get("quantity") or 0), slots))
+        return out
 
     def _bagOnMap(self, args: list) -> str:
         """`bag <item> [pokemon]`, or `bag <item> [move]` for an ETHER, out of battle: START, BAG, the item's USE,
@@ -1636,26 +1645,41 @@ class Actions:
         state = client.game_state()
         party = state.get("party") or []
         table = self._bagIndex(state)
-        offer = f"What works on the map: {', '.join(n for n, _ in self.mapItems(state)) or 'nothing in your bag'}"
+        offer = f"What works on the map: {', '.join(n for n, _, _ in self.mapItems(state)) or 'nothing in your bag'}"
         hit, words = self._bagHit(args, table) if args else (None, [])
         if hit is None:
             raise ActionError((f"you have no {' '.join(args)!r}. " if args else "name the item, e.g. `bag potion`. ")
                               + offer)
         name, entry = hit
-        effect = self._itemEffect(entry["id"])
-        targets = self._mapTargets(effect, party) if entry["pocket"] == "items" else None
-        if effect is None or targets is None:
-            raise ActionError(f"on the map `bag` uses only a medicine or a PP item, and {name} is neither. {offer}")
-        if not targets:
-            raise ActionError(f"nobody in your party {medicineNeed(effect)}, so {name} would do nothing")
+        stone = entry["pocket"] == "items" and int(entry["id"]) in evolve.stones()
         moveSlot = None
-        if effect[4] & EFFECT_PP_ONE:
-            target, moveSlot = self._ppMove(party, targets, None, words)
-        else:
+        if stone:
+            targets = evolve.fits(party, int(entry["id"]))
+            if not targets:
+                raise ActionError(f"{name} evolves nobody in your party: the party screen marks them all NO USE")
+            # an evolution can't be undone, so with two who fit, the model names one, as teach takes no default
             target = self._partySlot(party, " ".join(words)) if words else targets[0]
             if target not in targets:
-                raise ActionError(f"{name} would do nothing for {teaching.label(party[target])}: it is for a "
-                                  f"Pokemon that {medicineNeed(effect)}")
+                raise ActionError(f"{name} would do nothing for {teaching.label(party[target])}: the party screen "
+                                  f"marks it NO USE")
+            if not words and len(targets) > 1:
+                raise ActionError(f"say who gets {name}, e.g. `bag {name.lower()} {targets[0] + 1}`. It fits "
+                                  + ", ".join(f"{i + 1}. {teaching.label(party[i])}" for i in targets))
+        else:
+            effect = self._itemEffect(entry["id"])
+            targets = self._mapTargets(effect, party) if entry["pocket"] == "items" else None
+            if effect is None or targets is None:
+                raise ActionError(f"on the map `bag` uses only a medicine, a PP item or an evolution stone, and "
+                                  f"{name} is none of those. {offer}")
+            if not targets:
+                raise ActionError(f"nobody in your party {medicineNeed(effect)}, so {name} would do nothing")
+            if effect[4] & EFFECT_PP_ONE:
+                target, moveSlot = self._ppMove(party, targets, None, words)
+            else:
+                target = self._partySlot(party, " ".join(words)) if words else targets[0]
+                if target not in targets:
+                    raise ActionError(f"{name} would do nothing for {teaching.label(party[target])}: it is for a "
+                                      f"Pokemon that {medicineNeed(effect)}")
 
         def giveUp(why: str) -> NoReturn:
             teaching._close(self)
@@ -1677,6 +1701,8 @@ class Actions:
             giveUp(f"the bag did not ask which Pokemon {name} is for")
         if not teaching._aim(self, lambda: client.peek(teaching.PARTY_SLOT, 1)[0], target):
             giveUp(f"could not get the party cursor onto number {target + 1}")
+        if stone:
+            return self._evolveWith(client, name, entry, party[target], target)
         self._menuTap("A")
         if moveSlot is not None:
             if self._awaitPartySubmenu() is None or not teaching._aim(
@@ -1704,6 +1730,36 @@ class Actions:
                 changes.append(f"{new.get('name')} PP {old.get('pp')} -> {new.get('pp')}")
         return (f"used {name} on {teaching.label(was)} (party slot {target + 1}): "
                 f"{', '.join(changes) or 'the party shows no change'}. {left} {name} left.")
+
+    def _evolveWith(self, client: MGBAClient, name: str, entry: dict, was: dict, target: int) -> str:
+        """A on the party slot, then A through the evolution's pages until the bag is back. A move the evolved one
+        tries to learn asks in the battle text, which still holds the last battle's words: only a changed page
+        ending in "?" is a question, and it is left to the model."""
+        stale = battleText(client)
+        self._menuTap("A")
+        expired = self._gameDeadline(EVOLVE_WAIT)
+        asked = ""
+        while not expired():
+            if client.screen().get("callback2") == teaching.BAG:
+                break
+            text = battleText(client)
+            if text != stale and text.endswith("?"):
+                asked = text
+                break
+            mark = self._inputMark()
+            if not (mark and mark["fade"]):
+                client.tap("A", 4)
+            self._gameSleep(0.4)
+        now = (client.game_state().get("party") or [])[target]
+        if not asked:
+            teaching._close(self)
+        left = self._bagLeft(entry, name)
+        if now.get("species_id") == was.get("species_id"):
+            return (f"picked {name} for {teaching.label(was)}, but it is still a {was.get('species')}. "
+                    f"{left} {name} left. Check the screenshot: a menu may still be open.")
+        said = f" The game now asks: \"{asked}\" Answer it with `yes` or `no`." if asked else ""
+        return (f"used {name} on {teaching.label(was)} (party slot {target + 1}): it evolved into "
+                f"{now.get('species')}. {left} {name} left.{said}")
 
     def _lastState(self) -> dict:
         """The last report's GAME_STATE, for names by id: the bag's items do not change under a press."""
