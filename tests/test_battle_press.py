@@ -267,6 +267,20 @@ def test_a_live_foe_still_gets_the_pick():
     assert "CALCULATOR'S PICK" in report and "The foe has fainted" not in report, report
 
 
+@pytest.mark.parametrize("target, status, kept", [
+    ("Route 17", "no_route", False),
+    ("Route 9", "no_route", True),
+    ("", "", True),
+])
+def test_a_refused_goto_drops_only_its_own_pursuit(target, status, kept):
+    """A walk that can no longer go leaves no reminder to retry it, and a hunt survives a goto refused for elsewhere."""
+    ai = newPlayer()
+    ai.pursuit = player_ai.Pursuit(verb="goto", target="Route 17")
+    ai.actions.lastTarget, ai.actions.lastStatus = target, status
+    ai._setPursuit("goto", (target or "Rout 17").split(), "that didn't work: refused", {})
+    assert (ai.pursuit is not None) == kept
+
+
 @pytest.mark.parametrize("state, table", [
     ("wild_zubat_fainted", False),
     ("battle_action_menu", True),

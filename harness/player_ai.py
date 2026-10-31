@@ -1343,10 +1343,15 @@ class PlayerAI:
         """
         if verb not in INTENT_VERBS:
             return
-        if result.startswith(("that didn't work", "the emulator refused")):
-            return          # refused before it walked a step; nothing was set
         target = self.actions.lastTarget or " ".join(args)
         status = self.actions.lastStatus
+        if result.startswith(("that didn't work", "the emulator refused")):
+            # Refused before it walked a step, so nothing was set. A pursuit whose own place lost its route goes
+            # (see the nagging below), but a hunt must survive a goto refused for anywhere else.
+            if (status == "no_route" and self.pursuit is not None
+                    and _moveKey(verb, target) == _moveKey(self.pursuit.verb, self.pursuit.target)):
+                self._clearPursuit()
+            return
 
         # Healing is a detour, not a change of mind - and it is something a hunt
         # makes *more* likely, so letting it overwrite one would lose the goal
