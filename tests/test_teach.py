@@ -43,17 +43,24 @@ def test_an_hm_goes_to_a_free_slot_before_the_strongest_battler():
     assert ranked[1]["forget"]  # the full one still names the move it would drop
 
 
-@pytest.mark.parametrize("seen, owned, named, notNamed", [
-    ({115: "KANGASKHAN", 143: "SNORLAX", 16: "PIDGEY"}, {}, ["`catch kangaskhan` (Safari Zone East)", "SNORLAX"],
-     ["catch snorlax", "PIDGEY", "TAUROS"]),
-    ({115: "KANGASKHAN"}, {115: "KANGASKHAN"}, ["KANGASKHAN"], ["catch kangaskhan"]),  # bag refuses a ball at an owned foe
-    ({16: "PIDGEY"}, {}, [], ["PIDGEY", "catch"]),
+NIDORINO = mon("NIB", "NIDORINO", 33, 33, ("Poison",), [(24, "DOUBLE KICK"), (40, "POISON STING")])
+MOON, FIRE = {"id": 94, "name": "MOON STONE"}, {"id": 95, "name": "FIRE STONE"}
+
+
+@pytest.mark.parametrize("seen, owned, stones, named, notNamed", [
+    ({115: "KANGASKHAN", 143: "SNORLAX", 16: "PIDGEY"}, {}, [], ["`catch kangaskhan` (Safari Zone East)", "SNORLAX"],
+     ["catch snorlax", "PIDGEY", "TAUROS", "after evolving"]),
+    ({115: "KANGASKHAN"}, {115: "KANGASKHAN"}, [], ["KANGASKHAN"], ["catch kangaskhan"]),  # bag refuses a ball at an owned foe
+    ({16: "PIDGEY"}, {}, [FIRE], [], ["PIDGEY", "catch", "after evolving"]),  # a stone that doesn't fit says nothing
+    # NIDOKING learns SURF: the stone in the bag is named, though the model never saw a NIDOKING
+    ({}, {}, [MOON], [("2. NIB (NIDORINO) Lv33 can learn it after evolving with your MOON STONE: `bag moon stone 2`, "
+                       "then `teach surf 2`.")], ["NIDOKING"]),
 ])
-def test_an_hm_nobody_can_learn_names_only_seen_kinds_that_can(seen, owned, named, notNamed):
+def test_an_hm_nobody_can_learn_names_only_seen_kinds_that_can(seen, owned, stones, named, notNamed):
     roms = sorted((ROOT / "rom").glob("*.gba"))
     if not roms:
         pytest.skip("no ROM in rom/")
     os.environ.setdefault("ROM", str(roms[0]))
-    state = {"party": PARTY[1:2], "bag": {"tms_hms": [{"id": teach.HM01 + 2, "name": "HM03"}]}}
+    state = {"party": [PARTY[1], NIDORINO], "bag": {"tms_hms": [{"id": teach.HM01 + 2, "name": "HM03"}], "items": stones}}
     text = teach.block(MoveBook.load(), state, seen, owned, {"KANGASKHAN": "Safari Zone East"}.get)
     assert all(words in text for words in named) and not any(words in text for words in notNamed), text

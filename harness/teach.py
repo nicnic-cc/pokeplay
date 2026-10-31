@@ -4,6 +4,7 @@ suggests, and the taps through START, BAG, the TM CASE and the party screen."""
 import functools
 import struct
 
+import evolve
 import gametime
 import tiles
 from move_learn import SUMMARY_CALLBACK, score
@@ -109,6 +110,18 @@ def hunt(item: int, seen: dict, owned, reach) -> list:
     return lines
 
 
+def afterStone(party: list, bag: dict, item: int, move: str) -> list:
+    """A line for each party member a stone in the bag evolves into a kind that can learn the move: the model did not
+    tie the BAG line's "evolves" to an HM nobody could learn. Only stones in the bag, so nothing past what it holds."""
+    out = []
+    for stone in (e for e in bag.get("items") or [] if int(e.get("id") or 0) in evolve.stones()):
+        for slot in evolve.fits(party, int(stone["id"])):
+            if canLearn(evolve.target(int(party[slot].get("species_id") or 0), int(stone["id"])), item):
+                out.append(f"  {slot + 1}. {label(party[slot])} can learn it after evolving with your {stone['name']}: "
+                           f"`bag {stone['name'].lower()} {slot + 1}`, then `teach {move.lower()} {slot + 1}`.")
+    return out
+
+
 def block(book, state: dict, seen: dict, owned, reach) -> str:
     """TEACH: each HM in the bag whose move nobody in the party knows, who could carry it, and the pick, or where to
     find a kind that can (hunt). "" for none. seen, owned: the Pokedex's, by species id."""
@@ -130,7 +143,8 @@ def block(book, state: dict, seen: dict, owned, reach) -> str:
             lines.append(f"    {c['slot'] + 1}. {c['label']}: {room}")
         pick = next((c for c in ranked if not c["why"]), None)
         if pick is None:
-            lines.extend(hunt(item, seen, owned, reach))
+            found = hunt(item, seen, owned, reach)  # its first line says nobody here can learn it
+            lines.extend(found[:1] + afterStone(party, state.get("bag") or {}, item, move["name"]) + found[1:])
             continue
         drop = "" if pick["free"] else f" forget {pick['forget'].lower()}"
         lines.append(f"  PICK: `teach {move['name'].lower()} {pick['slot'] + 1}{drop}`. A free slot loses nothing, "
