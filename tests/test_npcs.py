@@ -408,6 +408,23 @@ def test_a_mark_on_the_screen_means_what_the_screen_shows(monkeypatch, verb, wor
                 assert what in str(commands._markFact(verb, mark)), mark
 
 
+def test_a_walk_to_something_on_screen_never_leaves_its_map():
+    """A door on Silph Co 5F was reached only through 3F: the walk left, replanned to the door's tile numbers on 3F,
+    pressed A at nothing and said it had walked to the door."""
+    import follow
+    import rommaps
+    fifth, third, door = "1-51-SilphCo_5F", "1-49-SilphCo_3F", (7, 18)
+    maps = rommaps.need()
+    maps.show(PF, set())
+    ram = [(*maps.maps[fifth], 9, 19)]
+    nav = SimpleNamespace(pf=PF, warpStack=[], _ramPos=lambda: ram[0])
+    plan = follow.planBeside(nav, lambda _ram: door, them="a door")
+    assert not plan(fifth, (9, 19), set())["found"]
+    ram[0] = (*maps.maps[third], 8, 19)
+    assert not plan(third, (8, 19), set())["found"]
+    maps.show(PF, set())
+
+
 def test_signs_on_screen_are_read_from_the_rom_and_listed_as_things():
     import follow
     ram = (BANK, NUMBER, 5, 10)

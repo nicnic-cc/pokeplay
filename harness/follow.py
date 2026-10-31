@@ -51,10 +51,14 @@ def planTo(nav, localId: int, gone="they are no longer on screen", them="them"):
 
 def planBeside(nav, where, faces=None, gone="it is no longer on screen", them="it"):
     """planTo for the RAM tile where(ram) gives each pass, None once it is gone; faces: the turns that read it,
-    None for any."""
+    None for any. A tile means nothing off the map it was seen on, so the walk never leaves that map."""
+    home = None
+
     def plan(curMap, curTile, caps):
+        nonlocal home
+        home = home or curMap
         ram = nav._ramPos()
-        tile = where(ram) if ram else None
+        tile = where(ram) if ram and curMap == home else None
         if tile is None:
             return nav.pf._failPlan(curMap, None, gone)
         shift = (curTile[0] - ram[2], curTile[1] - ram[3])
@@ -73,7 +77,8 @@ def planBeside(nav, where, faces=None, gone="it is no longer on screen", them="i
             if side in taken or not open_:  # planToTile would plan onto a solid goal (a sign) and bump it
                 continue
             found = nav.pf.planToTile(curMap, curTile, curMap, side, capabilities=caps, warpStack=nav.warpStack)
-            if found["found"] and (best is None or len(found["directions"]) < len(best["directions"])):
+            stays = found["found"] and all(step[0] == curMap for step in found["path"])
+            if stays and (best is None or len(found["directions"]) < len(best["directions"])):
                 best = {**found, "interact": {"face": face, "press": "A"},
                         "target": {"map": curMap, "tile": list(target)}}
         return best or nav.pf._failPlan(curMap, target, f"no free tile next to {them} can be reached")
