@@ -84,7 +84,7 @@ RETURN, ADD_VAR, SUB_VAR = 0x03, 0x17, 0x18
 VAR_WRITES = {0x16, 0x17, 0x18, 0x19, 0x1A, 0x26}  # setvar addvar subvar copyvar setorcopyvar specialvar: var first
 # The save's vars[] (SaveBlock1 + VARS_AT, var 0x4000 first). VAR_TEMP_0..F are cleared by a warp, and vars
 # from 0x8000 on are a script's own (VAR_RESULT, the player's x), so a placement on those is not followed.
-VARS_AT, SAVED_VARS = 0x1000, range(0x4010, 0x4100)
+VARS_AT, SAVED_VARS, TEMP_VARS = 0x1000, range(0x4010, 0x4100), range(0x4000, 0x4010)
 CONDITIONS = [operator.lt, operator.eq, operator.gt, operator.le, operator.ge, operator.ne]  # goto_if's byte
 NEGATION = {0: 4, 4: 0, 1: 5, 5: 1, 2: 3, 3: 2}
 TABLE_SCRIPTS = {2, 4}  # MAP_SCRIPT_ON_FRAME_TABLE, ON_WARP_INTO_MAP_TABLE: run on a var's value, not on load
@@ -93,7 +93,8 @@ STANDING = {0, 1, 7, 8, 9, 10} | set(range(0x0D, 0x19))  # MOVEMENT_TYPE_NONE, L
 
 def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
     """placements() and scriptTiles() before their whens are checked against written: (placements, tiles, vars the
-    load scripts write). Both in the order the walk meets them."""
+    load scripts write, each write as (var, value, when)). Both in the order the walk meets them. A write that is not
+    a plain setvar has value and when None."""
     base = tiles.ROM_BASE
     u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
     u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
@@ -103,7 +104,7 @@ def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
         if rom[table - base] not in TABLE_SCRIPTS:
             starts.append(u32(table + 1))
         table += 5
-    out, seen, steps, written, tiles_ = [], set(), 0, set(), []
+    out, seen, steps, written, tiles_, writes = [], set(), 0, set(), [], []
     # a path: pc, its when, the vars it set to a value known here, and the calls run inline to return to.
     # Rocket Hideout B4F's barrier stands while a temp var, set to 0 and counted up per beaten door grunt, is not 2.
     queue: list[tuple] = [(start, (), (), ()) for start in starts if isPtr(start)]
@@ -168,6 +169,7 @@ def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
                 by = b if b < 0x4000 else vars.get(b)  # subvar's argument is VarGet: a var's value, or a number
                 if op == SET_VAR:
                     vars[a] = b
+                    writes.append((a, b, when))
                 elif op == ADD_VAR and a in vars or op == SUB_VAR and a in vars and by is not None:
                     vars[a] = (vars[a] + b if op == ADD_VAR else vars[a] - by) & 0xFFFF
                 elif op in VAR_WRITES:
@@ -176,10 +178,12 @@ def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
                     vars = {k: v for k, v in vars.items() if k < 0x8000}
                 if op in VAR_WRITES:
                     written.add(a)
+                    if op != SET_VAR:
+                        writes.append((a, None, None))
                 pc += SCRIPT_LEN[op]
             else:
                 break
-    return out, tiles_, written
+    return out, tiles_, written, writes
 
 
 def _writes(rom: bytes, script: int) -> set:
@@ -216,7 +220,7 @@ def placements(rom: bytes, bank: int, number: int) -> list:
     load scripts themselves write after it is read, whose value on entry the save does not hold yet.
     Cerulean's policeman stands in the burgled house's door until FLAG_GOT_SS_TICKET is set, while his ROM entry
     has him beside it. Viridian's old man lies across the road north while his scene var is 0."""
-    out, _, written = _loadWalk(rom, bank, number)
+    out, _, written, _ = _loadWalk(rom, bank, number)
     return [(localId, tile, None if when is None or any(len(c) == 3 and c[0] in written for c in when) else when)
             for localId, tile, when in out]
 
@@ -225,7 +229,7 @@ def scriptTiles(rom: bytes, bank: int, number: int) -> list:
     """(tile, block, when) for each setmetatile in the map's load scripts, in the order they run: a later one on
     the same tile wins. block is the ROM's block with the new metatile and collision, its elevation kept
     (MapGridSetMetatileIdAt). when as placements(): None when anything not read decides."""
-    _, found, written = _loadWalk(rom, bank, number)
+    _, found, written, _ = _loadWalk(rom, bank, number)
     blocks = tiles.romBlocks(rom, bank, number)
     return [(tile, blocks[tile] & 0xF000 | metatile & 0x3FF | (0xC00 if solid else 0),
              None if when is None or any(len(c) == 3 and c[0] in written for c in when) else when)
@@ -274,13 +278,21 @@ MOVEMENT_END = 0xFE
 _MAX_TRIGGER_STEPS = 4000  # every path through the script; a badge check's switch alone has 8
 
 
-def turnBacks(rom: bytes, script: int, var: int, value: int, written: set | frozenset = frozenset()) -> list:
+def turnBacks(rom: bytes, script: int, var: int, value: int, written: set | frozenset = frozenset(),
+              writes: tuple | list = ()) -> list:
     """(when, local id of the first person it moves or None) for each when (holds()) under which a step-on
     trigger's script walks the player off its tile and ends with its var still at value, so it fires again: a guard
     who wants a badge, Seafoam's current. Only paths that flags and saved vars decide count, none on a var in
-    written (the map's load scripts write it, so the save does not hold its value on entry yet)."""
+    written (the map's load scripts write it, so the save does not hold its value on entry yet). A trigger on a temp
+    var at value 0 counts when its one load-script write (writes, _loadWalk) is a setvar to another value on a path one
+    flag decides: a temp var reads 0 on entry (ClearTempFieldEventData), so the opposite of that flag is its when."""
+    entry = None
     if var not in SAVED_VARS:
-        return []
+        ours = [(b, w) for a, b, w in writes if a == var]
+        to, by = ours[0] if len(ours) == 1 else (None, None)
+        if var not in TEMP_VARS or value != 0 or not to or not by or len(by) != 1 or len(by[0]) != 2:
+            return []
+        entry = (by[0][0], not by[0][1])
     base = tiles.ROM_BASE
     u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
     u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
@@ -295,7 +307,7 @@ def turnBacks(rom: bytes, script: int, var: int, value: int, written: set | froz
 
     # a path: pc, its whens so far, vars and flags it set (None: set to something not known), calls to return to,
     # whether it has walked the player, and the first person it moved
-    todo: list[tuple] = [(script, ((var, 1, value),), {var: value}, {}, (), False, None)]
+    todo: list[tuple] = [(script, (entry or (var, 1, value),), {var: value}, {}, (), False, None)]
     out, count = [], 0
     while todo and count < _MAX_TRIGGER_STEPS:
         pc, when, vars, flags, stack, moved, mover = todo.pop()
@@ -760,7 +772,7 @@ class RomMaps:
             self.walls.append((name, (x, y), grid[y][x], SPRITES["people"].get(str(obj["graphics"]), "someone")))
         # A guard who wants a badge walks the player back off his step: planned across, the walk was undone and
         # the same goto could be tried again. Route 23's badge checks, Pewter's gym guide, Seafoam's current.
-        events, (*_, written) = tiles.mapEvents(self.rom, bank, number), _loadWalk(self.rom, bank, number)
+        events, (*_, written, writes) = tiles.mapEvents(self.rom, bank, number), _loadWalk(self.rom, bank, number)
         objs, spots, movers = {o["id"]: o for o in events["objects"]}, defaultdict(list), {}
         blocks = tiles.romBlocks(self.rom, bank, number)
         for trigger in events["triggers"]:
@@ -773,7 +785,7 @@ class RomMaps:
                 continue
             if not (0 <= x < w and 0 <= y < h) or grid[y][x] == pf.BLOCKED:
                 continue
-            for when, mover in turnBacks(self.rom, trigger["script"], trigger["var"], trigger["value"], written):
+            for when, mover in turnBacks(self.rom, trigger["script"], trigger["var"], trigger["value"], written, writes):
                 spots[x, y].append(when)
                 movers.setdefault((x, y), mover)
         for (x, y), whens in spots.items():

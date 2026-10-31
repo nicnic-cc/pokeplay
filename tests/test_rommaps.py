@@ -465,14 +465,17 @@ def test_tanobyKeyBouldersMoveWithTheirFlag(planner, maps):
 
 # Step-on triggers that walk the player back while their when holds, per map (2026-10-26). Viridian's gym door
 # and Oak's lab are not here: their load scripts write the trigger's var, so the save does not hold it on entry.
+# Cinnabar and the Route 16 and 18 gates are, on a temp var one flag decides (turnBacks).
 TURN_BACKS = {"1-87-SeafoamIslands_B4F": 3, "3-1-ViridianCity": 1, "3-2-PewterCity": 3, "3-5-VermilionCity": 2,
-              "3-42-Route23": 16, "17-1-Route5_SouthEntrance": 3, "18-0-Route6_NorthEntrance": 3,
-              "19-0-Route7_EastEntrance": 3, "20-0-Route8_WestEntrance": 3, "28-0-Route22_NorthEntrance": 1}
+              "3-8-CinnabarIsland": 1, "3-42-Route23": 16, "17-1-Route5_SouthEntrance": 3,
+              "18-0-Route6_NorthEntrance": 3, "19-0-Route7_EastEntrance": 3, "20-0-Route8_WestEntrance": 3,
+              "25-1-Route16_NorthEntrance_1F": 5, "26-0-Route18_EastEntrance_1F": 5, "28-0-Route22_NorthEntrance": 1}
 
 
 def test_everyTurnBackTriggerIsAWallWhileItsWhenHolds(planner, maps):
     """Each trigger that walks the player back is a wall while one of its whens holds, and ground with the vars
-    unread or its own var moved on. Planned across, the walk was undone and the same goto could be tried again."""
+    unread or its own var moved on, or on a temp var with its flag turned. Planned across, the walk was undone and the
+    same goto could be tried again. Without the Bicycle the Route 18 gate's guard shuts the way to Route 17."""
     pick = lambda cond, value: value + {0: -1, 2: 1, 5: 1}.get(cond, 0)  # a value for which the condition holds
     found = {}
     for _, name, _, _ in maps.triggers:
@@ -485,11 +488,20 @@ def test_everyTurnBackTriggerIsAWallWhileItsWhenHolds(planner, maps):
                 vars = {var: pick(cond, value) for var, cond, value in (c for c in when if len(c) == 3)}
                 maps.show(planner, flags, vars)
                 assert planner.tileData[name]["tiles"][y][x] == BLOCKED, (name, (x, y), when)
+                if len(when[0]) == 2:  # a temp var's: its one flag holds with vars unread
+                    maps.show(planner, flags ^ {when[0][0]})
+                    assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), "flag turned")
+                    continue
                 maps.show(planner, flags)
                 assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), "vars unread")
                 var, _, value = when[0]  # the trigger's own var comes first
                 maps.show(planner, flags, {**vars, var: value + 1})
                 assert planner.tileData[name]["tiles"][y][x] == ground, (name, (x, y), "var moved on")
+        toRoute17, gotBicycle = ("26-0-Route18_EastEntrance_1F", (7, 4), "3-35-Route17", (8, 159)), 0x271
+        maps.show(planner, set())
+        assert not planner.planToTile(*toRoute17, capabilities={"surf"})["found"]
+        maps.show(planner, {gotBicycle})
+        assert planner.planToTile(*toRoute17, capabilities={"surf"})["found"]
     finally:
         maps.show(planner, set())
 
