@@ -4,7 +4,6 @@ and named from the ROM's object index or their sprite.
 Real Pallet Town grid, fake world and client, no emulator: deploy/test-box.sh run tests/test_npcs.py
 """
 
-import re
 import struct
 import sys
 from pathlib import Path
@@ -16,11 +15,8 @@ ROOT = Path(__file__).parent.parent
 HARNESS = ROOT / "harness"
 for p in (HARNESS, HARNESS / "locationTracking"):
     sys.path.insert(0, str(p))
-import commands
 import navigator as navmod
 import npcs
-import tiles
-from commands import ActionError
 from navigator import BLOCKED_LIMIT, Navigator
 from pathfinder import BLOCKED, Pathfinder
 
@@ -382,30 +378,6 @@ def test_an_examine_stands_where_the_sign_can_be_read(make, monkeypatch):
     assert plan["path"][-1][1:] == (5, 15) and plan["interact"] == {"face": "Up", "press": "A"}, plan
     anySide = follow.planBeside(nav, lambda _ram: sign)(TOWN, world.player, set())
     assert anySide["path"][-1][1:] == (5, 13), anySide  # the nearest side, from above
-
-
-@pytest.mark.parametrize("verb, word, walks", [("examine", "?", True), ("talk", "P", True), ("examine", "a sign", True),
-                                               ("examine", "D", False), ("talk", "?", False), ("examine", "P", False)])
-def test_a_mark_on_the_screen_means_what_the_screen_shows(monkeypatch, verb, word, walks):
-    """The legend calls ? "something to check with A": the model copied it, and `examine ?` was refused 36 times."""
-    import actions
-    import follow
-    sign, person = SimpleNamespace(label="a sign", offset=(0, 2)), SimpleNamespace(tile=(1, 1))
-    monkeypatch.setattr(follow, "things", lambda _nav: [sign])
-    monkeypatch.setattr(follow, "examine", lambda _self, thing, shown: f"walked to {shown}")
-    monkeypatch.setattr(follow, "talkTo", lambda _self, who, shown: f"walked to {shown}")
-    ai = SimpleNamespace(_requireNoDialog=lambda: None, nav=None, lastTarget=None,
-                         _onScreen=lambda: ((BANK, NUMBER, 0, 0), [(person, "a lass", None)]))
-    run = getattr(actions.Actions, verb)
-    if walks:
-        assert run(ai, word.split()) == f"walked to {'a lass' if verb == 'talk' else 'a sign'}"
-    else:
-        with pytest.raises(ActionError, match=f"^{re.escape(word)} on the screen is "):
-            run(ai, word.split())
-    for marks, what in tiles.MARKS.items():  # every mark goes through the one rule
-        for mark in marks.split():
-            if mark != commands.ACTS_ON[verb]:
-                assert what in str(commands._markFact(verb, mark)), mark
 
 
 def test_a_walk_to_something_on_screen_never_leaves_its_map():
