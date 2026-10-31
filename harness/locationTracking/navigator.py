@@ -916,6 +916,7 @@ class Navigator:
         blocked = 0
         refused = None  # the last step refused once, retried before it is learned
         pushFails = 0
+        stepFrom = None  # the RAM position the last step left, while that step is what brought us here
         # Field-move capabilities come from the bag, which POSITION doesn't
         # carry and which can't change while we're walking, so pay for the full
         # GAME_STATE once here instead of on every step.
@@ -1001,6 +1002,7 @@ class Navigator:
                 if self._enterWarp(curMap, curTile, path[1][0]):
                     steps += 1
                     blocked = 0
+                    stepFrom = None
                     continue
                 return self._result(
                     "stuck", description, steps,
@@ -1039,11 +1041,16 @@ class Navigator:
                         "reached target and pressed A. If a text box opened, "
                         "keep pressing A until it is gone - the conversation is "
                         "not finished yet")
+                if stepFrom and rommaps.need().firesOnStep(curMap, curTile) and self._awaitDoor(stepFrom):
+                    led = (self.locate() or {}).get('mapName', 'another map')
+                    return self._result("stuck", description, steps,
+                                        f"the warp at {curMap} {curTile} fired and led to {led}, so the walk did not stay there")
                 return self._result("arrived", description, steps, "reached target")
 
             # Take exactly one step, then let the next pass re-observe.
             outcome = self._step(plan['directions'][0])
             steps += 1
+            stepFrom = ram if outcome == 'moved' else None
             if outcome == 'moved' and self._slides(curMap, curTile, plan['directions'][0]):
                 self._awaitRest()
             if outcome == 'blocked':

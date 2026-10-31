@@ -663,7 +663,7 @@ class RomMaps:
         for i, warp in enumerate(tiles.mapEvents(self.rom, bank, number)["warps"]):
             x, y = warp["tile"]
             if land := self._landing(bank, number, i):  # any warp into this map naming warp i leaves the player here
-                self.landings.add((name, *land))
+                self.landings |= {(name, *land), (name, *self._walkedOn((bank, number), land))}
             if (kind := _warpType(layout[(x, y)][1])) is not None:
                 grid[y][x] = kind
                 self.warpTiles.add((name, x, y))
@@ -987,22 +987,24 @@ class RomMaps:
         return tile
 
     def _landing(self, bank, number, warpId):
-        """The RAM tile a warp into this map leaves you on: off the doorstep for a door, else the warp tile."""
+        """The RAM tile a warp into this map names, which _walkedOn may leave at once."""
         warps = tiles.mapEvents(self.rom, bank, number)["warps"]
-        if warpId >= len(warps):
-            return None
-        x, y = warps[warpId]["tile"]
-        return (x, y + 1) if tiles._layout(self.rom, bank, number)[(x, y)][1] == DOOR else (x, y)
+        return tuple(warps[warpId]["tile"]) if warpId < len(warps) else None
 
     def _walkedOn(self, to, landing):
-        """Where the player stands once a warp onto `landing` ends: a cave door walks them a tile south whichever
-        way the warp was pressed (GetAdjustedInitialDirection), unless that tile is shut. Aimed at the door
-        itself, a walk stepped back through it."""
+        """Where the player stands once a warp onto `landing` ends: a door walks them out a tile south, and a cave
+        door does whichever way the warp was pressed (GetAdjustedInitialDirection), unless that tile is shut. Aimed
+        at the door itself, a walk stepped back through it."""
         layout = tiles._layout(self.rom, *to)
         x, y = landing
-        if layout[x, y][1] == CAVE_DOOR and layout.get((x, y + 1), (1, 0))[0] == 0:
+        if layout[x, y][1] == DOOR or layout[x, y][1] == CAVE_DOOR and layout.get((x, y + 1), (1, 0))[0] == 0:
             return x, y + 1
         return landing
+
+    def firesOnStep(self, name, tile) -> bool:
+        """Whether a step onto this tile fires a warp: the map changes only after the step has ended."""
+        return (name, *tile) in self.warpTiles and any(
+            b == DOOR or b in STEP_ON for b in self._warpBehaviours(*self.maps[name], tile))
 
     def _connections(self, bank, number) -> list:
         """Warps and edges as upstream's connections. fromTile is where the walk ends; "press" is the

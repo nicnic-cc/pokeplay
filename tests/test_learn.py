@@ -78,7 +78,7 @@ def test_the_first_step_out_of_a_door_is_not_learned_as_a_wall():
     n = Navigator()
     try:
         gametime.sleep(n.client, 0.5)
-        result = n.goToTile("3-6-CeladonCity", (39, 20))
+        result = n.goToTile("3-6-CeladonCity", (39, 21))
         assert result["status"] == "arrived", result
     finally:
         if n.client is not None:

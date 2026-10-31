@@ -501,13 +501,13 @@ def test_onlyTheMapYouCameFromIsMarkedAsTheWayYouCameIn(planner):
 
 
 def test_aPartOfTheMapYouCameFromThatTheEntryDoesNotLandInIsNotMarked(planner):
-    """On Rocket Hideout B1F, down from B2F's northeast part, the line to B2F's southeast part was marked too: its
-    walk leaves by the entry, then crosses B2F."""
-    curMap, fromMap = "1-42-RocketHideout_B1F", "1-43-RocketHideout_B2F"
+    """On Silph Co 5F, down from 6F's northeast part, the line to 6F's northwest part must not be marked: its walk
+    leaves by the entry, then crosses 6F."""
+    curMap, fromMap = "1-51-SilphCo_5F", "1-52-SilphCo_6F"
     ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(
         pf=planner, inferCapabilities=lambda _s: set(), warpStack=[],
-        cameIn={"map": curMap, "tile": (17, 2), "from": fromMap, "left": (28, 3)})))
+        cameIn={"map": curMap, "tile": (30, 2), "from": fromMap, "left": (26, 2)})))
     with contextlib.redirect_stdout(io.StringIO()):
-        found = player_ai.PlayerAI._exits(ai, {"mapName": curMap, "tile": (17, 2)}, {}, [])
+        found = player_ai.PlayerAI._exits(ai, {"mapName": curMap, "tile": (30, 2)}, {}, [])
     player_ai.PlayerAI._markWayBack(ai, found, curMap, set())
-    assert {e["name"] for e in found if e.get("back")} == {"Rocket Hideout B 2F, northeast part"}
+    assert {e["name"] for e in found if e.get("back")} == {"Silph Co 6F, northeast part"}
