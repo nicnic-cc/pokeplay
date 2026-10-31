@@ -54,9 +54,10 @@ implicit `all`.
 
 Alongside `done`, an objective may carry:
 
-  skip_if   durable proof that it is already behind you, used only when the
-            harness works out where an existing save has got to. See
-            Objective.looksPast for why both exist.
+  skip_if   durable proof that it is already behind you, used when the harness
+            works out where an existing save has got to, and in play by an
+            objective whose `done` is only a map. See Objective.looksPast for
+            why both exist and Objective.isDone for that one kind.
   places    {"hide": [names or categories], "reason": "..."} - destinations to
             keep off the menu while this objective is current, and what to say
             when the player asks for one anyway. See Objective.hides.
@@ -591,16 +592,18 @@ class Objective:
         return self.completion or describeCondition(self.done)
 
     def isDone(self, ctx: Context) -> bool:
-        return isSatisfied(self.done, ctx)
+        """A `done` that is only a map also ends on skip_if: that place reached before the objective came up would
+        send the player back. Any other skip_if may hold with the goal still wanted (beat-misty's S.S. Ticket)."""
+        return isSatisfied(self.done, ctx) or (set(self.done) == {"map"} and isSatisfied(self.skipIf, ctx))
 
     def looksPast(self, ctx: Context) -> bool:
-        """Done, or evidently long since done - used only when catching up.
+        """Done, or evidently long since done - the test when catching up.
 
         Plenty of good completion conditions are transient: "you are standing in
         Oak's lab" is exactly right when you're walking there and false again an
         hour later. `skip_if` is the durable proof that the objective is behind
-        you (you own a Pokemon, you have the Town Map), and it is only consulted
-        when working out where a save has got to, never during play.
+        you (you own a Pokemon, you have the Town Map). During play isDone alone
+        decides, and it reads skip_if only for a `done` that is only a map.
         """
         return self.isDone(ctx) or isSatisfied(self.skipIf, ctx)
 
