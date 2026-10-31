@@ -116,18 +116,39 @@ class Thing:
     faces: tuple | None      # the turns that read it, None for any
 
 
-def signs(ram) -> list[tuple[str, tuple[int, int], tuple | None]]:
-    """(label, RAM tile, faces) for each of the map's signs on screen: map events A reads (signs, bookshelves, a
-    PC), named by tiles.signWords, hidden items left out."""
+def _blocks(doors: set) -> dict:
+    """tile -> every tile of the door it belongs to, touching tiles being one door."""
+    out = {}
+    for tile in sorted(doors):
+        if tile in out:
+            continue
+        block, stack = set(), [tile]
+        while stack:
+            x, y = stack.pop()
+            block.add((x, y))
+            stack += [t for t in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)) if t in doors and t not in block]
+        out |= dict.fromkeys(block, tuple(sorted(block)))
+    return out
+
+
+def signs(ram) -> list[tuple[str, tuple[int, int], tuple | None, tuple]]:
+    """(label, RAM tile, faces, tiles) for each of the map's signs on screen: map events A reads (signs, bookshelves,
+    a PC), named by tiles.signWords, hidden items left out. A door drawn over several tiles is one thing, a player
+    sees one door, at its nearest tile. Only doors: Vermilion Gym's cans are each their own (2026-10-26, user)."""
     maps = rommaps.load()
     if maps is None or ram is None:
         return []
-    words, out = tiles.signWords(maps.rom, ram[0], ram[1]), []
-    for sign in tiles.mapEvents(maps.rom, ram[0], ram[1])["signs"]:
+    events = tiles.mapEvents(maps.rom, ram[0], ram[1])["signs"]
+    words = tiles.signWords(maps.rom, ram[0], ram[1])
+    blocks = _blocks({sign["tile"] for sign in events if words[sign["tile"]] == "door"})
+    seen = lambda t: abs(t[0] - ram[2]) <= npcs.SEEN_X and -npcs.SEEN_UP <= t[1] - ram[3] <= npcs.SEEN_DOWN
+    away = lambda t: (abs(t[0] - ram[2]) + abs(t[1] - ram[3]), t)
+    out = []
+    for sign in events:
         x, y = sign["tile"]
-        if not (abs(x - ram[2]) <= npcs.SEEN_X and -npcs.SEEN_UP <= y - ram[3] <= npcs.SEEN_DOWN):
-            continue
-        out.append((_withArticle(words[x, y]), (x, y), (sign["facing"],) if sign["facing"] else None))
+        block = blocks.get((x, y), ((x, y),))
+        if seen((x, y)) and (x, y) == min(filter(seen, block), key=away):
+            out.append((_withArticle(words[x, y]), (x, y), (sign["facing"],) if sign["facing"] else None, block))
     return out
 
 
@@ -143,7 +164,7 @@ def things(nav) -> list[Thing]:
     if ram is None:
         return []
     found = [(npcs.THINGS[p.gfx], p.tile, p.localId, None) for p in npcs.read(nav.client, ram) if npcs.isThing(p)]
-    found += [(label, tile, None, faces) for label, tile, faces in signs(ram)]
+    found += [(label, tile, None, faces) for label, tile, faces, _ in signs(ram)]
     out = [Thing(label, tile, (tile[0] - ram[2], tile[1] - ram[3]), abs(tile[0] - ram[2]) + abs(tile[1] - ram[3]),
                  localId, faces) for label, tile, localId, faces in found]
     return sorted(out, key=lambda t: t.distance)

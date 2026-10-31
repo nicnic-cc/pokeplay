@@ -397,11 +397,35 @@ def test_a_walk_to_something_on_screen_never_leaves_its_map():
     maps.show(PF, set())
 
 
+def test_a_door_block_is_one_thing_and_one_read_covers_it(monkeypatch):
+    """Silph Co 5F's door by the pad is 2 by 2: as four lines one was always not looked at yet. Only doors merge."""
+    import follow
+    import rommaps
+    import tiles
+    maps = rommaps.need()
+    fifth = maps.maps["1-51-SilphCo_5F"]
+    pad = (*fifth, 10, 20)
+    found = follow.signs(pad)
+    doors = [s for s in found if s[1] in {(7, 18), (8, 18), (7, 19), (8, 19)}]
+    assert len(doors) == 1 and set(doors[0][3]) == {(7, 18), (8, 18), (7, 19), (8, 19)}, found
+    monkeypatch.setattr(npcs, "playerFacing", lambda _client: "Up")
+    looked = npcs.Looked()
+    looked.check(None, [], found, (*fifth, 7, 20))  # faces (7, 19), not the tile the line names
+    assert {("sign", t) for t in doors[0][3]} <= looked.ids((*fifth, 7, 20))
+    for (bank, number) in maps.maps.values():
+        events = tiles.mapEvents(maps.rom, bank, number)["signs"]
+        words = tiles.signWords(maps.rom, bank, number)
+        blocks = follow._blocks({e["tile"] for e in events if words[e["tile"]] == "door"})
+        assert all(words[t] == "door" for block in blocks.values() for t in block)
+        others = {e["tile"] for e in events if words[e["tile"]] != "door"}
+        assert not others & set(blocks), (bank, number)
+
+
 def test_signs_on_screen_are_read_from_the_rom_and_listed_as_things():
     import follow
     ram = (BANK, NUMBER, 5, 10)
     found = follow.signs(ram)
-    assert [(label, faces) for label, _, faces in found] == [("a sign", None)] * 3, found
+    assert [(label, faces) for label, _, faces, _ in found] == [("a sign", None)] * 3, found
     assert follow.signs((BANK, NUMBER, 5, 40)) == []  # off screen
     block = npcs.report([], ram, signs=found)
     assert block.startswith("THINGS NEAR YOU  (to look at one: examine <thing>)") and block.count("- a sign,") == 3

@@ -271,10 +271,13 @@ class Looked:
         thing = next((p for p in people if isThing(p) and p.tile == tile), None)
         if thing is not None:
             self.ids(ram).add(("object", thing.localId))
-        elif any(t == tile and (faces is None or facing in faces) for _, t, faces in signs):
-            self.ids(ram).add(("sign", tile))
         else:
-            return
+            read = next(((t, *block) for _, t, faces, *block in signs
+                         if tile in (block[0] if block else (t,)) and (faces is None or facing in faces)), None)
+            if read is None:
+                return
+            for t in read[1] if read[1:] else read[:1]:  # one read covers a whole door (follow.signs)
+                self.ids(ram).add(("sign", t))
         self._save()
 
 
