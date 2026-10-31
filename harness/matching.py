@@ -178,6 +178,17 @@ def _parts(pf, mapName: str, landings: list, caps) -> list:
     return parts
 
 
+def _cutOff(pf, mapName: str, tile: tuple, caps) -> list:
+    """The landings on mapName that reach ground no walk from `tile` does. A landing's own reach decides: every walk
+    sees a pad as a wall, and the corridor past a one-way pad is walked only from the pad."""
+    mine = pf._reachableFrom(mapName, tile, caps)
+    if mine is None:
+        return []
+    landings = {tuple(c["toTile"]) for conns in pf.connections.values() for c in conns
+                if c.get("toMap") == mapName and c.get("toTile")}
+    return sorted(t for t in landings if (pf._reachableFrom(mapName, t, caps) or mine) - mine - {t})
+
+
 def _compass(width: int, height: int, tile: tuple) -> str:
     """The ninth of a map `tile` is in, as one word: 'north', 'southeast', 'middle'."""
     col, row = tile

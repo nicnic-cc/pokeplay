@@ -1,12 +1,17 @@
 """An arrival counts for an exit line when it is in the part of the map the line lands in (_markTaken), on every map.
+A landing on the map you stand on that reaches ground no walk from your tile does has a line of its own (_exits).
 
 The line's tile is a warp landing, which can be a wall in the planner's grid (a cave mouth, a ladder): no walk from
 the tile the player stands on after the game walks them off it reaches it, so a test that needs both ways found them
 apart. Reads only the ROM: deploy/test-box.sh run tests/test_exit_parts.py
 """
 
+import contextlib
+import io
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
@@ -19,7 +24,7 @@ from pathfinder import DIRECTIONS, LEDGE_HOP_DIRECTION, RETURN_TARGET, WALKABLE_
 
 SAME = player_ai.PlayerAI._inPart
 CAPS = (frozenset(), frozenset({"cut", "surf", "strength", "rocksmash"}))
-ROUTE_10, ROCKET_B1F = "3-28-Route10", "1-42-RocketHideout_B1F"
+ROUTE_10, ROCKET_B1F, SILPH_5F = "3-28-Route10", "1-42-RocketHideout_B1F", "1-51-SilphCo_5F"
 
 
 @pytest.fixture(scope="module")
@@ -57,9 +62,16 @@ def _joined(pf, name, a, b, caps) -> bool:
                for x in _stand(pf, name, a, caps) for y in _stand(pf, name, b, caps))
 
 
+def _twoSided(pf, name, tile, caps) -> bool:
+    """A pad or ladder between two grounds no walk joins: the player stays on it, so neither ground is its part."""
+    beside = _beside(pf, name, tile, caps)
+    return any(b not in (pf._reachableFrom(name, a, caps) or ()) for a in beside for b in beside)
+
+
 def test_the_landing_and_the_tiles_beside_it_are_its_part(pf):
     wrong = [(name, tile, near, bool(caps))
              for caps in CAPS for name, landings in _landings(pf).items() for tile in landings
+             if not _twoSided(pf, name, tile, caps)
              for near in _stand(pf, name, tile, caps) if not SAME(pf, name, near, tile, caps)]
     assert not wrong, f"{len(wrong)} arrivals beside a landing left out of its part: {wrong[:8]}"
 
@@ -118,3 +130,48 @@ def test_route_10_and_rocket_hideout_b1f_keep_their_parts_apart(pf):
         for a, b in apart:
             assert not any(SAME(pf, name, near, b, none) for near in _stand(pf, name, a, none)), (name, a, b)
             assert not any(SAME(pf, name, near, a, none) for near in _stand(pf, name, b, none)), (name, a, b)
+
+
+def _ownLines(pf, name, tile) -> list:
+    """The lines _exits gives for parts of the map the player stands on."""
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(
+        pf=pf, inferCapabilities=lambda _s: set(), warpStack=[], cameIn=None)))
+    with contextlib.redirect_stdout(io.StringIO()):
+        return [e for e in player_ai.PlayerAI._exits(ai, {"mapName": name, "tile": tile}, {}, []) if e["map"] == name]
+
+
+def test_every_landing_past_the_players_walk_has_a_line(pf):
+    """Silph Co 5F's corridor to the Card Key is entered only by landing on the pad at (10, 20): every map, from where
+    a landing leaves the player, and a pad the walk has on both sides gets no line."""
+    none, checked, wrong = frozenset(), 0, []
+    for name, landings in _landings(pf).items():
+        grid = pf.tileData[name]["tiles"]
+        start = next((t for t in landings if grid[t[1]][t[0]] in WALKABLE_TYPES), None)
+        if start is None:
+            continue
+        lines = _ownLines(pf, name, start)
+        mine = pf._reachableFrom(name, start, none)
+        for tile in landings:
+            past = pf._reachableFrom(name, tile, none) - mine - {tile}
+            listed = any(tile == e["tile"] or player_ai._parts(pf, name, [tile, e["tile"]], none)[0] == [tile, e["tile"]]
+                         for e in lines)
+            with contextlib.redirect_stdout(io.StringIO()):
+                routed = pf.planToTiles(name, start, name, [tile], capabilities=none, warpStack=[])["found"]
+            if past and routed:
+                checked += 1
+                if not listed:
+                    wrong.append((name, start, tile))
+    assert checked > 100
+    assert not wrong, f"{len(wrong)} of {checked} landings past the walk have no line: {wrong[:8]}"
+    lines = _ownLines(pf, SILPH_5F, (29, 2))
+    assert all(e["part"] for e in lines)
+    assert (10, 20) in [e["tile"] for e in lines]
+    assert not {(15, 7), (33, 5)} & {e["tile"] for e in lines}  # pads with the walk's ground on every side
+
+
+def test_a_pad_between_two_grounds_is_not_their_part(pf):
+    """Silph Co 5F's pad line read "taken 1 time" with no arrival on it: its tile borrowed the corridor beside it."""
+    none, pad = frozenset(), (10, 20)
+    assert not SAME(pf, SILPH_5F, (29, 2), pad, none)
+    assert not SAME(pf, SILPH_5F, (10, 19), pad, none)
+    assert SAME(pf, SILPH_5F, pad, pad, none)

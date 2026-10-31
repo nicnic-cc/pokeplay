@@ -226,6 +226,7 @@ from matching import (
     ORDINALS,  # noqa: F401
     _bestMatch,
     _compass,  # noqa: F401
+    _cutOff,
     _fromPlayer,  # noqa: F401
     _menuWords,  # noqa: F401
     _nameParts,
@@ -842,6 +843,8 @@ class PlayerAI:
             # observe() is the navigator's own fix, from RAM alone: None on a
             # map the tracker doesn't know.
             obs.fix, _pos = self.nav.observe()
+            if obs.fix and obs.visited is not None:  # newer than takeEntered: a line to a part of this map has been there
+                obs.visited.add(mapKey(obs.fix["mapName"]))
             obs.lostOnMap = self._lostOnMap(obs.fix)
             if (obs.fix is not None and self.cfg.showDestinations
                     and not obs._screenCovered()):
@@ -1043,6 +1046,8 @@ class PlayerAI:
                 # Every landing counts: a long edge lands on many tiles, and
                 # when the first had no route Cerulean never offered Route 24.
                 candidates.setdefault(toMap, []).append(tuple(landing))
+        if cutOff := _cutOff(pf, curMap, curTile, caps):
+            candidates[curMap] = cutOff
 
         results = []
         sink = io.StringIO()
@@ -1067,9 +1072,10 @@ class PlayerAI:
                     "via": (tuple(path[cross - 1][1:]), path[cross][0], tuple(path[cross][1:])) if cross else None,
                 })
             found = [e for e in entries if e["found"]]
-            if len(found) > 1:
+            here = target == curMap  # `goto` of the map you stand on goes nowhere, so even one line is a part
+            if len(found) > 1 or found and here:
                 _nameParts(pf, found)
-            results += found or entries[:1]
+            results += found or ([] if here else entries[:1])
         return results
 
     def _markWayBack(self, found: list, curMap: str, caps) -> None:
@@ -1106,6 +1112,9 @@ class PlayerAI:
             near = [(tile[0] + dx, tile[1] + dy) for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))]
             beside = [n for n in near if reach is not None and n in reach]
             if any(tile in (pf._reachableFrom(mapName, n, caps) or ()) for n in beside):
+                return [tile]
+            # a pad between two grounds that no walk joins: the player stays on it, and neither ground is its part
+            if any(b not in (pf._reachableFrom(mapName, a, caps) or ()) for a in beside for b in beside):
                 return [tile]
             return [tile, *beside]
 
