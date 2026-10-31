@@ -388,7 +388,7 @@
       "id": "get-card-key",
       "title": "Find the Card Key in Silph Co.",
       "detail": "Team Rocket has taken over Silph Co., the tall building in the middle of Saffron City. Locked doors on its floors open only with the Card Key, which lies on the fifth floor. Some floors have warp tiles that carry you elsewhere in the building.",
-      "hint": "Heal first. On each floor, `goto` the floor above when it shows in the list, up to 5F. Then `examine` the Card Key once it is on screen.",
+      "hint": "From Fuchsia City to Saffron City, take the step after the map you stand on: `goto Route 15`, `goto Route 14`, `goto Route 13`, `goto Route 12`, `goto Lavender Town`, `goto Route 8`, `goto Route 8 West Entrance`, `goto Saffron City`. Heal there first. On each floor of Silph Co., `goto` the floor above when it shows in the list, up to 5F. Then `examine` the Card Key once it is on screen.",
       "completion": "you are carrying the CARD KEY",
       "done": { "has": "CARD KEY" },
       "skip_if": { "flag": "TRAINER_BOSS_GIOVANNI_2" }
