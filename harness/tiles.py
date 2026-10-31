@@ -589,9 +589,10 @@ def openRuns(ram: tuple, people=(), rom: bytes | None = None) -> dict:
     return runs
 
 
-def screenMap(ram: tuple, people=(), rom: bytes | None = None) -> str:
+def screenMap(ram: tuple, people=(), rom: bytes | None = None, read=()) -> str:
     """The tiles the screen shows around the player as characters, with a legend of the marks used;
-    empty if the position can't be trusted. people are RAM (x, y) tiles. Off this map's layout is blank."""
+    empty if the position can't be trusted. people are RAM (x, y) tiles. Off this map's layout is blank.
+    read are signs looked at on this visit: a ? is "something to check", and the model re-read one 7 times in 20 turns."""
     layout = _trusted(ram, rom)
     if not layout:
         return ""
@@ -602,8 +603,9 @@ def screenMap(ram: tuple, people=(), rom: bytes | None = None) -> str:
         row = []
         for x in range(px - SEEN_X, px + SEEN_X + 1):
             tile = layout.get((x, y))
+            mark = "" if tile is None else _mark(tile[0], tile[1], (x, y) in signs)
             row.append("@" if (x, y) == (px, py) else "P" if (x, y) in people else
-                       " " if tile is None else _mark(tile[0], tile[1], (x, y) in signs))
+                       " " if tile is None else "#" if mark == "?" and (x, y) in read else mark)
         rows.append(" ".join(row).rstrip())
     used = set("".join(rows))
     legend = "  ".join(f"{m} {what}" for m, what in MARKS.items() if used & set(m.split()))

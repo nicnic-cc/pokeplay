@@ -69,6 +69,9 @@ def test_screenMapShowsTheLedgeAbove(rom):
     assert west.endswith("?") and "." in west     # the sign ends the ledge, open ground past it
     assert marks[me[0] + 1][me[1] + 2] == "P" and "v ^ < > ledge" in legend
     assert screenMap((3, 19, 9, 31), (), rom) == ""  # standing on the sign: not trusted
+    _, *rows, _ = screenMap((3, 19, 9, 32), (), rom).split("\n")
+    _, *after, _ = screenMap((3, 19, 9, 32), (), rom, read={(9, 31)}).split("\n")
+    assert rows[3].split(" ")[7] == "?" and after[3].split(" ")[7] == "#"  # a sign read on this visit is no longer one to check
 
 
 def test_everyTypeTheGameUsesIsNamed(rom):
