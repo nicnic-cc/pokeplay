@@ -19,7 +19,9 @@ pytestmark = pytest.mark.noemu
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking")]
+import matching
 import player_ai
+import tiles
 from pathfinder import DIRECTIONS, LEDGE_HOP_DIRECTION, RETURN_TARGET, WALKABLE_TYPES, Pathfinder
 
 SAME = player_ai.PlayerAI._inPart
@@ -175,3 +177,23 @@ def test_a_pad_between_two_grounds_is_not_their_part(pf):
     assert not SAME(pf, SILPH_5F, (29, 2), pad, none)
     assert not SAME(pf, SILPH_5F, (10, 19), pad, none)
     assert SAME(pf, SILPH_5F, pad, pad, none)
+
+
+def test_open_ground_is_the_largest_patch_on_screen_not_walked():
+    """Silph Co 5F's pad: with the way north walked, the line runs east along the corridor below it."""
+    pf = Pathfinder()
+    none, pad = frozenset(), (10, 20)
+    reach = pf._reachableFrom(SILPH_5F, pad, none) or frozenset()
+    north = {t for t in reach if t[1] <= 19}
+    end = matching._openGround(pf, SILPH_5F, pad, none, north)
+    assert end is not None and end[0] > pad[0] and end[1] >= 20, end
+    assert matching._heading(pad, end).endswith("east")
+    assert matching._openGround(pf, SILPH_5F, pad, none, set(reach)) is None
+    wrong = []
+    for name, landings in _landings(pf).items():
+        for tile in landings:
+            found = matching._openGround(pf, name, tile, none, set())
+            near = found and abs(found[0] - tile[0]) <= tiles.SEEN_X and -tiles.SEEN_UP <= found[1] - tile[1] <= tiles.SEEN_DOWN
+            if found and (not near or found not in (pf._reachableFrom(name, tile, none) or ()) or not matching._heading(tile, found)):
+                wrong.append((name, tile, found))
+    assert not wrong, f"{len(wrong)} lines off screen or out of reach: {wrong[:6]}"

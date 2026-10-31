@@ -189,6 +189,34 @@ def _cutOff(pf, mapName: str, tile: tuple, caps) -> list:
     return sorted(t for t in landings if (pf._reachableFrom(mapName, t, caps) or mine) - mine - {t})
 
 
+def _openGround(pf, mapName: str, tile: tuple, caps, walked: set) -> tuple | None:
+    """The far end of the largest patch of ground on screen a walk reaches and `walked` leaves out, or None. The
+    model plays from PLACES, so ground a player would just walk into went untouched on the screen text."""
+    near = {t for t in pf._reachableFrom(mapName, tile, caps) or ()
+            if abs(t[0] - tile[0]) <= tiles.SEEN_X and -tiles.SEEN_UP <= t[1] - tile[1] <= tiles.SEEN_DOWN}
+    fresh, best = near - walked - {tile}, set()
+    while fresh:
+        patch, stack = set(), [fresh.pop()]
+        while stack:
+            x, y = stack.pop()
+            patch.add((x, y))
+            joined = fresh & {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)}
+            fresh -= joined
+            stack += joined
+        best = max(best, patch, key=len)
+    if len(best) < MIN_GROUND:
+        return None
+    return max(sorted(best), key=lambda t: abs(t[0] - tile[0]) + abs(t[1] - tile[1]))
+
+
+def _heading(tile: tuple, to: tuple) -> str:
+    """Which way `to` lies from `tile`, as one word: 'east', 'southwest'."""
+    dx, dy = to[0] - tile[0], to[1] - tile[1]
+    ns = "north" if dy < -(abs(dx) // 2) else "south" if dy > abs(dx) // 2 else ""
+    ew = "west" if dx < -(abs(dy) // 2) else "east" if dx > abs(dy) // 2 else ""
+    return ns + ew
+
+
 def _compass(width: int, height: int, tile: tuple) -> str:
     """The ninth of a map `tile` is in, as one word: 'north', 'southeast', 'middle'."""
     col, row = tile
@@ -211,4 +239,5 @@ def _nameParts(pf, entries: list) -> None:
         e["name"], e["part"] = f"{e['name']}, {word} part", True
 
 
+MIN_GROUND = 3  # tiles: a smaller patch is only the edge of a path already walked (a guess)
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")

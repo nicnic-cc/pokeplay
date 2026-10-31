@@ -34,8 +34,8 @@ and walk there. Trying the same step again never works. Turn back only when
 the map shows no way past.
 
 When you must find something and the places listed have not shown it, walk
-ground you have not walked yet with `move`. A sign you have read says the same
-thing again.
+ground you have not walked yet. Use an `open ground` line or `move`. A sign you
+have read says the same thing again.
 
 An item ball a short walk away is worth the detour: it is free, and the
 objective will still be there afterwards. When the places list shows an [item]

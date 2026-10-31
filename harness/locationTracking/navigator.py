@@ -37,6 +37,7 @@ import os
 import struct
 import sys
 import time
+from collections import defaultdict
 from typing import NamedTuple
 
 import boulders
@@ -211,6 +212,7 @@ class Navigator:
         self.cameIn = None
         # Every map a fix landed on since the walkthrough last took them (takeEntered): one command can cross a town.
         self.entered: list[Entered] = []
+        self.walked = defaultdict(set)  # (bank, number) -> RAM tiles stepped on: a player remembers where they have been
         # (map, tile) -> direction that crosses it: each ROM warp's press, else _enterWarp guesses it
         self._warpEntry = {(name, tuple(c["fromTile"])): c["press"]
                            for name, conns in self.pf.connections.items() for c in conns if "press" in c}
@@ -337,6 +339,7 @@ class Navigator:
         fix read as a walk in from the old map, and the places list marked an exit "the way you came in"."""
         self.warpStack, self.cameIn, self.facing, self.entered = [], None, None, []
         self._lastMap = self._lastTile = None
+        self.walked.clear()
 
     def takeEntered(self) -> list[Entered]:
         """The maps entered since the last call, emptied."""
@@ -525,6 +528,8 @@ class Navigator:
         # Waiting here is not a cost. Without it every second step spends
         # STEP_SETTLE - a full second - proving a wall that was never
         # there, which is four times longer than the wait it replaces.
+        for bank, number, x, y in (before, after):
+            self.walked[bank, number].add((x, y))
         gametime.sleep(self.client, STEP_ANIMATION)
         if after[:2] != before[:2]:
             # Crossed onto another map. The id flips at the start of the
