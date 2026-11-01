@@ -316,16 +316,17 @@ def _lookedMark(looked, key) -> str:
     return "" if looked is None else LOOKED if key in looked else NOT_LOOKED
 
 
-def report(people, ram, names=None, talked=None, signs=(), looked=None) -> str:
+def report(people, ram, names=None, talked=None, signs=(), looked=None, hidden=()) -> str:
     """People within NEAR tiles of the player, nearest first, each by names[localId] and marked by whether in
     talked (local ids), then things (item balls, signs) in a block of their own, since talk skips them, each marked
-    by whether in looked (Looked keys); empty when there are none. A beaten trainer was talked to. The things block's only hint is its header's examine
+    by whether in looked (Looked keys), less those in hidden (Looked keys, follow.stranded); empty when there are none. A beaten trainer was talked to. The things block's only hint is its header's examine
     line: no line names a map or a fossil, or says a thing can be taken or opens a way (decided 2026-10-24, user)."""
     names = names or {}
     lines, things = [], []
     for label, tile, _, _, lasting in signs:  # follow.signs: no object there
         dc, dr = tile[0] - ram[2], tile[1] - ram[3]
-        if 0 < abs(dc) + abs(dr) <= NEAR and not (lasting and looked and ("sign", tile) in looked):
+        if (0 < abs(dc) + abs(dr) <= NEAR and ("sign", tile) not in hidden
+                and not (lasting and looked and ("sign", tile) in looked)):
             things.append((abs(dc) + abs(dr), f"- {label}{_lookedMark(looked, ('sign', tile))}, {_offset(dc, dr)}"))
     for p in people:
         dc, dr = p.tile[0] - ram[2], p.tile[1] - ram[3]
@@ -338,6 +339,8 @@ def report(people, ram, names=None, talked=None, signs=(), looked=None) -> str:
         if talked is not None and not isThing(p) and not name.endswith("(beaten)"):
             name += TALKED if p.localId in talked else NOT_YET
         if isThing(p):
+            if ("object", p.localId) in hidden:
+                continue
             things.append((dist, f"- {name}{_lookedMark(looked, ('object', p.localId))}, {_offset(dc, dr)}"))
         else:
             lines.append((dist, f"- {name}, {_offset(dc, dr)}, facing {'you' if faces else p.facing.lower()}"))

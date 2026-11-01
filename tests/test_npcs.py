@@ -397,6 +397,25 @@ def test_a_walk_to_something_on_screen_never_leaves_its_map():
     maps.show(PF, set())
 
 
+def test_a_thing_no_walk_reaches_is_not_listed(monkeypatch):
+    """Silph Co 5F's blinking lights sit behind a wall: `examine` answered no_route to them every turn (2026-11-01)."""
+    import follow
+    import rommaps
+    fifth = "1-51-SilphCo_5F"
+    maps = rommaps.need()
+    maps.show(PF, set())
+    monkeypatch.setattr(npcs, "read", lambda *_a: [])
+    nav = SimpleNamespace(pf=PF, warpStack=[], client=None)
+    for tile, lost, shown in (((15, 7), {("sign", (15, 10))}, "blinking lights"), ((29, 2), set(), "a sign")):
+        ram = (*maps.maps[fifth], *tile)
+        nav._ramPos = lambda ram=ram: ram
+        hidden = follow.stranded(nav, ram, {"mapName": fifth, "tile": tile}, set())  # the pad's lights; the floor sign
+        assert hidden == lost, hidden
+        listed = npcs.report([], ram, signs=follow.signs(ram), hidden=hidden)
+        assert (shown in listed) == (not lost), listed
+    maps.show(PF, set())
+
+
 def test_a_door_block_is_one_thing_and_one_read_covers_it(monkeypatch):
     """Silph Co 5F's door by the pad is 2 by 2: as four lines one was always not looked at yet. Only doors merge."""
     import follow

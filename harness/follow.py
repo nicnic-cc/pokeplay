@@ -162,15 +162,39 @@ def _withArticle(word: str) -> str:
     return f"{'an' if word[0] in 'aeiou' else 'a'} {word}"
 
 
-def things(nav, looked) -> list[Thing]:
-    """Things (objects with a THINGS sprite) and signs on screen, nearest first, less any sign whose read stands."""
+def stranded(nav, ram, fix, caps) -> set:
+    """Looked's keys of the things on screen with no free side a walk from the player reaches: Silph Co's blinking
+    lights sit behind a wall, and `examine` answered no_route to them, turn after turn, while THINGS listed them
+    (2026-11-01, user). The same plan `examine` runs, so the list and the command agree."""
+    if fix is None:
+        return set()
+    here, tile = fix["mapName"], tuple(fix["tile"])
+    out = set()
+    for p in npcs.read(nav.client, ram):
+        if npcs.isThing(p) and not planBeside(nav, lambda _r, p=p: p.tile)(here, tile, caps)["found"]:
+            out.add(("object", p.localId))
+    for _, at, faces, block, _ in signs(ram):
+        if not planBeside(nav, lambda _r, at=at: at, faces)(here, tile, caps)["found"]:
+            out.add(("sign", at))
+    return out
+
+
+def strandedNow(nav, ram) -> set:
+    return stranded(nav, ram, nav.locate(), nav.inferCapabilities(nav._gameState()))
+
+
+def things(nav, looked, hidden=None) -> list[Thing]:
+    """Things (objects with a THINGS sprite) and signs on screen, nearest first, less any sign whose read stands and
+    any thing in hidden (stranded; computed here when not given)."""
     ram = nav._ramPos()
     if ram is None:
         return []
     read = looked.ids(ram)
-    found = [(npcs.THINGS[p.gfx], p.tile, p.localId, None) for p in npcs.read(nav.client, ram) if npcs.isThing(p)]
+    hidden = strandedNow(nav, ram) if hidden is None else hidden
+    found = [(npcs.THINGS[p.gfx], p.tile, p.localId, None) for p in npcs.read(nav.client, ram)
+             if npcs.isThing(p) and ("object", p.localId) not in hidden]
     found += [(label, tile, None, faces) for label, tile, faces, _, lasting in signs(ram)
-              if not lasting or ("sign", tile) not in read]
+              if ("sign", tile) not in hidden and (not lasting or ("sign", tile) not in read)]
     out = [Thing(label, tile, (tile[0] - ram[2], tile[1] - ram[3]), abs(tile[0] - ram[2]) + abs(tile[1] - ram[3]),
                  localId, faces) for label, tile, localId, faces in found]
     return sorted(out, key=lambda t: t.distance)
