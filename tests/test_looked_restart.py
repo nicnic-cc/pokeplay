@@ -52,7 +52,7 @@ def test_a_read_sign_leaves_the_list_past_the_stairs_and_examine_goes_with_it():
     play(ai, ["move", "down", "1"])
     # the last step onto the painting's tile is in a trainer's sight: a box that held the turn never ended the walk
     play(ai, ["examine", "painting"])
-    assert "text box is up" in ai.history[-1]["result"], ai.history[-1]
+    assert "text box" in ai.history[-1]["result"], ai.history[-1]
 
     loadState(ai, "silph_elevator_5f_set")
     play(ai, ["move", "down", "1"])

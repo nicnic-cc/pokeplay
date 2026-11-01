@@ -11,6 +11,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).parent.parent
 for p in (ROOT / "harness", ROOT / "harness" / "locationTracking"):
     sys.path.insert(0, str(p))
+import dialog
 import npcs
 from dialog import Conversation
 
@@ -70,6 +71,12 @@ def test_text_left_from_an_earlier_box_is_not_passed_off_as_this_one():
     assert talk.heard(FakeClient(OLD)) == ""
     talk.update(obs(OLD, box=True))
     assert closeAndRead(talk, OLD) == ""
+
+
+def test_a_script_holding_the_player_with_no_box_drawn_quotes_nothing(monkeypatch):
+    """A trainer walking up runs a script, so the mode byte reads as a box up while the buffer holds the last box."""
+    monkeypatch.setattr(dialog, "boxState", lambda _client: "")
+    assert Conversation().heard(FakeClient(OLD, fieldBox=2)) == ""
 
 
 def test_a_fresh_box_with_the_words_of_the_last_one_is_told():

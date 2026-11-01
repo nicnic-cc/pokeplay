@@ -7,6 +7,7 @@ Actions keeps the words through this module: in each press result, and in a bloc
 import struct
 import time
 
+import gametime
 import menus
 
 READ_IT = ("  Boxes often say where to go or what to do next. Read what it says: "
@@ -24,6 +25,7 @@ PRINTER = 0x02020034  # sTextPrinters[0] (pokefirered struct TextPrinter): windo
 PRINTER_IDLE = PRINTER + 0x1B  # active: 0 once the box's text has printed with no wait for A
 PRINTER_SIZE = 0x24
 WAITS_FOR_A = {1, 2, 3}  # RENDER_STATE_WAIT, _CLEAR, _SCROLL_START: each waits for a button
+BOX_OPEN = 0.5    # game seconds a box may take to draw after the A that opened it (a guess: it is under 0.1 s on a sign)
 MENU_WAIT = 0.5   # game seconds a printed box may take to draw its menu; the PC's comes ~0.3 s after its text
 SAYS = "a text box is up and says: "
 SAID = " - the box said: "  # a press that read new pages
@@ -194,7 +196,13 @@ class Conversation:
         return "new"
 
     def heard(self, client) -> str:
-        """The press result when a press opened a box: what it says. "" if the game cannot say, so upstream's answer stands."""
+        """The press result when a press opened a box: what it says. "" if the game cannot say, so upstream's answer stands.
+        A locked player with no box drawn hears nothing: a trainer walking up runs a script, and FIELD_BOX reads as a box."""
+        expired = gametime.deadline(client, BOX_OPEN)
+        while boxState(client) == "" and not expired():
+            time.sleep(0.05)
+        if boxState(client) == "":
+            return ""
         text = self.read(client)
         kind = self.hear(text, self.fieldBox(client))
         if kind == "same":
