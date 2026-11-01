@@ -19,7 +19,7 @@ TOLD_TURNS = 5    # turns after the close that show the block
 SETTLE_CAP = 2.0  # game seconds (Actions._gameDeadline) a page may take to print; the nurse's YES/NO draws ~1 s after the A
 BUSY_CAP = 5.0    # game seconds an unchanged box may hide the game at work; the nurse's heal takes ~3.4 s
 # sGlobalScriptContext.mode (the context starts at 0x03000EB0): 0 stopped, 1 running bytecode, 2 waiting in a native.
-# Nonzero while a script's box is up, so it tells the box's words from an old box's in gStringVar4.
+# Nonzero while a script runs, a box up or not, so it tells a box's words from an old box's only once boxState sees one.
 FIELD_BOX = 0x03000EB1
 PRINTER = 0x02020034  # sTextPrinters[0] (pokefirered struct TextPrinter): windowId at +4, active at +0x1B, state at +0x1C
 PRINTER_IDLE = PRINTER + 0x1B  # active: 0 once the box's text has printed with no wait for A
