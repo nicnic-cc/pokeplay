@@ -38,7 +38,7 @@ import struct
 import sys
 import time
 from collections import defaultdict
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import boulders
 from locationTracker import LocationTracker
@@ -194,10 +194,10 @@ class Entered(NamedTuple):
 
 class Navigator:
     def __init__(self, host='127.0.0.1', port=54321, connect=True,
-                 pathfinder=None, tracker=None, client=None):
+                 pathfinder=None, tracker=None, client: Any = None):
         self.pf = pathfinder or Pathfinder()
         self.tracker = tracker or LocationTracker()
-        self.client = client
+        self.client: MGBAClient = client  # None only with connect=False, where no walk runs
         if self.client is None and connect:
             self.client = MGBAClient(host=host, port=port)
 

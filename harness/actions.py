@@ -8,7 +8,7 @@ import struct
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 HERE = Path(__file__).resolve().parent
 for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
@@ -362,7 +362,7 @@ class Actions:
             pages, shown = battlePages(self.client)
             if menu == "" and shown is not None and pages[shown].endswith("?"):
                 raise ActionError(f'the battle is asking "{pages[shown]}" - answer that first; {NOTHING_USED}')
-            if menu == "" and self._messageWaits(pages, shown):
+            if menu == "" and shown is not None and self._messageWaits(pages, shown):
                 if not (pages[shown] and self._pagePrinted()) and not moving():
                     continue  # the moment right after a tap, or the page still printing
                 if self.autoPresses >= AUTO_A_PRESSES or not pages[shown]:
@@ -472,7 +472,7 @@ class Actions:
     def press(self, args: list) -> str:
         if not args:
             raise ActionError("press needs a button, e.g. `press a`")
-        button = DIR_ALIASES.get(args[0].lower(), args[0]).upper()
+        button = (DIR_ALIASES.get(args[0].lower()) or args[0]).upper()
         if button not in BUTTONS:
             raise ActionError(f"{args[0]!r} is not a button; use one of "
                               f"{', '.join(b.lower() for b in BUTTONS)}")
@@ -727,7 +727,7 @@ class Actions:
             return f" - the cursor is on {moveName} in the move menu; A uses it"
         if action != wasAction and action < len(ACTION_NAMES):
             return f" - the cursor is on {ACTION_NAMES[action]}; A picks it"
-        side = EDGE_WORDS.get(before.get("pressed"))
+        side = EDGE_WORDS.get(before.get("pressed") or "")
         if side is None or after["text"] != before["text"]:
             return None
         # the battle text is the witness for which menu is up: the action prompt, or the move menu's type pane
@@ -971,8 +971,8 @@ class Actions:
             return ""
         return blockedWords(self.nav, obs.fix, obs.state, entry)
 
-    def _onScreen(self):
-        """follow.onScreen, each person named as this turn's PEOPLE NEAR YOU names them."""
+    def _onScreen(self) -> tuple[Any, list]:
+        """follow.onScreen, each person named as this turn's PEOPLE NEAR YOU names them. ram is None only with no one."""
         fix = self.observation.fix if self.observation is not None else None
         return follow.onScreen(self.nav, lambda people, ram: npcs.names(self.nav, people, ram, fix))
 
@@ -1286,8 +1286,8 @@ class Actions:
         said = (f"{result['goal']}: {result['status']} after "
                 f"{result['steps']} step(s) - {result['reason']}")
         heading = re.search(r"blocked \d+x heading (\w+)", said)
-        ram = heading and self.nav._ramPos()
-        what = ram and tiles.blockedBy(ram, heading.group(1))
+        ram = self.nav._ramPos() if heading else None
+        what = tiles.blockedBy(ram, heading.group(1)) if heading and ram else None
         return f"{said} - it {what}" if what and what != "hit something solid" else said
 
     # ---- battle -----------------------------------------------------------
@@ -2309,9 +2309,10 @@ class Actions:
         except (MGBAError, ValueError):
             return ""
         maps, beaten = rommaps.load(), self.nav.beatenTrainers()
-        if not said or maps is None or beaten is None:
+        bank, number = player.get("map_bank"), player.get("map_number")
+        if not said or maps is None or beaten is None or bank is None or number is None:
             return ""
-        intros = tiles.trainerIntros(maps.rom, player.get("map_bank"), player.get("map_number"))
+        intros = tiles.trainerIntros(maps.rom, bank, number)
         return said if any(text == said and trainer not in beaten for trainer, text in intros.items()) else ""
 
     def _battleSaidLine(self) -> str:
@@ -2351,7 +2352,7 @@ class Actions:
         if self.client is None:
             return out
         heard: list[str] = []
-        expired, quiet, last, ended = self._gameDeadline(BATTLE_WATCH), None, None, False
+        expired, quiet, last, ended = self._gameDeadline(BATTLE_WATCH), self._gameDeadline(MOVE_MENU_QUIET), None, False
         while not expired():
             try:
                 if not self.client.game_state().get("in_battle"):

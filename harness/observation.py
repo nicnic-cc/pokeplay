@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import dialog
 import menus
@@ -409,7 +409,7 @@ class Observation:
         says = [f'  The text box says: "{" ".join(self.dialogText.split())[:DIALOG_TEXT_CAP]}"'] if self.dialogText else []
         return "\n".join([
             "THE GAME IS HOLDING YOU: A MENU IS UP. YOU CANNOT WALK UNTIL IT CLOSES.",
-            f"  {menus.describe(self.menu)}",
+            f"  {menus.describe(cast(dict, self.menu))}",  # every caller tests self.menu
             *says,
             ("  `pick <line>` picks a line by its words or number, e.g. `pick 2`. Up and down move the cursor, "
             "A picks the line it is on, B backs out.")])

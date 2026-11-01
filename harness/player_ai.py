@@ -73,6 +73,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 HERE = Path(__file__).resolve().parent
 for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
@@ -293,6 +294,9 @@ from pursuit import (
     Pursuit,
     _moveKey,
 )
+
+if TYPE_CHECKING:
+    from operator_inbox import OperatorInbox
 
 # --------------------------------------------------------------------------
 # Config
@@ -628,7 +632,7 @@ class PlayerAI:
         self.nav = Navigator(client=self.client)
         self.maps = rommaps.need()
         self._lastHideFlag = self.maps.lastFlag
-        self._save: tuple = (set(), {})  # the set flags and the save's vars, as observe() last read them
+        self._save: tuple[set, dict] = (set(), {})  # the set flags and the save's vars, as observe() last read them
         self.battle = Session(data=GameData.load())
         self.roster = Roster.load()
         self.brain = Brain(cfg)
@@ -677,7 +681,7 @@ class PlayerAI:
         # Set by main() when running in `gui` mode: an operator_inbox.OperatorInbox
         # shared with the Tkinter console. None everywhere else, so run()/observe()
         # behave exactly as before when nothing is watching.
-        self.inbox = None
+        self.inbox: OperatorInbox | None = None
         self.watcher = Watcher()
         # The last report rendered in step(), so the feasibility worker can
         # judge a request against real game state without touching the mGBA
@@ -863,7 +867,7 @@ class PlayerAI:
                             if not objective.hides(e["name"], e["category"])]
                     obs.hidden = len(found) - len(kept)
                     found = kept
-                self._addOpenGround(found, obs, state)
+                self._addOpenGround(found, obs.fix, state)
                 obs.destinations = self._keepOwnExits(found, obs.fix["mapName"])
                 if objective is not None:
                     self._markTaken(obs.destinations, self.nav.inferCapabilities(state))
@@ -1159,11 +1163,11 @@ class PlayerAI:
         head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
         return head + rest[room:] + [e for e in found if not e["found"]]
 
-    def _addOpenGround(self, found: list, obs: Observation, state: dict) -> None:
+    def _addOpenGround(self, found: list, fix: dict, state: dict) -> None:
         """One line in found, before _keepOwnExits, for the ground the screen shows and the player has not walked
         (matching._openGround): added after, it pushed Route 3's last exit off the list. It names a direction and
         nothing about the objective, as PLACES never points at it."""
-        pf, name, tile = self.nav.pf, obs.fix["mapName"], tuple(obs.fix["tile"])
+        pf, name, tile = self.nav.pf, fix["mapName"], tuple(fix["tile"])
         caps = self.nav.inferCapabilities(state)
         warps = {(x, y) for n, x, y in self.maps.warpTiles if n == name}  # a step onto one would leave the ground
         end = _openGround(pf, name, tile, caps, self.nav.walked[self.maps.maps[name]] | warps)
@@ -1180,9 +1184,10 @@ class PlayerAI:
     def _markHint(self, obs: Observation, objective) -> None:
         """A fact under the hint for its maps goto would refuse now: the run asked for one such place 58 times from
         inside the Safari Zone. The hint stays, since it is right for later, and the line states the fact only."""
-        far = self.actions.hintedBeyond(obs, objective.hint) if objective is not None and objective.hint else []
+        hint = objective.hint if objective is not None else ""
+        far = self.actions.hintedBeyond(obs, hint) if hint else []
         if far:
-            line = f"  Hint: {objective.hint}"
+            line = f"  Hint: {hint}"
             obs.objectiveText = obs.objectiveText.replace(
                 line, f"{line}\n  Out of goto's range from here: {', '.join(far)}.")
 
@@ -1490,15 +1495,16 @@ class PlayerAI:
         return bool(want) and any(_norm(name) == want for name in held)
 
     def _fillBattle(self, obs: Observation, state: dict):
-        snap = Snapshot.capture(_CachedState(state))
+        snap = Snapshot.capture(cast(MGBAClient, _CachedState(state)))
         obs.battleReport = _captureText(print_matchup, self.battle, snap)
-        if not snap.ready:
+        you, foe = snap.you, snap.foe
+        if you is None or foe is None:
             return
 
         names = move_names(snap.you_raw)
         obs.moveSlots = [(name, i) for i, name in enumerate(names)]
 
-        rows = build_rows(self.battle, snap.you, snap.foe, names, snap.you_raw)
+        rows = build_rows(self.battle, you, foe, names, snap.you_raw)
         # PP is a precondition, not a tiebreak. The rows are sorted by expected
         # damage alone, so the old pick would name a move at zero PP whenever it
         # was the strongest one - and this block is the most prescriptive line
@@ -1511,7 +1517,7 @@ class PlayerAI:
             obs.recommendation = (
                 f"CALCULATOR'S PICK: {best.move.name} - highest expected damage "
                 f"of the moves you can still use ({best.expected:.0f} per turn, "
-                f"{ko_text(best, snap.foe)}, {best.accuracy:.0%} accurate). You "
+                f"{ko_text(best, foe)}, {best.accuracy:.0%} accurate). You "
                 f"do not have to take this advice, but you need a reason not to.")
             # Named rather than silently skipped: a model that can see the
             # stronger move in the table and no mention of it in the pick reads
@@ -1992,7 +1998,7 @@ def buildConfig(args) -> Config:
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    parser = argparse.ArgumentParser(description=(__doc__ or "\n").splitlines()[1])
     parser.add_argument("mode", nargs="?", default="play",
                         choices=("play", "once", "manual", "dry-run", "gui"))
     parser.add_argument("--model", default=Config.model)
