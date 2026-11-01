@@ -416,6 +416,27 @@ def test_a_thing_no_walk_reaches_is_not_listed(monkeypatch):
     maps.show(PF, set())
 
 
+def test_a_person_no_walk_reaches_is_not_listed(monkeypatch):
+    """Silph Co 11F's old man stands in the room behind the Card Key door: `talk` answered no_route every turn (2026-11-01)."""
+    import follow
+    import rommaps
+    eleventh = "1-57-SilphCo_11F"
+    maps = rommaps.need()
+    maps.show(PF, set())
+    gfx = next(iter(npcs.PEOPLE))
+    nav = SimpleNamespace(pf=PF, warpStack=[], client=None)
+    for tile, at, lost in (((9, 5), (9, 9), True), ((9, 5), (9, 4), False)):  # behind the shut door; in the hall
+        ram = (*maps.maps[eleventh], *tile)
+        nav._ramPos = lambda ram=ram: ram
+        old = npcs.Person(7, gfx, at, at, at, "Down")
+        monkeypatch.setattr(npcs, "read", lambda *_a, old=old: [old])
+        hidden = follow.stranded(nav, ram, {"mapName": eleventh, "tile": tile}, set())
+        assert (("object", 7) in hidden) == lost, hidden
+        listed = npcs.report([old], ram, hidden=hidden)
+        assert ("PEOPLE NEAR YOU" in listed) == (not lost), listed
+    maps.show(PF, set())
+
+
 def test_a_door_block_is_one_thing_and_one_read_covers_it(monkeypatch):
     """Silph Co 5F's door by the pad is 2 by 2: as four lines one was always not looked at yet. Only doors merge."""
     import follow

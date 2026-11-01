@@ -336,11 +336,11 @@ def report(people, ram, names=None, talked=None, signs=(), looked=None, hidden=(
         sx, sy = STEP.get(p.facing, (0, 0))
         faces = (sx and not dr and dc * sx < 0) or (sy and not dc and dr * sy < 0)
         name = names.get(p.localId) or THINGS.get(p.gfx) or PEOPLE.get(p.gfx, UNKNOWN)
+        if ("object", p.localId) in hidden:
+            continue
         if talked is not None and not isThing(p) and not name.endswith("(beaten)"):
             name += TALKED if p.localId in talked else NOT_YET
         if isThing(p):
-            if ("object", p.localId) in hidden:
-                continue
             things.append((dist, f"- {name}{_lookedMark(looked, ('object', p.localId))}, {_offset(dc, dr)}"))
         else:
             lines.append((dist, f"- {name}, {_offset(dc, dr)}, facing {'you' if faces else p.facing.lower()}"))
