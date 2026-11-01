@@ -3,7 +3,7 @@ __pycache__/
 .research/
 rom/
 .data/
-# save states hold game memory from the ROM: never commit them, remake with tests/make_states.py
+# save states hold game memory from the ROM: never commit them. Never wipe them either: tests/make_states.py remakes only the intro states
 tests/states/
 
 
