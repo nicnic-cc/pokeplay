@@ -76,6 +76,7 @@ from gametime import FPS
 from matching import (
     LOOSE_MATCH,
     _bestMatch,
+    _bySteps,
     _fromPlayer,
     _menuWords,
     _norm,
@@ -872,7 +873,8 @@ class Actions:
                 entry = self._intoMap(obs, named, entry)
             hit = entry and (entry["name"], entry)
         else:
-            hit = _bestMatch(name, _sharingAWord(name, [(e["name"], e) for e in destinations]), cutoff=cutoff)
+            hit = (_bestMatch(name, _sharingAWord(name, [(e["name"], e) for e in destinations]), cutoff=cutoff)
+                   or _bySteps(name, destinations, cutoff))
         if hit is not None:
             label, entry = hit
             if not entry["found"]:

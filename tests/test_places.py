@@ -367,6 +367,26 @@ def test_aHintMarksExactlyTheGotosGotoWouldRefuse(indexed):
     assert ai.hintedBeyond(obs, hint) == []
 
 
+@pytest.mark.parametrize("asked, walks", [
+    ("southeast 11", True),  # the step count copied from the left column, run turns 21135-21136
+    ("11 southeast", True),
+    ("southeast", True),
+    ("southeast 12", False),  # a number that is not that line's own count
+    ("northwest 11", False),  # a heading no line has
+])
+def test_gotoNamesTheGroundLineByHeadingAndItsStepCount(asked, walks):
+    obs = player_ai.Observation(turn=1, state={}, fix={"mapName": "Here", "tile": (0, 0)})
+    line = {"tile": (0, 0), "found": True, "interact": False, "map": "Here"}
+    obs.destinations = [{**line, "category": "ground", "name": "open ground southeast, not walked yet", "steps": 11},
+                        {**line, "category": player_ai.EXIT_CATEGORY, "name": "Elevator", "steps": 4}]
+    pf = SimpleNamespace(connections={}, objectIndex={}, getAvailableLandmarks=list)
+    walked = SimpleNamespace(goToTile=lambda *a, **k: k["label"], goTo=lambda name, **k: f"go to {name}", pf=pf)
+    reply = _gotoOn(obs, walked, asked)
+    assert reply.startswith("go to") == walks, reply
+    if walks:
+        assert "open ground southeast" in reply
+
+
 @pytest.mark.parametrize("asked", ["trash can", "gym entrance"])  # walked to RARE CANDY, GENTLEMAN TUCKER (2026-10-26)
 def test_gotoNeverGuessesANameThatSharesNoWord(indexed, asked):
     assert _goto(indexed, "9-6-VermilionCity_Gym", asked).startswith("I don't know a place called")

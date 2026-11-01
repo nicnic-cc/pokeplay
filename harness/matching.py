@@ -116,6 +116,18 @@ def _sharingAWord(asked: str, candidates: list) -> list:
     return [(label, payload) for label, payload in candidates if want & set(_tokens(label))]
 
 
+def _bySteps(asked: str, entries: list, cutoff: float = LOOSE_MATCH):
+    """The listed entry a model named with its step count: "southeast 11" for "11 steps  open ground southeast".
+    The number counts only as that entry's own count, so "Route 22" stays a name. Tried after a plain match fails."""
+    want = list(_tokens(asked))
+    for count in dict.fromkeys(t for t in want if t.isdigit()):
+        rest = " ".join(want[:want.index(count)] + want[want.index(count) + 1:])
+        pool = [(e["name"], e) for e in entries if e.get("steps") == int(count)]
+        if rest and (hit := _bestMatch(rest, _sharingAWord(rest, pool), cutoff)):
+            return hit
+    return None
+
+
 _OFFSET = re.compile(r"(\d+)\s+(up|down|left|right)\b", re.IGNORECASE)
 
 
