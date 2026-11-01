@@ -9,7 +9,9 @@ rm -f /tmp/.X99-lock  # left behind when the box restarts, and Xvfb refuses to s
 Xvfb :99 -screen 0 720x480x24 -nolisten tcp &
 sleep 1
 # videoSync: with no sound card or real display the emulator is unpaced and ran at ~2.5x speed.
-mgba-qt -f -C videoSync=1 -C savegamePath=/data -C savestatePath=/data -C screenshotPath=/data \
+# audioSync=0: on a machine with no audio device Qt cannot start its audio processor, and under audio sync the emulation thread
+# then waits for samples nobody plays and stalls after the first frames (0% CPU, the Lua server never answers). videoSync paces the game.
+mgba-qt -f -C videoSync=1 -C audioSync=0 -C savegamePath=/data -C savestatePath=/data -C screenshotPath=/data \
   --script "${SCRIPT:-/app/mGBA/mgba_server.lua}" --script /app/mGBA/savestate.lua --script /app/mGBA/textspeed.lua "$ROM" &
 
 # The Scripting window opens on top of the game; a covered window captures as black.
