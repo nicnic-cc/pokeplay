@@ -36,7 +36,7 @@ def stateCommand(line: str) -> str:
 def load(name: str):
     """Copy a test state where savestate.lua looks, load it, and let a few frames draw."""
     if not (STATES / f"{name}.ss0").exists():
-        pytest.skip(f"no tests/states/{name}.ss0: remake it with tests/make_states.py")
+        pytest.skip(f"no tests/states/{name}.ss0: tests/make_states.py remakes only the intro states, restore the rest from backup")
     BOX_STATES.mkdir(parents=True, exist_ok=True)
     shutil.copy(STATES / f"{name}.ss0", BOX_STATES / f"test_{name}.ss0")
     assert stateCommand(f"LOAD test_{name}") == "OK"
@@ -518,6 +518,7 @@ def test_a_walk_surfs_across_water(ai):
     ai.observe()
     assert "surf" in ai.nav.inferCapabilities(ai.client.game_state())
     for tile in ((21, 26), (24, 25)):
+        result = {}
         for _ in range(6):  # wild TENTACOOL swim here: flee and walk on
             result = ai.nav.goToTile("3-5-VermilionCity", tile, maxSteps=80)
             if result.get("reason") != "in battle":
