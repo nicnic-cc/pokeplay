@@ -213,19 +213,35 @@ class Looked:
     Memory, and cleared on leaving the map and on a Load: Vermilion Gym re-shuffles its switches on every entry, so a
     kept mark would steer the model off a can that may now hold one (decided 2026-10-26, user).
 
+    A sign whose read stands (follow.signs) is also held in kept by map, past leaving, until the objective changes or
+    a Load: Silph Co 5F's pad is reached only through 9F, and its door drew the model off it every time. An objective
+    bounds it because the next one may need the sign: Silph's doors open once the Card Key is in the bag.
+
     A runner restart keeps them through path: nothing in RAM counts map loads, so a mark is kept only while the map,
     the temp flags and vars (VISIT, wiped and re-set on every map load: the gym's switches are there) and a play time
-    not gone back still fit the last write."""
+    not gone back still fit the last write. kept needs only the play time."""
 
     def __init__(self, path: Path | None = None, client=None):
         self.map, self.keys = None, set()
+        self.kept, self.objective, self.restored = {}, None, False
         self.path, self.client, self.written = path, client, None
 
     def reset(self) -> None:
         self.map, self.keys = None, set()
+        self.kept, self.objective = {}, None
         self.written = None
         if self.path is not None:
             self.path.unlink(missing_ok=True)
+
+    def forObjective(self, objective) -> None:
+        if not self.restored:
+            self.restored = True
+            if (saved := self._read()) is not None:
+                self.objective = saved[0].get("objective")
+                self.kept = {tuple(map(int, name.split("-"))): {tuple(tile) for tile in tiles}
+                             for name, tiles in saved[0].get("kept", {}).items()}
+        if objective != self.objective:
+            self.kept, self.objective = {}, objective
 
     def ids(self, ram) -> set:
         if ram is None:
@@ -234,19 +250,23 @@ class Looked:
             restored = self.map is None and self._restore(ram[:2])
             self.map, self.keys = ram[:2], restored or set()
         self._save()  # the temp vars move within a visit (the gym's last can)
-        return self.keys
+        return self.keys | {("sign", tile) for tile in self.kept.get(ram[:2], ())}
 
-    def _restore(self, map_) -> set | None:
+    def _read(self) -> tuple | None:
+        """looked.json and the visit now, unless the play time has gone back."""
         if self.path is None:
             return None
         try:
-            kept = json.loads(self.path.read_text())
+            saved = json.loads(self.path.read_text())
             visit, played = visitStamp(self.client)
         except (OSError, ValueError, TypeError, AttributeError, RuntimeError, struct.error):
             return None  # RuntimeError: MGBAError
-        if tuple(kept["map"]) != map_ or kept["visit"] != visit or played < kept["played"]:
+        return None if played < saved["played"] else (saved, visit)
+
+    def _restore(self, map_) -> set | None:
+        if (saved := self._read()) is None or tuple(saved[0]["map"]) != map_ or saved[0]["visit"] != saved[1]:
             return None
-        return {(kind, tuple(key) if isinstance(key, list) else key) for kind, key in kept["keys"]}
+        return {(kind, tuple(key) if isinstance(key, list) else key) for kind, key in saved[0]["keys"]}
 
     def _save(self) -> None:
         if self.path is None or self.map is None:
@@ -255,11 +275,12 @@ class Looked:
             visit, played = visitStamp(self.client)
         except (OSError, ValueError, AttributeError, RuntimeError, struct.error):
             return
-        if (self.map, visit, self.keys) == self.written:
+        kept = {f"{bank}-{number}": sorted(tiles) for (bank, number), tiles in self.kept.items()}
+        if (self.map, visit, self.keys, kept) == self.written:
             return
-        self.path.write_text(json.dumps({"map": self.map, "visit": visit, "played": played,
-                                         "keys": sorted(self.keys, key=str)}))
-        self.written = (self.map, visit, set(self.keys))
+        self.path.write_text(json.dumps({"map": self.map, "visit": visit, "played": played, "kept": kept,
+                                         "objective": self.objective, "keys": sorted(self.keys, key=str)}))
+        self.written = (self.map, visit, set(self.keys), kept)
 
     def check(self, client, people, signs, ram) -> None:
         """Mark the thing the player faces, one step ahead, while a box is up: an object thing, else a sign read
@@ -269,15 +290,17 @@ class Looked:
         dc, dr = STEP[facing]
         tile = (ram[2] + dc, ram[3] + dr)
         thing = next((p for p in people if isThing(p) and p.tile == tile), None)
+        self.ids(ram)  # settles the visit
         if thing is not None:
-            self.ids(ram).add(("object", thing.localId))
+            self.keys.add(("object", thing.localId))
         else:
-            read = next(((t, *block) for _, t, faces, *block in signs
-                         if tile in (block[0] if block else (t,)) and (faces is None or facing in faces)), None)
+            read = next(((block, lasting) for _, _, faces, block, lasting in signs
+                         if tile in block and (faces is None or facing in faces)), None)
             if read is None:
                 return
-            for t in read[1] if read[1:] else read[:1]:  # one read covers a whole door (follow.signs)
-                self.ids(ram).add(("sign", t))
+            self.keys.update(("sign", t) for t in read[0])  # one read covers a whole door (follow.signs)
+            if read[1]:
+                self.kept.setdefault(ram[:2], set()).update(read[0])
         self._save()
 
 
@@ -300,9 +323,9 @@ def report(people, ram, names=None, talked=None, signs=(), looked=None) -> str:
     line: no line names a map or a fossil, or says a thing can be taken or opens a way (decided 2026-10-24, user)."""
     names = names or {}
     lines, things = [], []
-    for label, tile, *_ in signs:  # follow.signs: map events, not objects
+    for label, tile, _, _, lasting in signs:  # follow.signs: no object there
         dc, dr = tile[0] - ram[2], tile[1] - ram[3]
-        if 0 < abs(dc) + abs(dr) <= NEAR:
+        if 0 < abs(dc) + abs(dr) <= NEAR and not (lasting and looked and ("sign", tile) in looked):
             things.append((abs(dc) + abs(dr), f"- {label}{_lookedMark(looked, ('sign', tile))}, {_offset(dc, dr)}"))
     for p in people:
         dc, dr = p.tile[0] - ram[2], p.tile[1] - ram[3]

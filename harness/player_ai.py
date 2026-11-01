@@ -878,11 +878,13 @@ class PlayerAI:
             met = self.actions.met
             met.check(self.nav.client, self.memory, people, ram, boxDrawn)
             if ram:
+                self.actions.looked.forObjective(objective.id if objective is not None else None)
                 looked = self.actions.looked.ids(ram)
                 obs.people = npcs.report(people, ram, npcs.names(self.nav, people, ram, obs.fix),
                                          met.ids(self.memory, ram), follow.signs(ram), looked)
                 obs.screenMap = tiles.screenMap(ram, {p.tile for p in people},
                                                 read={key for kind, key in looked if kind == "sign"})
+                obs.canExamine = bool(follow.things(self.nav, self.actions.looked))
                 obs.onWarp = tiles.warpUnder(ram)
 
         if objective is not None:

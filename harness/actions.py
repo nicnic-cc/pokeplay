@@ -243,7 +243,7 @@ class Actions:
         self.battleSaid: list[str] = []
         self.autoPresses = 0  # A taps on battle pages this command
         self.met = npcs.Met()       # who the model has talked to
-        self.looked = npcs.Looked(cfg.memoriesPath.parent / "looked.json", self.client)  # on this visit
+        self.looked = npcs.Looked(cfg.memoriesPath.parent / "looked.json", self.client)
         self.boxes = dialog.Conversation()  # what boxes said
         self.names = offmap.GivenNames()    # no name given twice
 
@@ -998,7 +998,7 @@ class Actions:
     def examine(self, args: list) -> str:
         """Walk beside the nearest thing on screen, or the one named, face it and press A (follow.py)."""
         self._requireNoDialog()
-        near = follow.things(self.nav)
+        near = follow.things(self.nav, self.looked)
         if not near:
             raise ActionError("nothing on screen to examine")
         thing, words = near[0], " ".join(args)

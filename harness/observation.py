@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import dialog
 import menus
@@ -131,13 +131,14 @@ class Observation:
     balls: int = 0                      # Poke Balls in the bag, all kinds
     safari: dict | None = None          # Safari Balls and steps left in the Safari Zone (safariCounts)
     safariBattle: bool = False          # the battle's menu is BALL, BAIT, ROCK and RUN
-    learn: object = None                # move_learn.Pending, if a prompt is up
+    learn: Any = None                   # move_learn.Pending, if a prompt is up
     learnBlock: str = ""                # the ranked advice for that prompt
     teachBlock: str = ""                # teach.block: an HM nobody knows, and whom to teach it
     mapItems: list = field(default_factory=list)  # Actions.mapItems: what `bag` uses on the map
     screenMap: str = ""                 # the screen as text (tiles.screenMap), out of battle
     onWarp: dict | None = None          # the warp under @ (tiles.warpUnder), out of battle
     people: str = ""                    # PEOPLE and THINGS NEAR YOU (npcs.report), out of battle
+    canExamine: bool = True             # something on screen for `examine` (follow.things), out of battle
     toldBlock: str = ""                 # what the last closed box said (dialog.Conversation.update)
     lossBlock: str = ""                 # lossBlock: trainers lost to and not beaten since, out of battle
     marts: list = field(default_factory=list)  # [(map, rommaps.Mart)] selling now on this map and maps visited
@@ -263,6 +264,8 @@ class Observation:
     def offers(self, command: Command) -> bool:
         """Whether this turn's report offers the command: its context, a list menu for a listmenu one, switch at a
         trainer's change question, or bag on the map. Not "any" for bag: that would offer it on a naming keyboard."""
+        if command.name == "examine" and not self.canExamine:
+            return False
         return (command.context in ("any", self.context) or (command.context == "listmenu" and bool(self.menu))
                 or (self.context == "safari" and command.name in SAFARI_VERBS)
                 or (command.name == "switch" and self.changeOffer == "question")

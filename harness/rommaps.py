@@ -89,6 +89,14 @@ CONDITIONS = [operator.lt, operator.eq, operator.gt, operator.le, operator.ge, o
 NEGATION = {0: 4, 4: 0, 1: 5, 5: 1, 2: 3, 3: 2}
 TABLE_SCRIPTS = {2, 4}  # MAP_SCRIPT_ON_FRAME_TABLE, ON_WARP_INTO_MAP_TABLE: run on a var's value, not on load
 STANDING = {0, 1, 7, 8, 9, 10} | set(range(0x0D, 0x19))  # MOVEMENT_TYPE_NONE, LOOK_AROUND, FACE_*, ROTATE_*
+# For a sign's script, past SCRIPT_LEN: what a sign runs that a load script never does. Lengths from event.inc.
+SIGN_SCRIPT_LEN = {**SCRIPT_LEN, 0x3F: 8, 0x78: 5, 0x89: 3, 0x94: 3, 0x95: 4}
+TRAINER_BATTLE, BATTLE_POINTERS = 0x5C, {0: 2, 1: 3, 2: 3, 3: 1, 4: 3, 5: 2, 6: 4, 7: 3, 8: 4}  # by its type byte
+COPY_VAR, SET_OR_COPY_VAR, COMPARE_VARS, SET_FLAG, CLEAR_FLAG = 0x19, 0x1A, 0x22, 0x29, 0x2A
+TEMP_FLAGS = range(0x20)  # wiped with VAR_TEMP_0..F on every map load
+CALL_STD, MSGBOX_YESNO = 0x09, 5
+ASKS = {0x6E, 0x6F, 0x70, 0x71, 0x72}  # yesnobox, multichoice and its kinds
+MAX_SIGN_STATES = 40000
 
 
 def _loadWalk(rom: bytes, bank: int, number: int) -> tuple:
@@ -210,6 +218,57 @@ def _writes(rom: bytes, script: int) -> set:
             else:
                 break
     return out
+
+
+def _signLasts(rom: bytes, script: int) -> bool:
+    """Whether a read of this sign stands: on no path does it read a temp var or flag the path did not set, which a
+    map load wipes and re-sets (Vermilion Gym's cans), or ask a question or show a menu (a slot machine is used, not
+    read). Silph Co's doors set VAR_TEMP_1 before they read it. A script the walk cannot finish does not last."""
+    base = tiles.ROM_BASE
+    u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
+    u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
+    seen, stack = set(), [(script, frozenset(), ())]
+    stack: list[tuple[int, frozenset, tuple]]
+    while stack:
+        pc, written, returns = stack.pop()
+        while (pc, written, returns) not in seen:
+            if not base <= pc < base + len(rom) or len(seen) > MAX_SIGN_STATES:
+                return False
+            seen.add((pc, written, returns))
+            op, a, b = rom[pc - base], u16(pc + 1), u16(pc + 3)
+            read = {COPY_VAR: {b}, SET_OR_COPY_VAR: {b}, COMPARE_VAR: {a}, COMPARE_VARS: {a, b}}.get(op, set())
+            if op in ASKS or op == CALL_STD and rom[pc - base + 1] == MSGBOX_YESNO \
+                    or any(v in TEMP_VARS and v not in written for v in read) \
+                    or op == CHECK_FLAG and a in TEMP_FLAGS and ("flag", a) not in written:
+                return False
+            if op in (SET_VAR, COPY_VAR, SET_OR_COPY_VAR):
+                written |= {a}
+            elif op in (SET_FLAG, CLEAR_FLAG):
+                written |= {("flag", a)}
+            if op == RETURN and returns:
+                pc, returns = returns[-1], returns[:-1]
+            elif op == RETURN or op in _END:
+                break
+            elif op == _GOTO:
+                pc = u32(pc + 1)
+            elif op == _CALL:
+                pc, returns = u32(pc + 1), returns + (pc + 5,)
+            elif op in (_GOTO_IF, _CALL_IF):
+                stack.append((u32(pc + 2), written, returns + (pc + 6,) if op == _CALL_IF else returns))
+                pc += 6
+            elif op == TRAINER_BATTLE and rom[pc - base + 1] in BATTLE_POINTERS:
+                pc += 6 + 4 * BATTLE_POINTERS[rom[pc - base + 1]]
+            elif op in SIGN_SCRIPT_LEN:
+                pc += SIGN_SCRIPT_LEN[op]
+            else:
+                return False
+    return True
+
+
+@tiles._romCache
+def lastingSigns(rom: bytes, bank: int, number: int) -> set:
+    """The tiles of the map's sign events whose read stands (_signLasts)."""
+    return {sign["tile"] for sign in tiles.mapEvents(rom, bank, number)["signs"] if _signLasts(rom, sign["script"])}
 
 
 def placements(rom: bytes, bank: int, number: int) -> list:

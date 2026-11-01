@@ -362,6 +362,24 @@ def signWords(rom: bytes, bank: int, number: int) -> dict:
     return out
 
 
+# A CHECK behaviour with no script of its own: a counter only carries a talk across, and a signpost needs a sign event.
+NO_SCRIPT = {0x80, 0x84}
+NORTH_ONLY = {0x86, 0x87, 0x88, 0x8D, 0x8E}  # TV, Center and mart signs, link monitor, battle records
+USED = {0x83, 0x8D, 0x8E, 0x8F}  # the PC, the link monitor, battle records, the questionnaire: not just read
+
+
+@_romCache
+def checkTiles(rom: bytes, bank: int, number: int) -> dict:
+    """RAM tile -> (word, faces, lasting) for each ? no sign event covers, a metatile A reads on its own by its
+    behaviour (GetInteractedMetatileScript): Silph Co's computers and phones. lasting as rommaps.lastingSigns."""
+    signs, out = signWords(rom, bank, number), {}
+    for tile, (_, behaviour) in _layout(rom, bank, number).items():
+        word, kind = KINDS.get(behaviour, ("", PLAIN))
+        if kind == CHECK and behaviour not in NO_SCRIPT and tile not in signs:
+            out[tile] = (word, ("Up",) if behaviour in NORTH_ONLY else None, behaviour not in USED)
+    return out
+
+
 STEP = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
 # A barrier type blocks one side of its tile: leaving through it, or entering from the other side.
 BARRIER_SIDE = {0x30: "Right", 0x31: "Left", 0x32: "Up", 0x33: "Down"}
@@ -504,8 +522,8 @@ def kindAhead(ram: tuple, direction: str, rom: bytes | None = None) -> str | Non
     can't be trusted or the step leaves the map."""
     layout = _trusted(ram, rom)
     dx, dy = STEP[direction]
-    ahead = layout and layout.get((ram[2] + dx, ram[3] + dy))
-    return ahead and KINDS.get(ahead[1], ("", PLAIN))[1]
+    ahead = layout.get((ram[2] + dx, ram[3] + dy)) if layout else None
+    return KINDS.get(ahead[1], ("", PLAIN))[1] if ahead else None
 
 
 def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | None:
@@ -592,7 +610,7 @@ def openRuns(ram: tuple, people=(), rom: bytes | None = None) -> dict:
 def screenMap(ram: tuple, people=(), rom: bytes | None = None, read=()) -> str:
     """The tiles the screen shows around the player as characters, with a legend of the marks used;
     empty if the position can't be trusted. people are RAM (x, y) tiles. Off this map's layout is blank.
-    read are signs looked at on this visit: a ? is "something to check", and the model re-read one 7 times in 20 turns."""
+    read are the signs looked at (npcs.Looked): a ? is "something to check", and the model re-read one 7 times in 20 turns."""
     layout = _trusted(ram, rom)
     if not layout:
         return ""

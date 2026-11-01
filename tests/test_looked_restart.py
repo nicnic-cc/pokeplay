@@ -1,7 +1,8 @@
 """A runner restart keeps the (looked at) marks of the visit in progress, and a Load still drops them (npcs.Looked).
+A read that stands drops the sign from THINGS and from `examine`, past leaving the map.
 
-Live, on tests/states/vermilion_gym_open (Vermilion Gym, a "Nope!" box up, trash cans around):
-deploy/test-box.sh run tests/test_looked_restart.py
+Live, on tests/states/vermilion_gym_open (Vermilion Gym, a "Nope!" box up, trash cans around) and
+tests/states/silph_elevator_5f_set: deploy/test-box.sh run tests/test_looked_restart.py
 """
 
 import tempfile
@@ -43,3 +44,27 @@ def test_a_restart_keeps_the_marks_and_a_load_drops_them():
 
     loadState(restarted, "vermilion_gym_open")
     assert not _looked(_player(folder))
+
+
+def test_a_read_sign_leaves_the_list_past_the_stairs_and_examine_goes_with_it():
+    ai = _player(Path(tempfile.mkdtemp()))
+    loadState(ai, "silph_elevator_5f_set")
+    play(ai, ["move", "down", "1"])
+    # the last step onto the painting's tile is in a trainer's sight: a box that held the turn never ended the walk
+    play(ai, ["examine", "painting"])
+    assert "text box is up" in ai.history[-1]["result"], ai.history[-1]
+
+    loadState(ai, "silph_elevator_5f_set")
+    play(ai, ["move", "down", "1"])
+    play(ai, ["goto", "Silph Co 4F northeast part"])
+    play(ai, ["goto", "Silph Co 5F northeast part"])
+    assert "examine" in ai.observe().legalVerbs()
+    play(ai, ["examine", "sign"])
+    play(ai, ["a"])
+    obs = ai.observe()
+    assert "a sign" not in obs.people and "examine" not in obs.legalVerbs(), obs.people
+    play(ai, ["goto", "Silph Co 4F northeast part"])
+    assert "a sign (not looked at yet)" in ai.observe().people  # 4F's own
+    play(ai, ["goto", "Silph Co 5F northeast part"])
+    obs = ai.observe()
+    assert "a sign" not in obs.people and "examine" not in obs.legalVerbs(), obs.people

@@ -425,7 +425,7 @@ def test_signs_on_screen_are_read_from_the_rom_and_listed_as_things():
     import follow
     ram = (BANK, NUMBER, 5, 10)
     found = follow.signs(ram)
-    assert [(label, faces) for label, _, faces, _ in found] == [("a sign", None)] * 3, found
+    assert [(label, faces) for label, _, faces, *_ in found] == [("a sign", None)] * 3, found
     assert follow.signs((BANK, NUMBER, 5, 40)) == []  # off screen
     block = npcs.report([], ram, signs=found)
     assert block.startswith("THINGS NEAR YOU  (to look at one: examine <thing>)") and block.count("- a sign,") == 3
@@ -435,7 +435,8 @@ def test_things_a_box_opened_on_are_marked_for_this_visit_only():
     lab = (4, 3, 7, 4)  # one left of the item ball 2 right of where the lab state stands
     people, said = names(LAB, lab, LAB_MAP)
     ball = next(p for p in people if npcs.isThing(p) and p.tile == (8, 4))
-    signs = [("a trash can", (7, 5), None), ("a sign", (6, 4), ("Up",))]  # the sign reads only from below
+    # the sign reads only from below
+    signs = [("a trash can", (7, 5), None, ((7, 5),), False), ("a sign", (6, 4), ("Up",), ((6, 4),), False)]
     looked = npcs.Looked()
     looked.check(Game(facing(LAB, "Right"), 4), people, signs, lab)
     looked.check(Game(facing(LAB, "Down"), 4), people, signs, lab)
@@ -449,3 +450,45 @@ def test_things_a_box_opened_on_are_marked_for_this_visit_only():
     looked.check(Game(facing(LAB, "Down"), 4), people, signs, lab)
     looked.reset()  # a Load
     assert looked.ids(lab) == set()
+
+
+def test_a_read_that_stands_outlives_the_map_until_the_objective_changes(monkeypatch, tmp_path):
+    """Silph Co 5F's pad is reached only through 9F, so a door read for one visit drew the model off it every time."""
+    lab, out = (4, 3, 7, 4), (4, 4, 7, 4)
+    people, said = names(LAB, lab, LAB_MAP)
+    signs = [("a door", (7, 5), None, ((7, 5),), True), ("a sign", (6, 4), None, ((6, 4),), False)]
+    monkeypatch.setattr(npcs, "visitStamp", lambda _client: ("", 1))
+    looked = npcs.Looked(tmp_path / "looked.json")
+    looked.forObjective("first")
+    looked.check(Game(facing(LAB, "Down"), 4), people, signs, lab)
+    looked.check(Game(facing(LAB, "Right"), 4), people, signs, lab)
+    assert looked.ids(out) == set() and looked.ids(lab) == {("sign", (7, 5))}  # left and came back
+    report = npcs.report(people, lab, said, signs=signs, looked=looked.ids(lab))
+    assert "a door" not in report and "- a sign (not looked at yet)" in report, report
+    assert "- an item ball (not looked at yet), 1 right" in report, report  # an object is never dropped: it can change
+    restarted = npcs.Looked(tmp_path / "looked.json")
+    restarted.forObjective("first")
+    assert restarted.ids(lab) == {("sign", (7, 5))}
+    restarted.forObjective("second")
+    assert restarted.ids(lab) == set()
+
+
+def test_a_sign_stands_read_unless_a_map_load_changes_it_or_it_asks():
+    """Every sign in the ROM: the cans and the lift panels answer by what a load left, and a slot machine is used."""
+    import follow
+    import rommaps
+    import tiles
+    maps = rommaps.need()
+    stays = {}
+    for name, (bank, number) in maps.maps.items():
+        lasting = rommaps.lastingSigns(maps.rom, bank, number)
+        for tile, word in tiles.signWords(maps.rom, bank, number).items():
+            stays.setdefault((word, name), []).append(tile not in lasting)
+    assert sum(sum(stayed) for (word, _), stayed in stays.items() if word == "slot machine") == 19
+    assert all(all(stayed) for (word, name), stayed in stays.items() if word == "panel" or
+               word == "trash can" and "VermilionCity_Gym" in name)
+    assert not any(any(stayed) for (word, name), stayed in stays.items() if word == "door" and "SilphCo" in name)
+    fifth = maps.maps["1-51-SilphCo_5F"]
+    found = {tile: (label, block) for label, tile, _, block, _ in follow.signs((*fifth, 22, 10))}
+    assert found[23, 8] == ("a painting", ((23, 8), (24, 8))), found
+    assert found[21, 8] == ("blinking lights", ((20, 8), (21, 8))), found
