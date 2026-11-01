@@ -28,7 +28,7 @@ xdotool search --name '^mGBA' windowmove %@ 0 0 windowsize %@ 720 480
 if [ -n "${MODEL:-}" ] && [ -n "${OLLAMA_HOST:-}" ]; then
   (cd /app; wait=5; first=--load-newest; began=$(date +%s)
    while :; do
-     code=0; python3 -u /app/run.py --model "$MODEL" --ollama-host "$OLLAMA_HOST" $first || code=$?
+     code=0; python3 -u /app/run.py --model "$MODEL" --ollama-host "$OLLAMA_HOST" ${THINK:+--think "$THINK"} ${NUM_PREDICT:+--num-predict "$NUM_PREDICT"} $first || code=$?
      [ "$code" -eq 0 ] && break
      [ "$code" -eq 3 ] && { echo "runner refused the ROM, not restarting"; break; }
      [ $(($(date +%s) - began)) -gt 60 ] && wait=5

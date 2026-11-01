@@ -322,7 +322,7 @@ class Config:
     # budget reasoning and returns an empty message - the answer never arrives.
     # Thinking off is both the reliable setting and the honest one for a local
     # model on a laptop: a turn should cost seconds, not a minute of monologue.
-    think: bool = False
+    think: bool | str = False           # a model that takes levels: "low", "medium", "high"
 
     historyLength: int = 6              # recent action/result pairs in the prompt
     # A battle and the walk that led into it are two different stories, and the
@@ -1990,9 +1990,11 @@ def buildConfig(args) -> Config:
     cfg.objectivesPath = Path(args.objectives).resolve()
     cfg.memoriesPath = Path(args.memories).resolve()
     cfg.useObjectives = not args.no_objectives
-    cfg.think = args.think
+    cfg.think = args.think or False
     if args.think:
         cfg.numPredict = max(cfg.numPredict, 1024)   # room to think AND answer
+    if getattr(args, "num_predict", None):
+        cfg.numPredict = args.num_predict
     if args.screenshot:
         cfg.screenshotPath = Path(args.screenshot).resolve()
     return cfg
