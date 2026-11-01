@@ -228,10 +228,12 @@ from matching import (
     _compass,  # noqa: F401
     _cutOff,
     _fromPlayer,  # noqa: F401
+    _heading,
     _menuWords,  # noqa: F401
     _nameParts,
     _norm,
     _numbersClash,  # noqa: F401
+    _openGround,
     _parts,
     _pickNear,  # noqa: F401
     _sharingAWord,  # noqa: F401
@@ -862,6 +864,7 @@ class PlayerAI:
                     obs.hidden = len(found) - len(kept)
                     found = kept
                 obs.destinations = self._keepOwnExits(found, obs.fix["mapName"])
+                self._addOpenGround(obs, state)
                 if objective is not None:
                     self._markTaken(obs.destinations, self.nav.inferCapabilities(state))
                 self._markObjectiveTrainer(obs.destinations, objective, obs.fix, state)
@@ -1153,6 +1156,25 @@ class PlayerAI:
         room = max(self.cfg.destinationLimit - len(keep), 0)
         head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
         return head + rest[room:] + [e for e in found if not e["found"]]
+
+    def _addOpenGround(self, obs: Observation, state: dict) -> None:
+        """One line for the ground the screen shows and the player has not walked (matching._openGround). It names a
+        direction and nothing about the objective, as PLACES never points at it."""
+        pf, name, tile = self.nav.pf, obs.fix["mapName"], tuple(obs.fix["tile"])
+        caps = self.nav.inferCapabilities(state)
+        warps = {(x, y) for n, x, y in self.maps.warpTiles if n == name}  # a step onto one would leave the ground
+        end = _openGround(pf, name, tile, caps, self.nav.walked[self.maps.maps[name]] | warps)
+        if end is None:
+            return
+        plan = pf.planToTile(name, tile, name, end, capabilities=caps, warpStack=self.nav.warpStack)
+        if not plan["found"]:
+            return
+        line = {"kind": "ground", "category": "ground", "name": f"open ground {_heading(tile, end)}, not walked yet",
+                "map": name, "tile": end, "interact": False, "found": True, "steps": pf.surveySteps(plan),
+                "reason": "ok", "own": True}
+        at = next((i for i, e in enumerate(obs.destinations) if not e["found"] or e["steps"] >= line["steps"]),
+                  len(obs.destinations))
+        obs.destinations.insert(at, line)
 
     def _markHint(self, obs: Observation, objective) -> None:
         """A fact under the hint for its maps goto would refuse now: the run asked for one such place 58 times from
