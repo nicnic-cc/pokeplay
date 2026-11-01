@@ -863,8 +863,8 @@ class PlayerAI:
                             if not objective.hides(e["name"], e["category"])]
                     obs.hidden = len(found) - len(kept)
                     found = kept
+                self._addOpenGround(found, obs, state)
                 obs.destinations = self._keepOwnExits(found, obs.fix["mapName"])
-                self._addOpenGround(obs, state)
                 if objective is not None:
                     self._markTaken(obs.destinations, self.nav.inferCapabilities(state))
                 self._markObjectiveTrainer(obs.destinations, objective, obs.fix, state)
@@ -1149,7 +1149,7 @@ class PlayerAI:
                  if c.get("toTile") and c.get("toMap") not in (None, curMap, RETURN_TARGET)]
         own = {c["toMap"] for c in conns}
         reach = [e for e in found if e["found"]]
-        keep = [e for e in reach if e["category"] == EXIT_CATEGORY and (e["map"] in own or e.get("part"))]
+        keep = [e for e in reach if e.get("own") or e["category"] == EXIT_CATEGORY and (e["map"] in own or e.get("part"))]
         for e in keep:
             e["own"] = True
         rest = [e for e in reach if not any(e is k for k in keep)]
@@ -1157,9 +1157,10 @@ class PlayerAI:
         head = sorted(keep + rest[:room], key=lambda e: (e["steps"], e["name"].lower()))
         return head + rest[room:] + [e for e in found if not e["found"]]
 
-    def _addOpenGround(self, obs: Observation, state: dict) -> None:
-        """One line for the ground the screen shows and the player has not walked (matching._openGround). It names a
-        direction and nothing about the objective, as PLACES never points at it."""
+    def _addOpenGround(self, found: list, obs: Observation, state: dict) -> None:
+        """One line in found, before _keepOwnExits, for the ground the screen shows and the player has not walked
+        (matching._openGround): added after, it pushed Route 3's last exit off the list. It names a direction and
+        nothing about the objective, as PLACES never points at it."""
         pf, name, tile = self.nav.pf, obs.fix["mapName"], tuple(obs.fix["tile"])
         caps = self.nav.inferCapabilities(state)
         warps = {(x, y) for n, x, y in self.maps.warpTiles if n == name}  # a step onto one would leave the ground
@@ -1172,9 +1173,7 @@ class PlayerAI:
         line = {"kind": "ground", "category": "ground", "name": f"open ground {_heading(tile, end)}, not walked yet",
                 "map": name, "tile": end, "interact": False, "found": True, "steps": pf.surveySteps(plan),
                 "reason": "ok", "own": True}
-        at = next((i for i, e in enumerate(obs.destinations) if not e["found"] or e["steps"] >= line["steps"]),
-                  len(obs.destinations))
-        obs.destinations.insert(at, line)
+        found.insert(next((i for i, e in enumerate(found) if not e["found"] or e["steps"] >= line["steps"]), len(found)), line)
 
     def _markHint(self, obs: Observation, objective) -> None:
         """A fact under the hint for its maps goto would refuse now: the run asked for one such place 58 times from
