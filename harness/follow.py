@@ -163,15 +163,16 @@ def _withArticle(word: str) -> str:
 
 
 def stranded(nav, ram, fix, caps) -> set:
-    """Looked's keys of the things on screen with no free side a walk from the player reaches: Silph Co's blinking
-    lights sit behind a wall, and `examine` answered no_route to them, turn after turn, while THINGS listed them
-    (2026-11-01, user). The same plan `examine` runs, so the list and the command agree."""
+    """Looked's keys of the things and people on screen with no free side a walk from the player reaches: Silph Co's
+    blinking lights sit behind a wall, and `examine` answered no_route to them, turn after turn, while THINGS listed
+    them (2026-11-01, user). A person shut in a room answers `talk` the same way. The same plan the command runs,
+    so the list and the command agree."""
     if fix is None:
         return set()
     here, tile = fix["mapName"], tuple(fix["tile"])
     out = set()
     for p in npcs.read(nav.client, ram):
-        if npcs.isThing(p) and not planBeside(nav, lambda _r, p=p: p.tile)(here, tile, caps)["found"]:
+        if not planBeside(nav, lambda _r, p=p: p.tile)(here, tile, caps)["found"]:
             out.add(("object", p.localId))
     for _, at, faces, block, _ in signs(ram):
         if not planBeside(nav, lambda _r, at=at: at, faces)(here, tile, caps)["found"]:
