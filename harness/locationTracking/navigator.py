@@ -920,7 +920,7 @@ class Navigator:
         steps = 0
         blocked = 0
         refused = None  # the last step refused once, retried before it is learned
-        pushFails = 0
+        pushFails = turnFails = 0
         stepFrom = None  # the RAM position the last step left, while that step is what brought us here
         # Field-move capabilities come from the bag, which POSITION doesn't
         # carry and which can't change while we're walking, so pay for the full
@@ -1021,6 +1021,12 @@ class Navigator:
                 pressed = False
                 if plan.get('interact'):
                     if not self._face(plan['interact']['face']):
+                        # A trainer who saw the last step holds the turn, and no replan frees it.
+                        if self._boxNow():
+                            return self._result("interrupted", description, steps, BOX_STOP)
+                        turnFails += 1
+                        if turnFails >= PUSH_TRIES:
+                            return self._result("stuck", description, steps, f"could not turn to face it on {curMap}")
                         # Turning knocked us off the approach tile and we
                         # couldn't get back (ledge?) - replan from where we are.
                         continue
