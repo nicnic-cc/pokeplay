@@ -404,6 +404,7 @@
       ],
       "hint": "Heal first: there is a bed on the ninth floor where a woman heals your team. In the fight, the calculator's pick is usually the best one.",
       "trainer": "giovanni-silph",
+      "foes": [{ "trainer": "rival-silph", "until": { "any": [{ "flag": "TRAINER_RIVAL_SILPH_SQUIRTLE" }, { "flag": "TRAINER_RIVAL_SILPH_BULBASAUR" }, { "flag": "TRAINER_RIVAL_SILPH_CHARMANDER" }] } }],
       "completion": "the game records that you beat Giovanni in Silph Co.",
       "done": { "flag": "TRAINER_BOSS_GIOVANNI_2" },
       "skip_if": { "flag": "FLAG_HIDE_SAFFRON_ROCKETS" }

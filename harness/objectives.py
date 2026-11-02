@@ -62,6 +62,9 @@ Alongside `done`, an objective may carry:
             keep off the menu while this objective is current, and what to say
             when the player asks for one anyway. See Objective.hides.
 
+  foes      [{"trainer": id, "until": condition}] - a trainer met on the way, whose READINESS line shows as the
+            party is now (hurt, with the PP it has left) until the condition holds. See player_ai._foeLines.
+
 `detail` is a string, or a list of parts joined with spaces. A part is a
 string, or {"text": "...", "until": condition} for a step the save can prove
 done: the text shows until the condition holds. See Objective.detailText.
@@ -524,6 +527,7 @@ class Objective:
     detail: str | list = ""
     hint: str = ""
     trainer: str = ""            # readiness report to show while this is current
+    foes: list = dc_field(default_factory=list)   # trainers met on the way: {"trainer": id, "until": condition}
     done: dict = dc_field(default_factory=dict)
     skipIf: dict = dc_field(default_factory=dict)
     completion: str = ""         # human wording; falls back to describeCondition
@@ -537,6 +541,7 @@ class Objective:
             detail=raw.get("detail", ""),
             hint=raw.get("hint", ""),
             trainer=raw.get("trainer", ""),
+            foes=raw.get("foes") or [],
             done=raw.get("done") or {},
             skipIf=raw.get("skip_if") or {},
             completion=raw.get("completion", ""),
