@@ -335,6 +335,7 @@ class Config:
     destinationLimit: int = 10          # walkable places listed per turn
     showDestinations: bool = True
     noteLimit: int = 6                  # remembered notes shown per turn
+    reviewEvery: int = 40               # turns on an objective with no new map entered before one asks for a note; 0: never
     bagLimit: int = 8                   # items listed per pocket, in battle
 
     # A walking goal outlives the turn that set it (see Pursuit). This is how
@@ -811,7 +812,9 @@ class PlayerAI:
         if self.memory is not None:  # after the sync, which drops the record on a new save
             real = [e for e in entered if mapKey(e.map) != f"{INTRO_RAM[0]}-{INTRO_RAM[1]}"]  # a real map too
             self.memory.visit(e.map for e in real)
-            self.memory.arrive([(e.map, e.tile) for e in real if e.walked])  # after the sync, which sets the objective
+            self.memory.arrive([(e.map, e.tile) for e in real if e.walked], self.turn)  # after the sync, which sets the objective
+            if not (inBattle or obs.dialogOpen or obs.menuScreen or obs.namingOpen or obs.menu):
+                obs.reviewTurns = self.memory.reviewDue(self.turn, self.cfg.reviewEvery)
             obs.visited = self.memory.visited()
         objective = (self.book.current(self.memory)
                      if self.cfg.useObjectives else None)

@@ -97,6 +97,7 @@ class Observation:
     screenshotPath: Path | None = None
     note: str = ""                      # harness-level warnings for the model
     objectiveText: str = ""             # from objectives.renderObjective
+    reviewTurns: int = 0                # Memory.reviewDue: turns with no new map entered, on the turn the review is asked
     hiddenPlaces: list = field(default_factory=list)   # patterns this objective hides
     hiddenReason: str = ""              # why, told to the model if it asks anyway
     hidden: int = 0                     # how many destinations were filtered out
@@ -153,6 +154,10 @@ class Observation:
             blocks.append(self.requestBlock)
         if self.objectiveText:
             blocks.append(self.objectiveText)
+        if self.reviewTurns:
+            blocks.append(f"REVIEW\n  You have been on this objective {self.reviewTurns} turns without entering a map you had "
+                          "not entered before. Do not act this turn. Reply with one `note <text>` command: say what "
+                          "you have tried here, and what you have not tried.")
         if not self.inBattle:
             blocks.append(self.lossBlock)
         # Before anything else about the world: if a box or a keyboard is up,
