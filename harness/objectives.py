@@ -67,7 +67,8 @@ Alongside `done`, an objective may carry:
 
 `detail` is a string, or a list of parts joined with spaces. A part is a
 string, or {"text": "...", "until": condition} for a step the save can prove
-done: the text shows until the condition holds. See Objective.detailText.
+done: the text shows until the condition holds. "after": condition shows a part only once the
+condition holds (a step the text could not name earlier), and may sit beside "until". See Objective.detailText.
 
 Usage:
     python objectives.py                # what am I on, against the live game?
@@ -589,7 +590,9 @@ class Objective:
         for part in self.detail:
             if isinstance(part, str):
                 parts.append(part)
-            elif ctx is None or not isSatisfied(part.get("until"), ctx):
+            elif ctx is None or (
+                    (not part.get("after") or isSatisfied(part["after"], ctx))
+                    and not isSatisfied(part.get("until"), ctx)):
                 parts.append(part.get("text", ""))
         return " ".join(p for p in parts if p)
 
