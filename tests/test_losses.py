@@ -8,6 +8,8 @@ import json
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
@@ -17,6 +19,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/mGBA"),
                 str(REPO / "harness/battle")]
 import heal
+import matchup
 import observation
 import player_ai
 
@@ -154,3 +157,22 @@ def test_trainingSaysGoOnceReady():
     go = observation.Observation(1, {}, None, trainGo="LEADER KOGA")._trainBlock()
     assert "`train` again" in plain and "`goto LEADER KOGA`" not in plain
     assert "stop training" in go and "`goto LEADER KOGA`" in go and "`train` again" not in go
+
+
+def _facts(losses, party, verdict, trainer="koga"):
+    """PlayerAI._lossFacts on the real roster, with READINESS stubbed to `verdict`."""
+    me = SimpleNamespace(memory=SimpleNamespace(data={"losses": losses}), roster=matchup.Roster.load(),
+                         _readiness=lambda state, trainerId: ({"verdict": verdict}, None))
+    return player_ai.PlayerAI._lossFacts(cast(player_ai.PlayerAI, me), {"party": party}, SimpleNamespace(trainer=trainer))
+
+
+def test_trainingGoesOnlyAfterALossWithNoTrainPushAndCheckIsOnlyForTrainersItKnows():
+    """READY with no loss to Koga, or a loss that still says train (Erika's case), keeps `train`. A grunt has no team."""
+    won = {"n": 1, "turn": 9, "levels": [50, 50], "start": _started(100, 100)}
+    healed = _mons(100, 100, level=60)
+    assert _facts({}, healed, "ready")[1] == ""
+    assert _facts({"LEADER KOGA": {**won, "levels": [60, 60]}}, healed, "ready")[1] == ""
+    block, go = _facts({"LEADER KOGA": won}, healed, "ready")
+    assert go == "Leader KOGA" and "`goto LEADER KOGA`" in block
+    block, _ = _facts({"TEAM ROCKET GRUNT": won}, healed, "ready")
+    assert "stronger and healed now." in block and "check" not in block and "`train`" not in block
