@@ -243,6 +243,7 @@ from matching import (
     friendlyMapName,
 )
 from matchup import (
+    VERDICT_LABEL,
     Roster,
     assess,
     levelsNeeded,
@@ -270,6 +271,7 @@ from navigator import DYNAMIC_WARP, Navigator
 from objectives import (
     Memory,
     ObjectiveBook,
+    isSatisfied,
     mapKey,
     readSetFlags,
     readVars,
@@ -333,6 +335,7 @@ class Config:
     destinationLimit: int = 10          # walkable places listed per turn
     showDestinations: bool = True
     noteLimit: int = 6                  # remembered notes shown per turn
+    reviewEvery: int = 40               # turns on an objective with no new map entered before one asks for a note; 0: never
     bagLimit: int = 8                   # items listed per pocket, in battle
 
     # A walking goal outlives the turn that set it (see Pursuit). This is how
@@ -809,7 +812,9 @@ class PlayerAI:
         if self.memory is not None:  # after the sync, which drops the record on a new save
             real = [e for e in entered if mapKey(e.map) != f"{INTRO_RAM[0]}-{INTRO_RAM[1]}"]  # a real map too
             self.memory.visit(e.map for e in real)
-            self.memory.arrive([(e.map, e.tile) for e in real if e.walked])  # after the sync, which sets the objective
+            self.memory.arrive([(e.map, e.tile) for e in real if e.walked], self.turn)  # after the sync, which sets the objective
+            if not (inBattle or obs.dialogOpen or obs.menuScreen or obs.namingOpen or obs.menu):
+                obs.reviewTurns = self.memory.reviewDue(self.turn, self.cfg.reviewEvery)
             obs.visited = self.memory.visited()
         objective = (self.book.current(self.memory)
                      if self.cfg.useObjectives else None)
@@ -1278,11 +1283,20 @@ class PlayerAI:
         readiness = ""
         if objective is not None and objective.trainer:
             readiness = self._readinessLine(state, objective.trainer)
+        if objective is not None:
+            readiness = "\n  ".join(filter(None, [readiness, *self._foeLines(state, objective)]))
         return renderObjective(self.book, self.memory, self.turn,
                                readiness=readiness,
                                noteLimit=self.cfg.noteLimit)
 
-    def _readiness(self, state: dict, trainerId: str):
+    def _foeLines(self, state: dict, objective) -> list:
+        """The READINESS line of each foe the objective names, as the party is now: a nurse is not on the way, and
+        the rival on 7F beat the party twice with a move at 0 PP that the healed answer counted on."""
+        ctx = self.book.ctx
+        return [self._readinessLine(state, foe["trainer"], healed=False) for foe in objective.foes
+                if ctx is None or not isSatisfied(foe.get("until"), ctx)]
+
+    def _readiness(self, state: dict, trainerId: str, healed: bool = True):
         """assess() for a trainer, cached until the party actually changes.
 
         Cheap enough to run every turn, but it is a few hundred damage rolls
@@ -1296,19 +1310,24 @@ class PlayerAI:
         # The starter is in the key even though it cannot change within a run:
         # it can go from unknown to known on the turn you pick one, and that
         # swaps the rival's whole team under an otherwise identical signature.
-        signature = (trainerId, starter, tuple(
+        # Hurt, HP and PP are part of the answer, so they are part of the key.
+        signature = (trainerId, starter, healed, tuple(
             (p.get("species"), p.get("level"), p.get("max_hp"),
              tuple(m.get("name") for m in p.get("moves", [])))
+            + (() if healed else (p.get("hp"), tuple(m.get("pp") for m in p.get("moves", []))))
             for p in party))
         if signature not in self._readinessCache:
-            report = assess(self.battle.data, party, team)
+            report = assess(self.battle.data, party, team, healed=healed)
+            # The level estimate assumes a heal, so it says nothing about a party that is hurt now.
             levels = (levelsNeeded(self.battle.data, party, team)
-                      if report["verdict"] != "ready" else None)
-            self._readinessCache = {signature: (report, levels)}   # one entry
+                      if healed and report["verdict"] != "ready" else None)
+            # one entry per trainer and mode: the objective's trainer and a foe on the way alternate every turn
+            self._readinessCache = {k: v for k, v in self._readinessCache.items() if k[:3:2] != (trainerId, healed)}
+            self._readinessCache[signature] = (report, levels)
         return self._readinessCache[signature]
 
-    def _readinessLine(self, state: dict, trainerId: str) -> str:
-        cached = self._readiness(state, trainerId)
+    def _readinessLine(self, state: dict, trainerId: str, healed: bool = True) -> str:
+        cached = self._readiness(state, trainerId, healed)
         if cached is None:
             starter = self.memory.starter
             extra = (f" --starter {starter}"
@@ -1318,7 +1337,11 @@ class PlayerAI:
                     f"{extra}`)")
         report, levels = cached
         entry = self.roster.get(trainerId) or {}
-        return summarizeReadiness(report, entry.get("name") or trainerId, levels)
+        name = entry.get("name") or trainerId
+        if healed:
+            return summarizeReadiness(report, name, levels)
+        return (f"READINESS vs {name}, with your party's HP and PP as they are now: "
+                f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
 
     def _ready(self, state: dict, trainerId: str) -> bool:
         cached = self._readiness(state, trainerId)

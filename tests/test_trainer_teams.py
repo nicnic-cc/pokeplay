@@ -64,3 +64,20 @@ def test_the_calculator_judges_misty_and_the_champion_for_the_saved_party():
         assert all(c["best"]["yourMove"] for c in report["coverage"] if c["covered"])
         verdicts[key] = report["verdict"]
     assert verdicts["champion"] == "not_ready", verdicts
+
+
+@pytest.mark.noemu
+def test_assess_counts_the_pp_a_party_has_left_when_it_is_not_healed():
+    roster, data = Roster.load(), GameData.load()
+    team = roster.team("rival-silph", variant="bulbasaur")
+    ace = max(roster.team("rival-silph", variant="charmander"), key=lambda mon: mon["level"])
+
+    def party(pp: int) -> list:
+        return [{**ace, "moves": [{**move, "pp": pp} for move in ace["moves"]]}]
+
+    full = assess(data, party(99), team, healed=False)
+    assert full["sweepers"][0]["log"] == assess(data, party(99), team, healed=True)["sweepers"][0]["log"]
+    spent = assess(data, party(1), team, healed=False)["sweepers"][0]
+    assert spent["hpLeft"] < full["sweepers"][0]["hpLeft"] or not spent["survives"]
+    none = assess(data, party(0), team, healed=False)["sweepers"][0]
+    assert not none["survives"] and "can't damage" in none["log"][0]

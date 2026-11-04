@@ -53,6 +53,19 @@ def test_giovanni_is_listed_past_the_cap():
     assert "BOSS GIOVANNI  [trainer] on 1-45-RocketHideout_B4F" in places, places
 
 
+def test_the_rival_on_7f_is_judged_as_the_party_is_now_on_the_giovanni_objective():
+    from one_turn import loadState, newPlayer
+
+    ai = newPlayer()
+    loadState(ai, "live_silph_now")  # Venusaur Lv69 with Solar Beam at 0 PP and Razor Leaf at 8
+    state = ai.client.game_state()
+    ai.memory.data["starter"] = "bulbasaur"
+    objective = next(o for o in ai.book.objectives if o.id == "beat-giovanni-silph")
+    lines = ai._foeLines(state, objective)
+    assert len(lines) == 1 and lines[0].startswith(
+        "READINESS vs RIVAL, with your party's HP and PP as they are now: NOT READY"), lines
+
+
 @pytest.mark.noemu
 def test_every_objective_trainer_stands_on_some_map():
     roms = sorted((REPO / "rom").glob("*.gba"))

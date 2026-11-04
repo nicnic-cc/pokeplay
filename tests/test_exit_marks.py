@@ -69,3 +69,18 @@ def test_a_new_objective_starts_at_zero(played):
     ai, *_ = played
     ai.memory.complete(ai.book.current(ai.memory), ai.turn)
     assert _marks(ai.observe())[SOUTH] == takenMark(0).strip()
+
+
+@pytest.mark.noemu
+def test_a_review_is_due_after_forty_turns_without_a_new_map_and_then_once_per_window(tmp_path):
+    memory = Memory.load(tmp_path / "memories.json")
+    memory.data |= {"objective_id": "beat-x", "objective_started_turn": 100}
+    memory.arrive([("1-57-SilphCo_11F", (7, 2))], turn=110)
+    assert memory.reviewDue(149, 40) == 0
+    assert memory.reviewDue(150, 40) == 40
+    assert memory.reviewDue(151, 40) == 0, "asked once, not every turn after"
+    memory.arrive([("1-57-SilphCo_11F", (8, 2))], turn=160)  # a tile on a map already entered is no progress
+    assert memory.reviewDue(190, 40) == 40
+    memory.arrive([("1-56-SilphCo_10F", (6, 2))], turn=200)
+    assert memory.reviewDue(239, 40) == 0 and memory.reviewDue(240, 40) == 40
+    assert memory.reviewDue(999, 0) == 0

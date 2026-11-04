@@ -62,6 +62,9 @@ Alongside `done`, an objective may carry:
             keep off the menu while this objective is current, and what to say
             when the player asks for one anyway. See Objective.hides.
 
+  foes      [{"trainer": id, "until": condition}] - a trainer met on the way, whose READINESS line shows as the
+            party is now (hurt, with the PP it has left) until the condition holds. See player_ai._foeLines.
+
 `detail` is a string, or a list of parts joined with spaces. A part is a
 string, or {"text": "...", "until": condition} for a step the save can prove
 done: the text shows until the condition holds. See Objective.detailText.
@@ -524,6 +527,7 @@ class Objective:
     detail: str | list = ""
     hint: str = ""
     trainer: str = ""            # readiness report to show while this is current
+    foes: list = dc_field(default_factory=list)   # trainers met on the way: {"trainer": id, "until": condition}
     done: dict = dc_field(default_factory=dict)
     skipIf: dict = dc_field(default_factory=dict)
     completion: str = ""         # human wording; falls back to describeCondition
@@ -537,6 +541,7 @@ class Objective:
             detail=raw.get("detail", ""),
             hint=raw.get("hint", ""),
             trainer=raw.get("trainer", ""),
+            foes=raw.get("foes") or [],
             done=raw.get("done") or {},
             skipIf=raw.get("skip_if") or {},
             completion=raw.get("completion", ""),
@@ -873,16 +878,33 @@ class Memory:
     def visited(self) -> set:
         return set(self.data.get("visited", []))
 
-    def arrive(self, arrivals) -> None:
+    def arrive(self, arrivals, turn: int = 0) -> None:
         """Count each (planner map name, tile) the player walked onto, for the current objective only: a new
-        objective starts at zero. Kept like "visited", across a restart and a Load, dropped with a new save."""
+        objective starts at zero. Kept like "visited", across a restart and a Load, dropped with a new save.
+        The turn a map was first walked onto on this objective is kept for reviewDue."""
         record = self._arrived()
         for name, tile in arrivals:
+            if mapKey(name) not in record["at"]:
+                record["new_turn"] = turn
             at = record["at"].setdefault(mapKey(name), {})
             key = f"{tile[0]},{tile[1]}"
             at[key] = at.get(key, 0) + 1
         if arrivals:
             self.save()
+
+    def reviewDue(self, turn: int, every: int) -> int:
+        """Turns on this objective since a map was first walked onto, or since the last review, or since the
+        objective began, once that reaches `every` (0: never due), and the review is marked taken. Else 0."""
+        if every <= 0:
+            return 0
+        record = self._arrived()
+        since = turn - max(int(self.data.get("objective_started_turn") or 0), record.get("new_turn", 0),
+                           record.get("review_turn", 0))
+        if since < every:
+            return 0
+        record["review_turn"] = turn
+        self.save()
+        return since
 
     def arrivals(self, key: str) -> dict:
         """{(col, row): times} the current objective arrived on the map "bank-number" (mapKey)."""

@@ -397,13 +397,14 @@
       "id": "beat-giovanni-silph",
       "title": "Beat Giovanni at the top of Silph Co.",
       "detail": [
-        "Giovanni is with Silph's president on the eleventh floor.",
+        "Giovanni is with Silph's president.",
         { "text": "Open the locked doors with the Card Key on your way up.", "until": { "flag": "FLAG_SILPH_11F_DOOR" } },
         { "text": "Your rival waits on the seventh floor and battles you if you pass him.", "until": { "any": [{ "flag": "TRAINER_RIVAL_SILPH_SQUIRTLE" }, { "flag": "TRAINER_RIVAL_SILPH_BULBASAUR" }, { "flag": "TRAINER_RIVAL_SILPH_CHARMANDER" }] } },
         "Beat Giovanni, and Team Rocket leaves Saffron City."
       ],
       "hint": "Heal first: there is a bed on the ninth floor where a woman heals your team. In the fight, the calculator's pick is usually the best one.",
       "trainer": "giovanni-silph",
+      "foes": [{ "trainer": "rival-silph", "until": { "any": [{ "flag": "TRAINER_RIVAL_SILPH_SQUIRTLE" }, { "flag": "TRAINER_RIVAL_SILPH_BULBASAUR" }, { "flag": "TRAINER_RIVAL_SILPH_CHARMANDER" }] } }],
       "completion": "the game records that you beat Giovanni in Silph Co.",
       "done": { "flag": "TRAINER_BOSS_GIOVANNI_2" },
       "skip_if": { "flag": "FLAG_HIDE_SAFFRON_ROCKETS" }

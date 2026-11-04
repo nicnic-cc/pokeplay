@@ -28,7 +28,7 @@ from trainer_dump import MOVE_NAMES
 
 TRAINERS_FILE = REPO / "harness/battle/trainers.json"
 MAP_NAMES_FILE = REPO / "harness/mapnames.json"
-OBJECTIVE_KEYS = {"id", "title", "detail", "hint", "completion", "done", "skip_if", "trainer", "places"}
+OBJECTIVE_KEYS = {"id", "title", "detail", "hint", "completion", "done", "skip_if", "trainer", "foes", "places"}
 PLACES_KEYS = {"hide", "reason"}
 DETAIL_PART_KEYS = {"text", "until"}
 NUMBER_KEYS = {"badges", "party", "level", "money"}
@@ -146,6 +146,10 @@ def walkthroughProblems(walkthrough: dict, known: Known) -> list[str]:
         trainer = objective.get("trainer")
         if trainer and trainer not in known.trainers:
             problems.append(f"{where}.trainer: no trainer {trainer!r} in trainers.json")
+        for i, foe in enumerate(objective.get("foes") or []):
+            if foe.get("trainer") not in known.trainers:
+                problems.append(f"{where}.foes[{i}]: no trainer {foe.get('trainer')!r} in trainers.json")
+            problems += conditionProblems(foe.get("until"), known, f"{where}.foes[{i}].until")
         places = objective.get("places") or {}
         problems += [f"{where}.places: unknown key {k!r}, teach this test about it" for k in places.keys() - PLACES_KEYS]
         problems += [f"{where}.places.hide: nothing the planner lists matches {p!r}"
@@ -172,6 +176,7 @@ MUTATIONS = {
     "a misspelled item": ("done", {"has": "OAKS PARCLE"}, "OAKS PARCLE"),
     "a species that is not there": ("done", {"all": [{"not": {"species": "BULBASOUR"}}]}, "BULBASOUR"),
     "a move that is not there": ("done", {"knows": "SURFF"}, "SURFF"),
+    "a foe that is not in the roster": ("foes", [{"trainer": "rival-silpn"}], "rival-silpn"),
     "a trainer that is not in the roster": ("done", {"ready_for": "brok"}, "brok"),
     "a trainer field that is not in the roster": ("trainer", "brok", "brok"),
     "a misspelled hide": ("places", {"hide": ["Oaks Labb"]}, "Oaks Labb"),

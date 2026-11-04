@@ -95,13 +95,16 @@ class Combatant:
 
     raw: dict
     mon: Pokemon
+    # Turns each move can still be used, or None for unlimited: a nurse fills every move, and a recorded foe is fresh.
+    ppLeft: dict | None = None
 
     @classmethod
     def build(cls, raw: dict, healed: bool = False) -> Combatant:
         mon = to_pokemon(raw)
         if healed:
             mon.current_hp = mon.max_hp
-        return cls(raw=raw, mon=mon)
+        left = None if healed else {m["name"]: int(m.get("pp") or 0) for m in raw.get("moves", []) if m.get("name")}
+        return cls(raw=raw, mon=mon, ppLeft=left)
 
     @property
     def name(self) -> str:
@@ -114,7 +117,8 @@ class Combatant:
         return f"Lv{self.mon.level} {self.name}"
 
     def moves(self) -> list:
-        return [m["name"] for m in self.raw.get("moves", []) if m.get("name")]
+        return [m["name"] for m in self.raw.get("moves", [])
+                if m.get("name") and (self.ppLeft is None or self.ppLeft.get(m["name"], 0) > 0)]
 
 
 def _effectiveSpeed(mon: Pokemon) -> int:
@@ -150,12 +154,31 @@ def _turns(hp: int, perTurn: float):
     return max(1, math.ceil(hp / perTurn))
 
 
+def _killPlan(data: GameData, you: Combatant, foe: Combatant):
+    """(turns to KO, first move, its damage per turn, PP spent by move). A move that runs dry mid-fight hands over to
+    the next best, so the turns are real; with no PP limit it is one move all the way."""
+    move, dps = bestAttack(data, you, foe)
+    if you.ppLeft is None:
+        return _turns(foe.mon.current_hp, dps), move, dps, {}
+    left, used, turns, hp = dict(you.ppLeft), {}, 0, foe.mon.current_hp
+    cur, curDps = move, dps
+    while cur is not None and curDps > 0:
+        n = min(math.ceil(hp / curDps), left[cur])
+        hp -= curDps * n
+        turns += n
+        left[cur] -= n
+        used[cur] = used.get(cur, 0) + n
+        if hp <= 0:
+            return max(1, turns), move, dps, used
+        cur, curDps = bestAttack(data, Combatant(you.raw, you.mon, left), foe)
+    return None, move, dps, used
+
+
 def duel(data: GameData, you: Combatant, foe: Combatant) -> dict:
     """Who wins a straight 1-on-1, and by how many turns."""
-    yourMove, yourDps = bestAttack(data, you, foe)
+    toWin, yourMove, yourDps, ppUsed = _killPlan(data, you, foe)
     theirMove, theirDps = bestAttack(data, foe, you)
 
-    toWin = _turns(foe.mon.current_hp, yourDps)
     toLose = _turns(you.mon.current_hp, theirDps)
     youFirst = _effectiveSpeed(you.mon) >= _effectiveSpeed(foe.mon)
 
@@ -168,7 +191,7 @@ def duel(data: GameData, you: Combatant, foe: Combatant) -> dict:
         wins = toWin <= toLose if youFirst else toWin < toLose
 
     return {
-        "you": you.label, "foe": foe.label,
+        "you": you.label, "foe": foe.label, "ppUsed": ppUsed,
         "yourMove": yourMove, "yourDps": yourDps, "turnsToWin": toWin,
         "theirMove": theirMove, "theirDps": theirDps, "turnsToLose": toLose,
         "youFirst": youFirst, "wins": wins,
@@ -185,10 +208,14 @@ def sweep(data: GameData, you: Combatant, team: list) -> dict:
     """
     hp = you.mon.current_hp
     maxHp = you.mon.max_hp
+    left = dict(you.ppLeft) if you.ppLeft is not None else None
     log = []
     for foe in team:
-        working = Combatant(raw=you.raw, mon=_clone(you.mon, hp))
+        working = Combatant(raw=you.raw, mon=_clone(you.mon, hp), ppLeft=left)
         result = duel(data, working, foe)
+        for name, n in result["ppUsed"].items():
+            if left is not None:
+                left[name] -= n
         if result["turnsToWin"] is None:
             log.append(f"can't damage {foe.label}")
             return {"survives": False, "hpLeft": hp, "failedOn": foe.label,
