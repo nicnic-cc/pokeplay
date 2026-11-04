@@ -990,6 +990,16 @@ class Pathfinder:
         "0 steps", as if already there."""
         return len(plan['directions']) + sum(a[0] != b[0] for a, b in itertools.pairwise(plan['path']))
 
+    def hopFrom(self, path):
+        """The warp connection that takes a path from its first tile to its second when both lie on one map (a pad
+        in Sabrina's gym), or None. _pathToDirections leaves such a hop out like a crossing to another map, so the
+        walk has to fire the pad itself: the directions that follow belong to the landing, not to the tile before."""
+        if len(path) < 2 or path[0][0] != path[1][0]:
+            return None
+        name, here, there = path[0][0], tuple(path[0][1:]), tuple(path[1][1:])
+        return next((c for c in self.connections.get(name, []) if c.get('toMap') == name
+                     and tuple(c['fromTile']) == here and tuple(c['toTile']) == there), None)
+
     # ── High-Level Semantic Planning ─────────────────────────────────────
 
     def planToTile(self, fromMap, fromTile, toMap, toTile, capabilities=None,

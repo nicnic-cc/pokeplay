@@ -573,6 +573,34 @@ class Navigator:
                     return True
         return self._awaitDoor(before)
 
+    def _enterHop(self, hop):
+        """Press the warp's own direction until the player lands elsewhere on the same map. True once they have.
+        The first tap may only turn us, as at a door, so a second is tried before giving up."""
+        before = self._ramPos()
+        if before is None:
+            return False
+        for _attempt in range(2):
+            self._tap(hop['press'])
+            self.facing = hop['press']
+            if self._awaitHop(before):
+                return True
+        return False
+
+    def _awaitHop(self, before):
+        """True once the player is more than a step from ``before``: RAM shows the step onto a pad first, and the
+        landing only after the fade, so a position that merely changed is not yet a warp."""
+        if self._awaitChange(before, WARP_ENTRY) == before:
+            return False
+        expired = gametime.deadline(self.client, DOOR_WAIT)
+        while not expired():
+            now = self._ramPos()  # None mid-fade: keep waiting
+            if now is not None and (now[:2] != before[:2] or abs(now[2] - before[2]) + abs(now[3] - before[3]) > 1):
+                self._settleAfterWarp()
+                self.facing = None   # the game picks our facing on arrival
+                return True
+            time.sleep(SETTLE_DELAY)
+        return False
+
     def _awaitDoor(self, before):
         """True once a door the taps walked us onto changes the map. A player
         who never moved missed: that is a real miss, not a door."""
@@ -1003,6 +1031,19 @@ class Navigator:
             # a door leaves no directions at all, and reporting that as "we're
             # there" is how the walk loop ends up parked on a doormat.
             path = plan.get('path') or []
+            hop = self.pf.hopFrom(path)
+            if hop:
+                if self._enterHop(hop):
+                    steps += 1
+                    blocked = 0
+                    stepFrom = None
+                    continue
+                if self._boxUp():
+                    return self._result("interrupted", description, steps, BOX_STOP)
+                return self._result(
+                    "stuck", description, steps,
+                    f"standing on {curMap} {curTile}, which the route says is a warp to {tuple(hop['toTile'])}, "
+                    f"but pressing {hop['press']} did not take us there")
             if len(path) >= 2 and path[1][0] != curMap:
                 if self._enterWarp(curMap, curTile, path[1][0]):
                     steps += 1

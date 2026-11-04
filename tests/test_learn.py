@@ -1,9 +1,10 @@
 """Navigator._walk learns a step the game refused on ground the planner calls open: the next plan goes round it, and
 the learned step is dropped once the player is on another map. A tap swallowed once, as the first after a door, is
-not a wall. A walk through a warp returns only once the arrival lets go of the controls.
+not a wall. A walk through a warp returns only once the arrival lets go of the controls. A walk across the warp
+pads of one map (Sabrina's gym) fires each pad instead of walking on from beside it.
 
-Runs in the box against the live emulator, from tests/states/bedroom.ss0, game_corner_prize_noroute.ss0 and
-hideout_b1f_stairs.ss0:
+Runs in the box against the live emulator, from tests/states/bedroom.ss0, game_corner_prize_noroute.ss0,
+hideout_b1f_stairs.ss0 and saffron_gym_pads.ss0:
 deploy/test-box.sh run tests/test_learn.py
 """
 
@@ -102,6 +103,26 @@ def test_a_walk_down_stairs_returns_once_the_arrival_lets_go():
             way = next(c for c in n.pf.connections[here["mapName"]] if c["toMap"] == target)
             assert n.goToTile(way["toMap"], way["toTile"])["status"] == "arrived"
             assert not n.controlsLocked(), f"held on arriving at {target}"
+    finally:
+        if n.client is not None:
+            n.client.close()
+
+
+def test_a_walk_across_warp_pads_of_one_map_fires_them():
+    """Saffron Gym joins its rooms by pads that land on the same map. The plan drops the hop, so the walk pressed the
+    first step after the landing from beside the pad and 192 gym walks gave up at 300 steps (2026-11-04)."""
+    if not (STATES / "saffron_gym_pads.ss0").exists():
+        pytest.skip("no tests/states/saffron_gym_pads.ss0: a state from a played game, not remade")
+    BOX_STATES.mkdir(parents=True, exist_ok=True)
+    shutil.copy(STATES / "saffron_gym_pads.ss0", BOX_STATES / "test_saffron_gym.ss0")
+    assert stateCommand("LOAD test_saffron_gym") == "OK"
+    n = Navigator()
+    try:
+        gametime.sleep(n.client, 0.5)
+        result = n.goToTile("14-3-SaffronCity_Gym", (15, 10))
+        assert result["status"] == "arrived", result
+        p = n.client.position()
+        assert (p["x"], p["y"]) == (15, 10)
     finally:
         if n.client is not None:
             n.client.close()
