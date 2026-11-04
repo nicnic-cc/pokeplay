@@ -168,6 +168,9 @@ def test_only_people_on_screen_are_seen():
     assert npcs.read(Dump(), (3, 19, 13, 32)) == []
     assert [p.localId for p in npcs.read(Dump(), (3, 19, 13, 31))] == [1]
     assert npcs.read(Dump(), (3, 19, 14, 31)) == []  # 8 left, off the side
+    # 7 left and 5 down is the screen's corner, 12 tiles by Manhattan: it is listed, as the screen shows it
+    corner = (3, 19, 13, 22)
+    assert "PEOPLE NEAR YOU" in npcs.report(npcs.read(Dump(), corner), corner)
 
 
 def test_a_person_the_object_table_missed_is_learned_as_a_wall(make):
@@ -322,7 +325,8 @@ def test_people_not_talked_to_are_marked_until_the_game_says_they_were():
     game.talked = 4
     met.check(game, memory, people, ram, boxUp=True)
     assert met.ids(memory, ram) == {4, 8} and memory.data["talked"] == {"4-3": [8, 4]} and memory.saves == 2
-    assert "(not talked to yet)" not in npcs.report(people, ram, said, met.ids(memory, ram))
+    after = npcs.report(people, ram, said, met.ids(memory, ram))
+    assert "Oak (not talked" not in after and "Rival (not talked" not in after  # the far scientists are listed too
     far = (4, 3, 6, 8)  # Oak is 5 away: a box up now is someone else's
     other, kept = npcs.Met(), Saved()
     other.check(game, kept, people, far, boxUp=True)
@@ -406,7 +410,7 @@ def test_a_thing_no_walk_reaches_is_not_listed(monkeypatch):
     maps.show(PF, set())
     monkeypatch.setattr(npcs, "read", lambda *_a: [])
     nav = SimpleNamespace(pf=PF, warpStack=[], client=None)
-    for tile, lost, shown in (((15, 7), {("sign", (15, 10))}, "blinking lights"), ((29, 2), set(), "a sign")):
+    for tile, lost, shown in (((15, 7), {("sign", (15, 10))}, "blinking lights, 3 down"), ((29, 2), set(), "a sign")):
         ram = (*maps.maps[fifth], *tile)
         nav._ramPos = lambda ram=ram: ram
         hidden = follow.stranded(nav, ram, {"mapName": fifth, "tile": tile}, set())  # the pad's lights; the floor sign
@@ -484,7 +488,7 @@ def test_things_a_box_opened_on_are_marked_for_this_visit_only():
     assert looked.ids(lab) == {("object", ball.localId), ("sign", (7, 5))}
     report = npcs.report(people, lab, said, signs=signs, looked=looked.ids(lab))
     assert "- an item ball (looked at), 1 right\n" in report and "- a trash can (looked at), 1 down" in report, report
-    assert "- a sign (not looked at yet), 1 left" in report and report.count("(not looked at yet)") == 4, report
+    assert "- a sign (not looked at yet), 1 left" in report and report.count("(not looked at yet)") == 5, report  # the far Pokedex is on screen too
     out = (4, 4, 7, 4)
     assert looked.ids(out) == set() and looked.ids(lab) == set()  # left and came back
     looked.check(Game(facing(LAB, "Down"), 4), people, signs, lab)
