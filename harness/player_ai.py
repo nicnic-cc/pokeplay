@@ -211,6 +211,7 @@ from heal import (
     HEAL_PP_FRACTION,
     PPWatcher,
     healReasons,
+    hpHurt,
     shopFixes,
 )
 from live_calc import (
@@ -590,11 +591,31 @@ def _startedWith(start: list) -> str:
     return "When that fight began, " + " ".join(parts)
 
 
-def lossBlock(losses: dict, party: list) -> str:
-    """Out of battle, every trainer not yet beaten since a loss, louder with each loss.
+def lossPush(entry: dict, party: list, verdict: str | None, checkable: bool = True) -> str:
+    """What the loss to one trainer still calls for: train, heal, healgo (heal, then goto), go (goto), check or none.
+
+    verdict is READINESS for that trainer, None where the calculator has none (only the objective's trainer has).
+    checkable: `check` accepts the trainer. A grunt has no recorded team, so there is nothing to push."""
+    weaker = sum(p.get("level") or 0 for p in party) <= sum(entry.get("levels") or [])
+    hurtNow = hpHurt(party)
+    if weaker:
+        return "train"
+    if entry.get("start") and hpHurt(entry["start"]) and hurtNow:
+        return "heal"
+    if verdict is None:
+        return "train" if hurtNow else "check" if checkable else "none"
+    if verdict != "ready":
+        return "train"
+    return "healgo" if hurtNow else "go"
+
+
+def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable: set | None = None) -> str:
+    """Out of battle, every trainer not yet beaten since a loss, with what is still wrong since.
 
     The model healed and walked straight back to Erika at the same levels, and the READINESS line still said READY:
-    nothing in the report said it had just lost."""
+    nothing in the report said it had just lost. It also kept training after a loss it had since fixed (Koga, hurt
+    when it lost), because the block never stopped saying train. verdicts: READINESS per lowercased trainer name.
+    checkable: the lowercased names `check` accepts, None for all."""
     if not losses:
         return ""
     now = [p.get("level") or 0 for p in party]
@@ -609,9 +630,22 @@ def lossBlock(losses: dict, party: list) -> str:
             levels += " No levels gained since."
         if e.get("start"):
             levels += " " + _startedWith(e["start"])
-        if n == 1:
-            push = ("The same party will most likely lose the same way. Train with `train` before you go back. "
-                    "A READINESS line is the calculator's guess, and this loss is what happened.")
+        kind = lossPush(e, party, (verdicts or {}).get(name.lower()), checkable is None or name.lower() in checkable)
+        if kind == "heal":
+            push = "You went in hurt last time and are hurt again: `heal`, then go back."
+        elif kind == "healgo":
+            push = f"You are stronger now, but the party is hurt: `heal`, then `goto {name}`."
+        elif kind == "go":
+            push = f"You are stronger and healed now: `goto {name}`."
+        elif kind == "none":
+            push = "You are stronger and healed now."
+        elif kind == "check":
+            push = f"You are stronger and healed now. `check {name}` to see whether you can take them."
+        elif n == 1:
+            push = "Train with `train` before you go back."
+            if sum(now) <= sum(then):
+                push = ("The same party will most likely lose the same way. " + push + " A READINESS line is the "
+                        "calculator's guess, and this loss is what happened.")
         elif n == 2:
             push = (f"Do not challenge {name} again yet. Train with `train` until every Pokemon is clearly "
                     f"higher than at the last loss.")
@@ -824,7 +858,7 @@ class PlayerAI:
         # advice for a fight that is not what the screen is asking about.
         self._checkLearn(obs, state, screen)
         if self.memory is not None:
-            obs.lossBlock = lossBlock(self.memory.data.get("losses") or {}, state.get("party") or [])
+            obs.lossBlock, obs.trainGo = self._lossFacts(state, objective)
 
         if inBattle:
             # RAM keeps the map and tile through a battle, so the log, the page
@@ -1342,6 +1376,22 @@ class PlayerAI:
             return summarizeReadiness(report, name, levels)
         return (f"READINESS vs {name}, with your party's HP and PP as they are now: "
                 f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
+
+    def _lossFacts(self, state: dict, objective) -> tuple[str, str]:
+        """(the LOST BATTLES block, the objective's trainer when READY, lost to, and no push to them says train)."""
+        losses, party = self.memory.data.get("losses") or {}, state.get("party") or []
+        verdicts, ready = {}, ""
+        if objective is not None and objective.trainer:
+            cached = self._readiness(state, objective.trainer)
+            name = ((self.roster.get(objective.trainer) or {}).get("name") or objective.trainer).lower()
+            if cached:
+                verdicts[name] = cached[0]["verdict"]
+            entry = next((e for k, e in losses.items() if k.lower() == name), None)
+            if entry is not None and verdicts.get(name) == "ready" and lossPush(entry, party, "ready") != "train":
+                ready = (self.roster.get(objective.trainer) or {}).get("name") or objective.trainer
+        known = [(t, t) for t in self.roster.ids()]
+        checkable = {k.lower() for k in losses if _bestMatch(k, known)}
+        return lossBlock(losses, party, verdicts, checkable), ready
 
     def _ready(self, state: dict, trainerId: str) -> bool:
         cached = self._readiness(state, trainerId)

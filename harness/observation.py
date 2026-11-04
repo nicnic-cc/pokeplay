@@ -142,6 +142,7 @@ class Observation:
     canExamine: bool = True             # something on screen for `examine` (follow.things), out of battle
     toldBlock: str = ""                 # what the last closed box said (dialog.Conversation.update)
     lossBlock: str = ""                 # lossBlock: trainers lost to and not beaten since, out of battle
+    trainGo: str = ""                   # the trainer READINESS calls READY and the model lost to, with no train push left
     marts: list = field(default_factory=list)  # [(map, rommaps.Mart)] selling now on this map and maps visited
 
     # ---- rendering --------------------------------------------------------
@@ -891,6 +892,10 @@ class Observation:
             return ("YOU CAME OUT HERE TO TRAIN, AND THIS IS THE FIGHT.\n"
                     "  Win it - the experience is the point, and nothing here "
                     "is worth a Poke Ball.")
+        if self.trainGo:
+            return ("YOU ARE TRAINING IN THE GRASS, AND YOU ARE READY\n"
+                    f"  The readiness line at the top of the report says you are ready: stop training and "
+                    f"`goto {self.trainGo}`. `heal` first if the party needs it.")
         return ("YOU ARE TRAINING IN THE GRASS\n"
                 "  `train` again to walk back and find the next wild battle. "
                 "Keep going until the readiness line at the top of the report "

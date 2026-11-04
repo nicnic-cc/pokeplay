@@ -115,12 +115,24 @@ def _needs(mon: dict, isLead: bool) -> list:
     status = (mon.get("status") or "OK").upper()
     if status not in ("OK", ""):
         out.append((f"is {status}", {"hp": mon.get("max_hp")}))
-    maxHp = int(mon.get("max_hp") or 0)
-    hp = int(mon.get("hp") or 0)
-    if maxHp > 0 and hp < maxHp * (HEAL_HP_FRACTION if isLead else HEAL_BENCH_HP_FRACTION):
+    if lowHp(mon, isLead):
+        hp, maxHp = int(mon.get("hp") or 0), int(mon.get("max_hp") or 0)
         out.append(("has fainted" if hp <= 0 else f"is on {hp}/{maxHp} HP ({100 * hp / maxHp:.0f}%)",
                     {"status": "OK"}))
     return out
+
+
+def lowHp(mon: dict, isLead: bool) -> bool:
+    maxHp = int(mon.get("max_hp") or 0)
+    return maxHp > 0 and int(mon.get("hp") or 0) < maxHp * (HEAL_HP_FRACTION if isLead else HEAL_BENCH_HP_FRACTION)
+
+
+def hpHurt(party: list) -> bool:
+    """Whether healReasons would flag any member's HP: the lead below its line, or a fainted or low bench member.
+
+    Takes anything with hp and max_hp, so a LOST BATTLES start record works as well as the party."""
+    lead = _lead(party)
+    return any(lowHp(mon, mon is lead) for mon in party or [] if not mon.get("is_egg"))
 
 
 def _fixLine(names: list, what: str) -> str:
