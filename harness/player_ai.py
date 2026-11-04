@@ -592,7 +592,7 @@ def _startedWith(start: list) -> str:
 
 
 def lossPush(entry: dict, party: list, verdict: str | None) -> str:
-    """What the loss to one trainer still calls for: train, heal, go (goto the trainer) or check.
+    """What the loss to one trainer still calls for: train, heal, healgo (heal, then goto), go (goto) or check.
 
     verdict is READINESS for that trainer, None where the calculator has none (only the objective's trainer has)."""
     weaker = sum(p.get("level") or 0 for p in party) <= sum(entry.get("levels") or [])
@@ -603,7 +603,9 @@ def lossPush(entry: dict, party: list, verdict: str | None) -> str:
         return "heal"
     if verdict is None:
         return "check" if not hurtNow else "train"
-    return "go" if verdict == "ready" and not hurtNow else "train"
+    if verdict != "ready":
+        return "train"
+    return "healgo" if hurtNow else "go"
 
 
 def lossBlock(losses: dict, party: list, verdicts: dict | None = None) -> str:
@@ -629,6 +631,8 @@ def lossBlock(losses: dict, party: list, verdicts: dict | None = None) -> str:
         kind = lossPush(e, party, (verdicts or {}).get(name.lower()))
         if kind == "heal":
             push = "You went in hurt last time and are hurt again: `heal`, then go back."
+        elif kind == "healgo":
+            push = f"You are stronger now, but the party is hurt: `heal`, then `goto {name}`."
         elif kind == "go":
             push = f"You are stronger and healed now: `goto {name}`."
         elif kind == "check":
@@ -1370,7 +1374,7 @@ class PlayerAI:
                 f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
 
     def _lossFacts(self, state: dict, objective) -> tuple[str, str]:
-        """(the LOST BATTLES block, the objective's trainer when READY and no loss to them still says train)."""
+        """(the LOST BATTLES block, the objective's trainer when READY, lost to, and no push to them says train)."""
         losses, party = self.memory.data.get("losses") or {}, state.get("party") or []
         verdicts, ready = {}, ""
         if objective is not None and objective.trainer:
@@ -1379,7 +1383,7 @@ class PlayerAI:
             if cached:
                 verdicts[name] = cached[0]["verdict"]
             entry = next((e for k, e in losses.items() if k.lower() == name), None)
-            if verdicts.get(name) == "ready" and (entry is None or lossPush(entry, party, "ready") != "train"):
+            if entry is not None and verdicts.get(name) == "ready" and lossPush(entry, party, "ready") != "train":
                 ready = (self.roster.get(objective.trainer) or {}).get("name") or objective.trainer
         return lossBlock(losses, party, verdicts), ready
 

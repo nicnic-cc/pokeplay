@@ -128,6 +128,8 @@ def _started(*hps):
      ["heal"], ["`train`", "`goto"]),
     ("stronger and healed, not READY", 100, _started(100, 100), _mons(100, 100, level=60), "risky",
      ["`train`"], ["calculator's guess", "`goto"]),
+    ("not hurt then, hurt now, stronger, READY", 100, _started(100, 100), _mons(30, 100, level=60), "ready",
+     ["`heal`, then `goto LEADER KOGA`"], ["`train`"]),
     ("an entry with no start, stronger, READY", 100, None, _mons(100, 100, level=60), "ready",
      ["`goto LEADER KOGA`"], ["`train`"]),
     ("a trainer READINESS does not cover, stronger and healed", 100, _started(100, 100), _mons(100, 100, level=60),

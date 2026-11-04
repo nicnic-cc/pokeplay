@@ -142,7 +142,7 @@ class Observation:
     canExamine: bool = True             # something on screen for `examine` (follow.things), out of battle
     toldBlock: str = ""                 # what the last closed box said (dialog.Conversation.update)
     lossBlock: str = ""                 # lossBlock: trainers lost to and not beaten since, out of battle
-    trainGo: str = ""                   # the trainer READINESS calls READY, when no loss to them still says train
+    trainGo: str = ""                   # the trainer READINESS calls READY and the model lost to, with no train push left
     marts: list = field(default_factory=list)  # [(map, rommaps.Mart)] selling now on this map and maps visited
 
     # ---- rendering --------------------------------------------------------
