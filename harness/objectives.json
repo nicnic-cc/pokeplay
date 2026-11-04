@@ -254,8 +254,11 @@
     {
       "id": "open-rocket-hideout",
       "title": "Find the switch behind the poster in the Game Corner",
-      "detail": "Team Rocket hides under the Celadon Game Corner. A Rocket stands by a poster on the top wall of the Game Corner, up from the door: beat him, then examine the poster. A switch behind it opens a staircase down to the hideout.",
-      "hint": "`goto Celadon City Game Corner`, walk up to the top wall, beat the Rocket by the poster, then `examine` the poster.",
+      "detail": [
+        "Team Rocket hides under the Celadon Game Corner. Examine the poster on the top wall of the Game Corner, up from the door: a switch behind it opens a staircase down to the hideout.",
+        { "text": "A Rocket stands by the poster: beat him first.", "until": { "flag": "TRAINER_TEAM_ROCKET_GRUNT_7" } }
+      ],
+      "hint": "`goto Celadon City Game Corner`, walk up to the top wall, then `examine` the poster.",
       "completion": "the stairs behind the poster are open",
       "done": { "flag": "FLAG_OPENED_ROCKET_HIDEOUT" },
       "skip_if": { "has": "SILPH SCOPE" }
