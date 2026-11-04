@@ -33,7 +33,7 @@ def _namedFlags() -> set:
 
 @pytest.mark.noemu
 def test_everyConditionalPartCanShowAndHide():
-    """Each part's `until` is read without a warning, holds with every named flag set and var raised, and fails with none."""
+    """Each part's `until` and `after` is read without a warning, holds with every named flag set and var raised, and fails with none."""
     flags = _namedFlags()
     table = json.loads((REPO / "harness/flag_ids.json").read_text())  # decomp names need the set ids, not the state's
     allIds = set(table["flags"].values()) | {i for ids in table["short"].values() for i in ids}
@@ -42,13 +42,16 @@ def test_everyConditionalPartCanShowAndHide():
              for p in (o["detail"] if isinstance(o["detail"], list) else []) if isinstance(p, dict)]
     assert parts
     for oid, part in parts:
-        assert part.get("text") and part.get("until"), (oid, part)
-        warnings = io.StringIO()
-        with contextlib.redirect_stdout(warnings):
-            held = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, True)}, setFlags=allIds, setVars=raised))
-            unheld = isSatisfied(part["until"], Context({"flags": dict.fromkeys(flags, False)}, setFlags=set(), setVars=zero))
-        assert not warnings.getvalue(), (oid, warnings.getvalue())
-        assert held and not unheld, (oid, part["until"])
+        assert part.get("text") and (part.get("until") or part.get("after")), (oid, part)
+        for key in ("until", "after"):
+            if key not in part:
+                continue
+            warnings = io.StringIO()
+            with contextlib.redirect_stdout(warnings):
+                held = isSatisfied(part[key], Context({"flags": dict.fromkeys(flags, True)}, setFlags=allIds, setVars=raised))
+                unheld = isSatisfied(part[key], Context({"flags": dict.fromkeys(flags, False)}, setFlags=set(), setVars=zero))
+            assert not warnings.getvalue(), (oid, warnings.getvalue())
+            assert held and not unheld, (oid, part[key])
 
 
 def stateCommand(line: str) -> str:
@@ -89,21 +92,34 @@ def _shown(objectiveId: str, setIds: set, setVars=None) -> str:
 
 @pytest.mark.noemu
 def test_everyPartShowsWithNoFlagAndHidesWithAll():
-    """With no flag set and every var 0 every part shows, with all set and every var raised only the plain text stays: the existing sweep cannot say so for decomp names."""
+    """With nothing set every part without an `after` shows, with all set and every var raised only the plain and `after`-only parts stay: the sweep cannot say so for decomp names."""
     table = json.loads((REPO / "harness/flag_ids.json").read_text())
     allIds = set(table["flags"].values()) | {i for ids in table["short"].values() for i in ids}
     raised, zero = dict.fromkeys(table["vars"].values(), 0xFFFF), dict.fromkeys(table["vars"].values(), 0)
     for objective in ObjectiveBook.load().objectives:
         if not isinstance(objective.detail, list):
             continue
-        plain = " ".join(p for p in objective.detail if isinstance(p, str))
+        plain = " ".join(p if isinstance(p, str) else p["text"] for p in objective.detail
+                         if isinstance(p, str) or ("after" in p and "until" not in p))
         warnings = io.StringIO()
         with contextlib.redirect_stdout(warnings):
             none = objective.detailText(Context({}, setFlags=set(), setVars=zero))
             everything = objective.detailText(Context({}, setFlags=allIds, setVars=raised))
         assert not warnings.getvalue(), (objective.id, warnings.getvalue())
-        assert none == " ".join(p if isinstance(p, str) else p["text"] for p in objective.detail), objective.id
+        assert none == " ".join(p if isinstance(p, str) else p["text"] for p in objective.detail
+                                if isinstance(p, str) or "after" not in p), objective.id
         assert everything == plain, objective.id
+
+
+@pytest.mark.noemu
+@pytest.mark.parametrize("names, pc, talk", [([], False, False), (["FLAG_TEMP_2"], True, False),
+                                             (["FLAG_HELPED_BILL_IN_SEA_COTTAGE"], False, True)])
+def test_billsPcStepShowsOnlyBetweenTheTeleporterAndTheCellSeparator(names, pc, talk):
+    """BILL_IN_TELEPORTER is FLAG_TEMP_2 (Route25_SeaCottage scripts.inc): set when Bill walks in, cleared when the PC runs."""
+    flags = json.loads((REPO / "harness/flag_ids.json").read_text())["flags"]
+    text = _shown("get-ss-ticket", {flags[n] for n in names})
+    assert ("Use the PC in the cottage" in text) == pc
+    assert ("Talk to Bill for the S.S. Ticket" in text) == talk
 
 
 @pytest.mark.noemu

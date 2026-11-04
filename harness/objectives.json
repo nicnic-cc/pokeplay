@@ -157,7 +157,11 @@
     {
       "id": "get-ss-ticket",
       "title": "Get the S.S. Ticket from Bill",
-      "detail": "Bill in the Sea Cottage needs your help. Help him, and he gives you the S.S. Ticket.",
+      "detail": [
+        "Bill in the Sea Cottage needs your help. Help him, and he gives you the S.S. Ticket.",
+        { "text": "Bill has gone into the teleporter. Use the PC in the cottage to run the Cell Separation System.", "after": { "flag": "FLAG_TEMP_2" }, "until": { "flag": "FLAG_HELPED_BILL_IN_SEA_COTTAGE" } },
+        { "text": "The Cell Separation System is done. Talk to Bill for the S.S. Ticket.", "after": { "flag": "FLAG_HELPED_BILL_IN_SEA_COTTAGE" } }
+      ],
       "completion": "the game records that Bill gave you the S.S. Ticket",
       "done": { "flag": "got_ss_ticket" }
     },
