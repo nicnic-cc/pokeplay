@@ -193,16 +193,31 @@ def _partyCursorTaps(here: int, row: int, count: int) -> tuple[str, int]:
     return ("DOWN", down) if down <= ring - down else ("UP", ring - down)
 
 
+def _blockers(nav, fix: dict, state, entry: dict) -> list:
+    """RomMaps.blockers from fix to entry: (map, tile, label) of what alone shuts the way."""
+    return rommaps.need().blockers(nav.pf, fix["mapName"], tuple(fix["tile"]), entry["map"], tuple(entry["tile"]),
+                                   capabilities=nav.inferCapabilities(state),
+                                   warpStack=nav.warpStack, interact=entry["interact"])
+
+
 def blockedWords(nav, fix: dict, state, entry: dict) -> str:
     """"the way is blocked by a fossil at (13, 7)" when only object walls or drawn tiles shut the way from fix to
-    entry (RomMaps.blockers), else "". States the fact only, never what to do about it (decided 2026-10-24)."""
-    curMap = fix["mapName"]
-    found = rommaps.need().blockers(nav.pf, curMap, tuple(fix["tile"]), entry["map"], tuple(entry["tile"]),
-                                    capabilities=nav.inferCapabilities(state),
-                                    warpStack=nav.warpStack, interact=entry["interact"])
+    entry (RomMaps.blockers), else "". Tiles and other maps included: only the objective's trainer line uses it
+    (decided 2026-10-28, user). States the fact only, never what to do about it (decided 2026-10-24)."""
+    found = _blockers(nav, fix, state, entry)
     return "the way is blocked by " + " and ".join(
-        f"{label} at {tile}" + ("" if m == curMap else f" on {friendlyMapName(m)}")
+        f"{label} at {tile}" + ("" if m == fix["mapName"] else f" on {friendlyMapName(m)}")
         for m, tile, label in found) if found else ""
+
+
+def blockedOnScreen(nav, fix: dict, state, entry: dict) -> str:
+    """"the way is blocked by a Snorlax" for the blockers inside the screen's box on the player's map, no tiles:
+    a player names what they see, and an off-screen one would give the way round away (decided 2026-11-04, user)."""
+    x, y = fix["tile"]
+    seen = list(dict.fromkeys(
+        label for m, (c, r), label in _blockers(nav, fix, state, entry)
+        if m == fix["mapName"] and abs(c - x) <= npcs.SEEN_X and -npcs.SEEN_UP <= r - y <= npcs.SEEN_DOWN))
+    return "the way is blocked by " + " and ".join(seen) if seen else ""
 
 
 class Actions:
@@ -967,11 +982,11 @@ class Actions:
                 for m, c, r, entryName in entries if entryName.lower() == name.lower()]
 
     def _blockedBy(self, entry: dict) -> str:
-        """blockedWords from where this turn's report stands."""
+        """blockedOnScreen from where this turn's report stands."""
         obs = self.observation
         if obs is None or obs.fix is None:
             return ""
-        return blockedWords(self.nav, obs.fix, obs.state, entry)
+        return blockedOnScreen(self.nav, obs.fix, obs.state, entry)
 
     def _onScreen(self) -> tuple[Any, list]:
         """follow.onScreen, each person named as this turn's PEOPLE NEAR YOU names them. ram is None only with no one."""
