@@ -78,6 +78,7 @@ SURF_TIME = 8.0  # game seconds from A at the shore to standing on the water: th
 STRENGTH_ON = 0x805  # FLAG_SYS_USE_STRENGTH: set by A at a boulder and YES, cleared by every warp
 STRENGTH_TIME = 8.0  # game seconds from A at a boulder to Strength on: the question, YES, the cry
 PUSH_TIME = 3.0  # game seconds for a pushed boulder to move, and a floor switch's script to let go after
+LOCK_SETTLE = 0.6  # game seconds a lock may take to let go before it counts as holding the player (a warp's)
 PUSH_TRIES = 3  # pushes that move nothing before the walk stops
 # VAR_MAP_SCENE_FUCHSIA_CITY_SAFARI_ZONE_ENTRANCE is 2 from paying in until the gate lets the player out: on the gate's
 # map it runs ..._EventScript_ExitEarly, "Are you going to leave the SAFARI ZONE early?" (pokefirered)
@@ -1446,6 +1447,16 @@ class Navigator:
             return bool(self.client.peek(FIELD_LOCK, 1)[0])
         except (MGBAError, ValueError):
             return False
+
+    def lockHolds(self) -> bool:
+        """controlsLocked, unless it lets go within LOCK_SETTLE: the warp that ends a walk sets it for about 0.1 s,
+        and a report built meanwhile told the model the game held it. A menu or scene keeps it set."""
+        expired = gametime.deadline(self.client, LOCK_SETTLE)
+        while self.controlsLocked():
+            if expired():
+                return True
+            gametime.sleep(self.client, SETTLE_DELAY)
+        return False
 
     def _boxNow(self) -> bool:
         """_boxUp in one look, for a press that must not wait a second when nothing is up."""
