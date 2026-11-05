@@ -807,7 +807,7 @@ class PlayerAI:
             # A full screen's own menus (its YES/NO too) are no text box.
             obs.dialogOpen = obs.choiceOpen = False
             obs.noDialogNotice = ""
-        elif not inBattle and not obs.namingOpen and self.nav.controlsLocked():
+        elif not inBattle and not obs.namingOpen and self.nav.controlsLocked() and (obs.dialogOpen or self.nav.lockHolds()):
             # The lock holds the player with no box drawn while a field menu is up (START, the PC's).
             obs.held = not obs.dialogOpen
             obs.dialogOpen = True
