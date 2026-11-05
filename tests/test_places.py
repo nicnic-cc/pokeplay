@@ -531,3 +531,20 @@ def test_aPartOfTheMapYouCameFromThatTheEntryDoesNotLandInIsNotMarked(planner):
         found = player_ai.PlayerAI._exits(ai, {"mapName": curMap, "tile": (30, 2)}, {}, [])
     player_ai.PlayerAI._markWayBack(ai, found, curMap, set())
     assert {e["name"] for e in found if e.get("back")} == {"Silph Co 6F, northeast part"}
+
+
+@pytest.mark.parametrize("curMap, expect", [
+    ("3-5-VermilionCity", "map 4 of 15 on it"),
+    ("3-29-Route11", "map 5 of 15 on it"),
+    ("1-38-DiglettsCave_SouthEntrance", "map 6 of 15 on it"),
+    ("1-37-DiglettsCave_B1F", "map 7 of 15 on it"),
+    ("3-8-CinnabarIsland", "the end of it"),
+    ("3-7-FuchsiaCity", "which is not on it. The nearest map on it is"),
+])
+def test_theRouteBlockPlacesTheMapOnTheObjectivesRoute(planner, curMap, expect):
+    """The model took Vermilion City and Route 11 over 370 times from the cave entrance, its way in the text only
+    (run turns 24087-25551). The block is built from reach-cinnabar's route in objectives.json."""
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(pf=planner, warpStack=[])))
+    objective = next(o for o in player_ai.ObjectiveBook.load().objectives if o.id == "reach-cinnabar")
+    block = player_ai.PlayerAI._routeBlock(ai, curMap, objective)
+    assert block.startswith("YOUR ROUTE") and expect in block and "goto" not in block
