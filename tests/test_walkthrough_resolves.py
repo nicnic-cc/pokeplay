@@ -31,7 +31,7 @@ TRAINERS_FILE = REPO / "harness/battle/trainers.json"
 MAP_NAMES_FILE = REPO / "harness/mapnames.json"
 OBJECTIVE_KEYS = {"id", "title", "detail", "hint", "completion", "done", "skip_if", "trainer", "foes", "places", "route"}
 PLACES_KEYS = {"hide", "reason"}
-DETAIL_PART_KEYS = {"text", "until"}
+DETAIL_PART_KEYS = {"text", "until", "after"}
 NUMBER_KEYS = {"badges", "party", "level", "money"}
 NAME_KEYS = {"has", "lacks", "species", "knows", "flag"}
 NESTED_KEYS = {"all", "any", "not"}
@@ -145,8 +145,9 @@ def walkthroughProblems(walkthrough: dict, known: Known) -> list[str]:
             if isinstance(part, dict):
                 problems += [f"{where}.detail[{i}]: unknown key {k!r}, teach this test about it"
                              for k in part.keys() - DETAIL_PART_KEYS]
-                if "until" in part:
-                    problems += conditionProblems(part["until"], known, f"{where}.detail[{i}].until")
+                for key in ("until", "after"):
+                    if key in part:
+                        problems += conditionProblems(part[key], known, f"{where}.detail[{i}].{key}")
         trainer = objective.get("trainer")
         if trainer and trainer not in known.trainers:
             problems.append(f"{where}.trainer: no trainer {trainer!r} in trainers.json")
@@ -189,6 +190,7 @@ MUTATIONS = {
     "a route with a map skipped": ("route", ["Route 11", "Digletts Cave B 1F"], "not next to each other"),
     "a misspelled hide": ("places", {"hide": ["Oaks Labb"]}, "Oaks Labb"),
     "a name in an until": ("detail", [{"text": "x", "until": {"flag": "FLAG_NO_SUCH"}}], "FLAG_NO_SUCH"),
+    "a name in an after": ("detail", [{"text": "x", "after": {"flag": "FLAG_NO_SUCH"}}], "FLAG_NO_SUCH"),
     "a condition key nobody taught the test": ("done", {"weather": "rain"}, "weather"),
     "an empty condition inside all": ("done", {"all": [{"badges": 1}, {}]}, "non-empty"),
     "a field nobody taught the test": ("until", {"badges": 1}, "until"),
