@@ -912,6 +912,7 @@ class PlayerAI:
                     self._markTaken(obs.destinations, self.nav.inferCapabilities(state))
                 self._markObjectiveTrainer(obs.destinations, objective, obs.fix, state)
                 self._markHint(obs, objective)
+                obs.routeText = self._routeBlock(obs.fix["mapName"], objective)
             if obs.fix is not None:
                 obs.marts = [(name, mart) for name in self.maps.clerks
                              if name == obs.fix["mapName"] or obs.visited and mapKey(name) in obs.visited
@@ -1230,6 +1231,27 @@ class PlayerAI:
             line = f"  Hint: {hint}"
             obs.objectiveText = obs.objectiveText.replace(
                 line, f"{line}\n  Out of goto's range from here: {', '.join(far)}.")
+
+    def _routeBlock(self, mapName: str, objective) -> str:
+        """The objective's route (objectives.json "route"), and where on it the player stands. The model looped
+        Vermilion City, Route 11 and the cave entrance for 1,400 turns with the way in its text and in no list.
+        Off the route: the first map on the way to the nearest one."""
+        route = objective.route if objective is not None else []
+        if not route:
+            return ""
+        here = friendlyMapName(mapName)
+        line = f"YOUR ROUTE  (the maps this objective runs through, in order)\n  {' > '.join(route)}\n"
+        if here in route:
+            at = route.index(here)
+            return line + (f"  You are on {here}, the end of it." if at == len(route) - 1
+                           else f"  You are on {here}, map {at + 1} of {len(route)} on it.")
+        ways = [self.nav.pf._findMapRoute(mapName, m, warpStack=self.nav.warpStack)
+                for m in self.nav.pf.connections if friendlyMapName(m) in route]
+        ways = [w for w in ways if w]
+        if not ways:
+            return line + f"  You are on {here}, which is not on it."
+        return line + (f"  You are on {here}, which is not on it. The nearest map on it is "
+                       f"{friendlyMapName(min(ways, key=len)[-1][1])}.")
 
     def _readHeals(self, obs: Observation) -> None:
         """obs.respawn from RAM, and memory's last_heal when the nurse's count rose since the last observation."""

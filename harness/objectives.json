@@ -431,6 +431,9 @@
       "title": "Surf to Cinnabar Island",
       "detail": "Cinnabar Island is in the sea south of Pallet Town. Go to Pallet Town and surf south down Route 21: the walk gets on the water at the shore by itself. From Saffron City the way to Pallet Town runs south by Route 6, Vermilion City and Route 11, through Diglett's Cave to Route 2, then Viridian City, Route 1 and Pallet Town.",
       "hint": "`heal` first. From Pallet Town, `goto Route 21 North`, then `goto Route 21 South` and `goto Cinnabar Island`. The walk surfs where the way crosses water.",
+      "route": ["Saffron City", "Route 6 North Entrance", "Route 6", "Vermilion City", "Route 11",
+                "Digletts Cave South Entrance", "Digletts Cave B 1F", "Digletts Cave North Entrance", "Route 2",
+                "Viridian City", "Route 1", "Pallet Town", "Route 21 North", "Route 21 South", "Cinnabar Island"],
       "completion": "you are on Cinnabar Island",
       "done": { "map": "3-8-CinnabarIsland" },
       "skip_if": { "flag": "FLAG_WORLD_MAP_CINNABAR_ISLAND" }

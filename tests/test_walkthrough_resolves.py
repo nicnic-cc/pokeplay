@@ -11,6 +11,7 @@ OBJECTIVES_UNDER_TEST=<path> checks another copy of the walkthrough, to show the
 import json
 import os
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -28,7 +29,7 @@ from trainer_dump import MOVE_NAMES
 
 TRAINERS_FILE = REPO / "harness/battle/trainers.json"
 MAP_NAMES_FILE = REPO / "harness/mapnames.json"
-OBJECTIVE_KEYS = {"id", "title", "detail", "hint", "completion", "done", "skip_if", "trainer", "foes", "places"}
+OBJECTIVE_KEYS = {"id", "title", "detail", "hint", "completion", "done", "skip_if", "trainer", "foes", "places", "route"}
 PLACES_KEYS = {"hide", "reason"}
 DETAIL_PART_KEYS = {"text", "until"}
 NUMBER_KEYS = {"badges", "party", "level", "money"}
@@ -52,6 +53,9 @@ class Known:
         self.species = {squash(maps.species.speciesName(i)) for i in range(1, 440)}
         self.moves = {squash(rommaps._decode(maps.rom, MOVE_NAMES - tiles.ROM_BASE + 13 * i, 13) or "") for i in range(1, 355)}
         self.trainers = set(json.loads(TRAINERS_FILE.read_text()))
+        # friendly names of two maps with a door or an edge between them: how a route's maps follow each other
+        self.links = {(player_ai.friendlyMapName(a), player_ai.friendlyMapName(c["toMap"]))
+                      for a, conns in maps.connections.items() for c in conns if c.get("toMap")}
         self.places = [(name, category) for data in maps.tileData.values()
                        for key, name in data["objects"].items() for category in [data["objectCategories"][key]]]
         self.places += [(name, "item") for data in maps.tileData.values() for name in data["items"].values()]
@@ -150,6 +154,9 @@ def walkthroughProblems(walkthrough: dict, known: Known) -> list[str]:
             if foe.get("trainer") not in known.trainers:
                 problems.append(f"{where}.foes[{i}]: no trainer {foe.get('trainer')!r} in trainers.json")
             problems += conditionProblems(foe.get("until"), known, f"{where}.foes[{i}].until")
+        route = objective.get("route") or []
+        problems += [f"{where}.route: {a!r} and {b!r} are not next to each other on the map"
+                     for a, b in pairwise(route) if (a, b) not in known.links]
         places = objective.get("places") or {}
         problems += [f"{where}.places: unknown key {k!r}, teach this test about it" for k in places.keys() - PLACES_KEYS]
         problems += [f"{where}.places.hide: nothing the planner lists matches {p!r}"
@@ -179,6 +186,7 @@ MUTATIONS = {
     "a foe that is not in the roster": ("foes", [{"trainer": "rival-silpn"}], "rival-silpn"),
     "a trainer that is not in the roster": ("done", {"ready_for": "brok"}, "brok"),
     "a trainer field that is not in the roster": ("trainer", "brok", "brok"),
+    "a route with a map skipped": ("route", ["Route 11", "Digletts Cave B 1F"], "not next to each other"),
     "a misspelled hide": ("places", {"hide": ["Oaks Labb"]}, "Oaks Labb"),
     "a name in an until": ("detail", [{"text": "x", "until": {"flag": "FLAG_NO_SUCH"}}], "FLAG_NO_SUCH"),
     "a condition key nobody taught the test": ("done", {"weather": "rain"}, "weather"),

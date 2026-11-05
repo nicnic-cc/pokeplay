@@ -62,6 +62,9 @@ Alongside `done`, an objective may carry:
             keep off the menu while this objective is current, and what to say
             when the player asks for one anyway. See Objective.hides.
 
+  route     [map names, in order] - the maps the way to the goal runs through, each next to the one before.
+            The report shows it with the next map from where the player stands. See player_ai._routeBlock.
+
   foes      [{"trainer": id, "until": condition}] - a trainer met on the way, whose READINESS line shows as the
             party is now (hurt, with the PP it has left) until the condition holds. See player_ai._foeLines.
 
@@ -533,6 +536,7 @@ class Objective:
     skipIf: dict = dc_field(default_factory=dict)
     completion: str = ""         # human wording; falls back to describeCondition
     places: dict = dc_field(default_factory=dict)   # {"hide": [...], "reason": ""}
+    route: list = dc_field(default_factory=list)    # friendly map names, each adjacent to the one before
 
     @classmethod
     def fromDict(cls, raw: dict, position: int) -> Objective:
@@ -547,6 +551,7 @@ class Objective:
             skipIf=raw.get("skip_if") or {},
             completion=raw.get("completion", ""),
             places=raw.get("places") or {},
+            route=raw.get("route") or [],
         )
 
     # ---- destination filtering -------------------------------------------
