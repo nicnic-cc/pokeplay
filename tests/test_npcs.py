@@ -290,8 +290,9 @@ def test_a_boulder_that_stays_says_what_is_beyond_it(make, monkeypatch):
     monkeypatch.setattr(npcs, "read", lambda *a: [replace(p, gfx=rommaps.BOULDER) for p in real(*a)])
     monkeypatch.setattr(tiles, "blockedBy", lambda ram, way: "hit something solid")
     said = nav.blockedBy("Up")
-    assert "did not move: pushed up, it would hit something solid" in said and said.endswith("until you leave the floor"), said
+    assert "did not move (pushed up, it would hit something solid)" in said and said.endswith("once you leave the floor"), said
     monkeypatch.setattr(tiles, "blockedBy", lambda ram, way: None)
+    assert len("walked 0 of 1 tile(s) Up, then stopped: " + said) < 180  # the history line keeps it whole
     assert "check it with A" in nav.blockedBy("Up")  # nothing explains the stay: the old line
 
 

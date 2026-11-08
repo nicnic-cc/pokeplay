@@ -108,7 +108,7 @@ BATTLE_SWIRL = 4.0
 BOX_STOP = ("an event or a person stopped you and a text box is up: read it with A, "
             "it may say what to do next")
 STANDING = "someone is standing at {tile}: talk to them with A or go around"
-BOULDER_STAYS = "A pushed boulder stays where it is until you leave the floor"
+BOULDER_STAYS = "It returns to its start once you leave the floor"
 # what their movement type says now (rommaps.STANDING): a beaten grunt who faces down was pushed into 20 times
 MAY_MOVE, STAYS = " (they may move on)", " (they stay where they are)"
 CROWDED = ("people are in the way at {tiles}: wait for them to move, talk to them "
@@ -1391,7 +1391,7 @@ class Navigator:
             if who:
                 name = npcs.names(self, people, ram, fix)[who.localId]
                 if who.gfx == rommaps.BOULDER and (stuck := self._boulderStuck(people, ram, who, direction)):
-                    said = f"{name} is in the way at {who.tile} and did not move: {stuck}. {BOULDER_STAYS}"
+                    said = f"{name} at {who.tile} did not move ({stuck}). {BOULDER_STAYS}"
                 else:
                     said = (f"{name} is in the way at {who.tile}: check it with A or go around" if npcs.isThing(who)
                             else said.replace("someone", name, 1))
