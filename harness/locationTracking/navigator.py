@@ -108,7 +108,7 @@ BATTLE_SWIRL = 4.0
 BOX_STOP = ("an event or a person stopped you and a text box is up: read it with A, "
             "it may say what to do next")
 STANDING = "someone is standing at {tile}: talk to them with A or go around"
-BOULDER_STAYS = "A pushed boulder stays where it is until you leave the floor."
+BOULDER_STAYS = "A pushed boulder stays where it is until you leave the floor"
 # what their movement type says now (rommaps.STANDING): a beaten grunt who faces down was pushed into 20 times
 MAY_MOVE, STAYS = " (they may move on)", " (they stay where they are)"
 CROWDED = ("people are in the way at {tiles}: wait for them to move, talk to them "
