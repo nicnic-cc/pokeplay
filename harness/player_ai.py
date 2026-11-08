@@ -519,6 +519,16 @@ def sameAnswer(history: list, window: int, repeats: int) -> str:
     return f"The game has answered {words} {count} times in your last {len(recent)} turns, to {by}."
 
 
+def waysOff(destinations: list, limit: int = 3) -> str:
+    """The nearest exits of this map as a fact, so a loop alert also says where the model can walk instead.
+
+    A model stuck on a boulder never read the exit lines in PLACES, so it never left to reset the floor."""
+    exits = sorted((e for e in destinations if e.get("category") == EXIT_CATEGORY and e["found"]),
+                   key=lambda e: e["steps"])[:limit]
+    return ("Exits you can walk to from here: " + ", ".join(f"{e['name']} ({e['steps']} steps)" for e in exits)
+            + ".") if exits else ""
+
+
 def sameRefusal(history: list, window: int, repeats: int) -> str:
     """The fact that one step was refused repeats times or more in the last window turns, whatever the commands.
 
@@ -971,7 +981,7 @@ class PlayerAI:
 
         obs.note = " ".join(n for n in (self._checkPendingMove(state, inBattle),
                                         self._checkPendingForget(state),
-                                        self._repeatAlert(),
+                                        self._repeatAlert(obs),
                                         self._failNote) if n)
         _boxToNote(obs)
         offmap.markOffMap(obs, state)  # title and intro are not the map
@@ -1419,7 +1429,7 @@ class PlayerAI:
         cached = self._readiness(state, trainerId)
         return bool(cached and cached[0]["verdict"] == "ready")
 
-    def _repeatAlert(self) -> str:
+    def _repeatAlert(self, obs) -> str:
         """Call out a loop, since the model can't feel itself repeating."""
         recent = self.history[-self.cfg.repeatAlert:]
         if len(recent) < self.cfg.repeatAlert:
@@ -1431,8 +1441,10 @@ class PlayerAI:
                     f"row and nothing changed. Do something different - a "
                     f"different direction, a different command, or `note` what "
                     f"is blocking you.")
-        return (self._oscillationAlert() or sameAnswer(self.history, self.cfg.answerWindow, self.cfg.answerRepeats)
-                or sameRefusal(self.history, self.cfg.answerWindow, self.cfg.answerRepeats))
+        if alert := (self._oscillationAlert() or sameAnswer(self.history, self.cfg.answerWindow, self.cfg.answerRepeats)
+                     or sameRefusal(self.history, self.cfg.answerWindow, self.cfg.answerRepeats)):
+            return f"{alert} {waysOff(obs.destinations)}".strip()
+        return ""
 
     def _oscillationAlert(self) -> str:
         """Call out two commands undoing each other, turn after turn.

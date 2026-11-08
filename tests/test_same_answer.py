@@ -36,3 +36,13 @@ def test_theTrashCanLoopFiresWithinTheWindow():
 def test_variedPlayNeverFires():
     """100 turns of ordinary play with 33 text boxes: no answer comes back often enough."""
     assert not any(_alerts(HISTORY["varied"]))
+
+
+def test_aLoopAlertNamesTheNearestExits():
+    """The Victory Road boulder loop: exits sat in PLACES for 500 turns and were never read."""
+    dest = [{"category": "exit", "found": True, "name": n, "steps": s}
+            for n, s in (("Route 23, northeast part", 119), ("Route 23, northwest part", 18))]
+    dest += [{"category": "exit", "found": False, "name": "Cave", "steps": None}, {"category": "door", "found": True}]
+    assert player_ai.waysOff(dest) == ("Exits you can walk to from here: "
+                                       "Route 23, northwest part (18 steps), Route 23, northeast part (119 steps).")
+    assert player_ai.waysOff([]) == ""
