@@ -990,7 +990,8 @@ class Navigator:
                     continue
                 if outcome == 'no_route':
                     return self._result("no_route", description, steps,
-                                        f"no order of boulder pushes on {curMap} opens a way there")
+                                        f"no order of boulder pushes from where the boulders are now on {curMap} opens a way there. "
+                                        f"A boulder you pushed returns to its start once you leave the floor")
                 plan = outcome
             if plan is None:
                 plan = planFn(curMap, curTile, caps)
