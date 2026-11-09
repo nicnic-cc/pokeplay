@@ -6,6 +6,7 @@ Real Pallet Town grid, fake world and client, no emulator: deploy/test-box.sh ru
 
 import struct
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,6 +18,8 @@ for p in (HARNESS, HARNESS / "locationTracking"):
     sys.path.insert(0, str(p))
 import navigator as navmod
 import npcs
+import rommaps
+import tiles
 from navigator import BLOCKED_LIMIT, Navigator
 from pathfinder import BLOCKED, Pathfinder
 
@@ -275,6 +278,22 @@ def test_a_bump_names_who_is_in_the_way(make, monkeypatch):
     monkeypatch.setattr(nav, "locate", lambda: {"mapName": TOWN, "tile": world.player})
     said = nav.blockedBy("Up")
     assert said.startswith("stopped: a girl is standing at (12, 5)"), said  # slot() draws everyone as gfx 7
+
+
+def test_a_boulder_that_stays_says_what_is_beyond_it(make, monkeypatch):
+    world = World((12, 6), people=[(12, 5)])
+    nav = make(world)
+    x, y = world.ram(world.player)
+    monkeypatch.setattr(nav, "_ramPos", lambda *_a: (BANK, NUMBER, x, y))
+    monkeypatch.setattr(nav, "locate", lambda: {"mapName": TOWN, "tile": world.player})
+    real = npcs.read
+    monkeypatch.setattr(npcs, "read", lambda *a: [replace(p, gfx=rommaps.BOULDER) for p in real(*a)])
+    monkeypatch.setattr(tiles, "blockedBy", lambda ram, way: "hit something solid")
+    said = nav.blockedBy("Up")
+    assert "did not move (pushed up, it would hit something solid)" in said and said.endswith("once you leave the floor"), said
+    monkeypatch.setattr(tiles, "blockedBy", lambda ram, way: None)
+    assert len("walked 0 of 1 tile(s) Up, then stopped: " + said) < 180  # the history line keeps it whole
+    assert "check it with A" in nav.blockedBy("Up")  # nothing explains the stay: the old line
 
 
 class Game:

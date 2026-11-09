@@ -108,6 +108,7 @@ BATTLE_SWIRL = 4.0
 BOX_STOP = ("an event or a person stopped you and a text box is up: read it with A, "
             "it may say what to do next")
 STANDING = "someone is standing at {tile}: talk to them with A or go around"
+BOULDER_STAYS = "It returns to its start once you leave the floor"
 # what their movement type says now (rommaps.STANDING): a beaten grunt who faces down was pushed into 20 times
 MAY_MOVE, STAYS = " (they may move on)", " (they stay where they are)"
 CROWDED = ("people are in the way at {tiles}: wait for them to move, talk to them "
@@ -1389,10 +1390,23 @@ class Navigator:
             said = self._standing(self._expectedTile(tuple(fix["tile"]), direction), who)
             if who:
                 name = npcs.names(self, people, ram, fix)[who.localId]
-                said = (f"{name} is in the way at {who.tile}: check it with A or go around" if npcs.isThing(who)
-                        else said.replace("someone", name, 1))
+                if who.gfx == rommaps.BOULDER and (stuck := self._boulderStuck(people, ram, who, direction)):
+                    said = f"{name} at {who.tile} did not move ({stuck}). {BOULDER_STAYS}"
+                else:
+                    said = (f"{name} is in the way at {who.tile}: check it with A or go around" if npcs.isThing(who)
+                            else said.replace("someone", name, 1))
             return "stopped: " + said
         return (ram and tiles.blockedBy(ram, direction)) or "hit something solid"
+
+    @staticmethod
+    def _boulderStuck(people, ram, boulder, direction):
+        """Why a push moved the boulder nowhere, as the screen shows it: what its next tile holds, else None."""
+        dx, dy = STEP_DELTA[direction]
+        beyond = (boulder.tile[0] + dx, boulder.tile[1] + dy)
+        if any(p.tile == beyond for p in people if p is not boulder):
+            return f"something stands at {beyond}, beyond it"
+        why = tiles.blockedBy((ram[0], ram[1], *boulder.tile), direction)
+        return why and f"pushed {direction.lower()}, it would {why}"
 
     @staticmethod
     def _stay(people) -> bool:
