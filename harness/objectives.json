@@ -491,6 +491,8 @@
       "title": "Cross Route 23 and Victory Road to the Indigo Plateau",
       "detail": "Past the gate, guards along Route 23 each check for one of your badges, and you surf over some water on the way. Victory Road is a cave whose way is shut by rock barriers. Each opens when a boulder is pushed onto a switch on the floor: face a boulder and press A to use Strength, then walk into it to push it. A boulder will not move into a wall or another boulder, and a boulder you pushed returns to its start once you leave the floor. The cave comes out at the Indigo Plateau.",
       "hint": "`heal` at the Viridian Pokemon Center first. Past the gate, `goto Route 23`, then `goto Victory Road 1F`. Inside, `goto` the next floor when it shows in the list.",
+      "route": ["Viridian City", "Route 22", "Route 22 North Entrance", "Route 23", "Victory Road 1F",
+                "Victory Road 2F", "Route 23", "Indigo Plateau Exterior"],
       "completion": "you are at the Indigo Plateau",
       "done": { "map": "3-9-IndigoPlateau_Exterior" },
       "skip_if": { "flag": "FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR" }
