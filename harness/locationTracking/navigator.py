@@ -1181,7 +1181,10 @@ class Navigator:
             return None
         target = (whole['path'][-1][0], tuple(whole['path'][-1][1:]))
         if (curMap, stones, target) not in self._legs:
+            # route plans the way back in too, over this floor as it starts again: tiles avoided now are not there then
+            self.pf.avoid = {}
             legs = boulders.route(maps, self.pf, (curMap, curTile), stones, target, hidden, caps)
+            self.pf.avoid = {curMap: crowd | walls}
             if legs is None:
                 # route walks dry floor only, so a way over water (or any way no push opens) is the plain plan's.
                 # Cached like a leg, or every step of that walk would search the puzzles again.
