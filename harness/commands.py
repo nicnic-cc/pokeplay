@@ -48,7 +48,7 @@ COMMANDS = (
             aliases=("walk", "step", "go"), context="overworld"),
     Command("goto", "goto <place>",
             "Walk all the way to one of the places listed above. Handles doors, "
-            "routes and pathfinding for you.",
+            "routes and pathfinding for you, and with STRENGTH pushes the boulders the way needs.",
             aliases=("travel", "goto_place", "navigate"), context="overworld"),
     Command("talk", "talk [person]",
             "Walk up to someone on screen and talk to them, even while they move: `talk` picks the nearest, "
