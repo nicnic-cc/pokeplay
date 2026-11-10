@@ -1,0 +1,104 @@
+[
+ {
+  "turn": 33290,
+  "action": "use Surf",
+  "result": "attacking with SURF (move slot 4) - then the battle said: \"NIDOQUEEN used SURF!\" / \"It's super effective!\" / \"Wild GEODUDE fainted!\" / \"NOODLE gained 208 EXP. P",
+  "inBattle": true
+ },
+ {
+  "turn": 33291,
+  "action": "collect item ball",
+  "result": "collect guard spec.: interrupted after 32 step(s) - in battle - then the battle said: \"Wild MACHOP appeared!\" / \"Go! NOODLE!\"",
+  "inBattle": false
+ },
+ {
+  "turn": 33292,
+  "action": "use Razor Leaf",
+  "result": "attacking with RAZOR LEAF (move slot 1) - then the battle said: \"NOODLE used RAZOR LEAF!\" / \"Wild MACHOP fainted!\" / \"NOODLE gained 427 EXP. Points!\" - the batt",
+  "inBattle": true
+ },
+ {
+  "turn": 33293,
+  "action": "heal",
+  "result": "heal at nearest Pokemon Center: interrupted after 13 step(s) - in battle - then the battle said: \"Wild ONIX appeared!\" / \"Go! NOODLE!\"",
+  "inBattle": false
+ },
+ {
+  "turn": 33294,
+  "action": "use Razor Leaf",
+  "result": "attacking with RAZOR LEAF (move slot 1) - then the battle said: \"Wild ONIX used DRAGONBREATH!\" / \"NOODLE is paralyzed! It can't move!\"",
+  "inBattle": true
+ },
+ {
+  "turn": 33295,
+  "action": "use Razor Leaf",
+  "result": "attacking with RAZOR LEAF (move slot 1) - then the battle said: \"Wild ONIX used SLAM!\" / \"NOODLE used RAZOR LEAF!\" / \"A critical hit!\" / \"It's super effective!\"",
+  "inBattle": true
+ },
+ {
+  "turn": 33296,
+  "action": "heal",
+  "result": "heal at nearest Pokemon Center: interrupted after 14 step(s) - in battle - then the battle said: \"Wild MACHOP appeared!\" / \"Go! NOODLE!\"",
+  "inBattle": false
+ },
+ {
+  "turn": 33297,
+  "action": "use Razor Leaf",
+  "result": "attacking with RAZOR LEAF (move slot 1) - then the battle said: \"NOODLE used RAZOR LEAF!\" / \"Wild MACHOP fainted!\" / \"NOODLE gained 402 EXP. Points!\" - the batt",
+  "inBattle": true
+ },
+ {
+  "turn": 33298,
+  "action": "collect guard spec",
+  "result": "collect guard spec.: interrupted after 11 step(s) - in battle - then the battle said: \"Wild MACHOP appeared!\" / \"Go! NOODLE!\"",
+  "inBattle": false
+ },
+ {
+  "turn": 33299,
+  "action": "use razor leaf",
+  "result": "attacking with RAZOR LEAF (move slot 1) - then the battle said: \"NOODLE used RAZOR LEAF!\" / \"A critical hit!\" / \"Wild MACHOP fainted!\" / \"NOODLE gained 402 EXP.",
+  "inBattle": true
+ },
+ {
+  "turn": 33300,
+  "action": "heal",
+  "result": "heal at nearest Pokemon Center: interrupted after 12 step(s) - in battle - then the battle said: \"Wild ONIX appeared!\" / \"Go! NOODLE!\"",
+  "inBattle": false
+ },
+ {
+  "turn": 33301,
+  "action": "use Razor Leaf",
+  "result": "attacking with RAZOR LEAF (move slot 1) - then the battle said: \"Wild ONIX used DRAGONBREATH!\" / \"NOODLE used RAZOR LEAF!\" / \"It's super effective!\" / \"Wild ONI",
+  "inBattle": true
+ },
+ {
+  "turn": 33302,
+  "action": "collect guard spec",
+  "result": "collect guard spec.: interrupted after 8 step(s) - in battle - then the battle said: \"Wild ZUBAT appeared!\" / \"Go! NOODLE!\"",
+  "inBattle": false
+ },
+ {
+  "turn": 33303,
+  "action": "use razor leaf",
+  "result": "attacking with RAZOR LEAF (move slot 1) - then the battle said: \"NOODLE used RAZOR LEAF!\" / \"It's not very effective...\" / \"Wild ZUBAT fainted!\" / \"NOODLE gaine",
+  "inBattle": true
+ },
+ {
+  "turn": 33304,
+  "action": "collect guard spec",
+  "result": "collect guard spec.: interrupted after 21 step(s) - in battle - then the battle said: \"Wild MACHOKE appeared!\" / \"Go! NOODLE!\"",
+  "inBattle": false
+ },
+ {
+  "turn": 33305,
+  "action": "use Razor Leaf",
+  "result": "attacking with RAZOR LEAF (move slot 1) - then the battle said: \"NOODLE used RAZOR LEAF!\" / \"Wild MACHOKE fainted!\" / \"NOODLE gained 917 EXP. Points!\" - the bat",
+  "inBattle": true
+ },
+ {
+  "turn": 33306,
+  "action": "collect guard spec",
+  "result": "collect guard spec.: interrupted after 11 step(s) - an event or a person stopped you and a text box is up: read it with A, it may say what to do next - the box ",
+  "inBattle": false
+ }
+]
