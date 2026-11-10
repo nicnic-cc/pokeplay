@@ -1455,25 +1455,24 @@ class PlayerAI:
         both times, and nothing in the report contradicts it - so it can spend
         a hundred turns crossing the same town, which is exactly what it did.
 
-        Two distinct actions alternating is the whole signal. It does not say
+        Two distinct actions switching back and forth is the whole signal. It does not say
         which one is wrong, because the harness does not know - only that the
         pair is going nowhere and the model should break the tie itself.
+        Battle turns are left out: a wild fight between every two walks hid the loop, and a repeat
+        of one command inside it (heal, heal, collect) is still the same two goals pulling apart.
         """
-        recent = self.history[-(2 * self.cfg.repeatAlert):]
+        recent = [e for e in self.history if not e.get("inBattle")][-(2 * self.cfg.repeatAlert):]
         if len(recent) < 4:
             return ""
         steps = [(e["action"], e["result"]) for e in recent]
         distinct = {a for a, _r in steps}
         if len(distinct) != 2:
             return ""
-        # Strictly alternating: every step differs from the one before it, and
-        # matches the one before that.
-        if any(steps[i][0] == steps[i - 1][0] for i in range(1, len(steps))):
+        if sum(steps[i][0] != steps[i - 1][0] for i in range(1, len(steps))) < self.cfg.repeatAlert:
             return ""
-        one, two = steps[-2][0], steps[-1][0]
-        return (f"you have been alternating between `{one}` and `{two}` for "
-                f"{len(steps)} turns, and you are back where you started each "
-                f"time - they are undoing each other. Whatever you are trying "
+        two, one = dict.fromkeys(a for a, _r in reversed(steps))
+        return (f"you have been switching between `{one}` and `{two}` for "
+                f"{len(steps)} turns - they are undoing each other. Whatever you are trying "
                 f"to reach, these two commands are not getting you there: pick "
                 f"a different one, `move` the last stretch yourself, or `note` "
                 f"what is going wrong.")
