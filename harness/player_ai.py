@@ -169,6 +169,8 @@ from battle_ram import (
     beyondSafariSteps,
     changeOffer,
     fieldOrderParty,
+    foeConfused,
+    foeSeeded,
     hasPokedex,
     itemUseLine,
     kantoCount,
@@ -205,7 +207,7 @@ from commands import (
     _parseLine,  # noqa: F401
     parseCommand,
 )
-from damage_calc import GameData
+from damage_calc import GameData, Pokemon
 from heal import (
     HEAL_HP_FRACTION,  # noqa: F401
     HEAL_PP_FRACTION,
@@ -254,6 +256,11 @@ from matchup import (
 )
 from mgba_client import MGBAClient, MGBAError
 from move_learn import (
+    EFFECT_CONFUSE,
+    EFFECT_LEECH_SEED,
+    MAJOR_STATUS_EFFECTS,
+    STATUS_IMMUNE_TYPES,
+    STATUS_WORDS,
     LearnError,
     MoveBook,
     battlePages,
@@ -1601,6 +1608,30 @@ class PlayerAI:
         held = [mon.get("species", "") for mon in state.get("party") or []] + list(ownedSpecies(self.client).values())
         return bool(want) and any(_norm(name) == want for name in held)
 
+    def _statusWarnings(self, foe: Pokemon, names: list) -> tuple:
+        """A status move fails on a foe that has a status already or is of a type the status cannot touch: the game says
+        "But it failed" or "It doesn't affect" only after the turn is spent."""
+        if self.moveBook is None:
+            return ()
+        who = foe.species or "the foe"
+        held = {
+            EFFECT_CONFUSE: "confused" if foeConfused(self.client) else "",
+            EFFECT_LEECH_SEED: "seeded" if foeSeeded(self.client) else "",
+        }
+        major = STATUS_WORDS.get(foe.status, "")
+        found = []
+        for name in names:
+            effect = (self.moveBook.move(name) or {}).get("effect", -1)
+            reason = major if effect in MAJOR_STATUS_EFFECTS else held.get(effect, "")
+            if reason:
+                reason = f"already {reason}"
+            else:
+                immune = next((t for t in STATUS_IMMUNE_TYPES.get(effect, ()) if t in foe.types), "")
+                reason = f"{immune}-type" if immune else ""
+            if reason:
+                found.append(f"{name} will fail: {who} is {reason}.")
+        return tuple(found)
+
     def _fillBattle(self, obs: Observation, state: dict):
         snap = Snapshot.capture(cast(MGBAClient, _CachedState(state)))
         obs.battleReport = _captureText(print_matchup, self.battle, snap)
@@ -1610,6 +1641,7 @@ class PlayerAI:
 
         names = move_names(snap.you_raw)
         obs.moveSlots = [(name, i) for i, name in enumerate(names)]
+        obs.statusWarnings = self._statusWarnings(foe, names)
 
         rows = build_rows(self.battle, you, foe, names, snap.you_raw)
         # PP is a precondition, not a tiebreak. The rows are sorted by expected

@@ -99,6 +99,9 @@ BATTLER_PARTY_INDEX = 0x02023BCE
 # GAME_STATE's status leaves out (pokefirered include/constants/battle.h).
 BATTLER_STATUS2 = 0x02023BE4 + 0x50
 STATUS2_CONFUSION, STATUS2_INFATUATION = 0x7, 0xF0000
+# gStatuses3, u32 per battler (the foe is battler 1): Leech Seed is a volatile status kept here, not in the party's status byte.
+FOE_STATUS3, STATUS3_LEECHSEED = 0x02023DFC + 4, 0x4
+FOE_STATUS2 = BATTLER_STATUS2 + 0x58  # gBattleMons is 0x58 a battler
 
 
 # gPartyMenu.action (LeafGreen v1.1, measured): PARTY_ACTION_SEND_OUT on the party menu a faint or
@@ -465,3 +468,11 @@ def medicineNeed(effect: bytes) -> str:
     if effect[4] & (EFFECT_PP_ALL | EFFECT_PP_ONE):
         needs.append("has a move below its full PP")
     return " or ".join(needs)
+
+
+def foeSeeded(client) -> bool:
+    return bool(int.from_bytes(client.peek(FOE_STATUS3, 4), "little") & STATUS3_LEECHSEED)
+
+
+def foeConfused(client) -> bool:
+    return bool(int.from_bytes(client.peek(FOE_STATUS2, 4), "little") & STATUS2_CONFUSION)

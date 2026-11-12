@@ -19,6 +19,7 @@ import numpy as np
 import offmap
 import player_ai
 import rommaps
+from live_calc import to_pokemon
 from mgba_client import GEN3_DECODE, MGBAClient
 from objectives import Context, isSatisfied
 
@@ -223,6 +224,24 @@ def test_bag_potion_is_used_when_the_bag_reopens_on_another_pocket(ai):
     after = ai.client.game_state()
     potions = [i["quantity"] for i in after["bag"]["items"] if i["name"] == "POTION"]
     assert not potions and after["party"][0]["hp"] > hp, (potions, after["party"][0]["hp"])
+
+
+@pytest.mark.parametrize("status, types, seeded, confused, failing", [
+    ("SLP", ("Normal",), True, False, ["SLEEP POWDER", "TOXIC", "WILL-O-WISP", "THUNDER WAVE", "LEECH SEED"]),
+    ("OK", ("Grass", "Poison"), False, True, ["TOXIC", "LEECH SEED", "CONFUSE RAY"]),
+    ("OK", ("Fire",), False, False, ["WILL-O-WISP"]),
+    ("OK", ("Normal",), False, False, []),
+])
+def test_a_status_move_the_game_would_refuse_on_the_foe_is_called_a_fail(ai, monkeypatch, status, types, seeded,
+                                                                         confused, failing):
+    """Any of sleep, poison, toxic, paralysis and burn on the foe stops the other four, a type stops some, and
+    Leech Seed and confusion stop themselves: the game says so only after the turn is spent."""
+    monkeypatch.setattr(player_ai, "foeSeeded", lambda client: seeded)
+    monkeypatch.setattr(player_ai, "foeConfused", lambda client: confused)
+    foe = to_pokemon({"species": "RATTATA", "status": status, "type1": types[0],
+                                "type2": types[-1], "max_hp": 20, "hp": 20})
+    names = ["SLEEP POWDER", "TOXIC", "WILL-O-WISP", "THUNDER WAVE", "LEECH SEED", "CONFUSE RAY", "TACKLE"]
+    assert [w.split(" will")[0] for w in ai._statusWarnings(foe, names)] == failing
 
 
 def test_the_pokedex_counts_and_names_only_wild_kinds_seen(ai):
