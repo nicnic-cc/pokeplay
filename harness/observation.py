@@ -122,6 +122,7 @@ class Observation:
     foeSpecies: str = ""                # who is across from us, in battle
     trainerBattle: bool = False         # more than one enemy Pokemon: not wild
     foeFainted: bool = False            # in battle, the foe across from us is at 0 HP
+    statusWarnings: tuple = ()          # status moves that would fail on the foe's present status
     foeOwned: bool = False              # a wild foe of a species the Pokedex marks caught
     foeCount: int = 0                   # a trainer's Pokemon, the balls the game shows
     foeLeft: int = 0                    # ...of those, how many can still fight
@@ -224,6 +225,7 @@ class Observation:
             # is advice for winning a fight, and winning this one loses the
             # Pokemon. The one that has to be believed goes last and says so.
             blocks += [self._pursuitBlock(cfg), self._ownedFoe()]
+            blocks += self.statusWarnings
             # The party matters in battle too - `switch` is only a real option
             # if the model can see what else is alive and how healthy it is.
             blocks.append(self._party())

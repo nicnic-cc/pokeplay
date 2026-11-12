@@ -138,6 +138,15 @@ EFFECT_LEECH_SEED = 84
 EFFECT_RECOVER = 32
 EFFECT_RECOVER_WEATHER = 133
 EFFECT_CONFUSE = 49
+EFFECT_BURN = 167  # EFFECT_WILL_O_WISP
+
+# What stops a status move on the foe (pokefirered battle_script_commands.c): any of these five on the foe stops the
+# other four, the types are those a status cannot touch, and Leech Seed and confusion each stop themselves.
+MAJOR_STATUS_EFFECTS = (EFFECT_SLEEP, EFFECT_POISON, EFFECT_TOXIC, EFFECT_PARALYSE, EFFECT_BURN)
+STATUS_WORDS = {"sleep": "asleep", "poison": "poisoned", "toxic": "badly poisoned", "burn": "burned",
+                "paralysis": "paralysed", "freeze": "frozen"}
+STATUS_IMMUNE_TYPES = {EFFECT_POISON: ("Poison", "Steel"), EFFECT_TOXIC: ("Poison", "Steel"),
+                       EFFECT_BURN: ("Fire",), EFFECT_LEECH_SEED: ("Grass",)}
 EFFECT_ATTACK_DOWN = 18
 EFFECT_DEFENSE_DOWN = 19
 EFFECT_DEFENSE_DOWN_2 = 59
