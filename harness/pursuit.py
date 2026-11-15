@@ -6,17 +6,7 @@ walk under.
 
 from __future__ import annotations
 
-import functools
-import os
-import sys
 from dataclasses import dataclass
-from pathlib import Path
-
-# observation.py and navigator.py import this before either has put battle/ on the path.
-sys.path.insert(0, str(Path(__file__).resolve().parent / "battle"))
-from damage_calc import DataError, GameData
-from matchup import Combatant, duel
-from trainer_dump import RomTables
 
 # The commands that mean "I am going somewhere to do something", as opposed to
 # "I am dealing with what is in front of me right now". Only these are worth
@@ -36,39 +26,9 @@ DONE_STATUSES = ("arrived", "healed")
 # Navigator statuses _recordMove keeps as a failure. `interrupted` is not one: a battle or a box stopped the walk.
 FAILED_STATUSES = ("stuck", "no_route", "gave_up")
 
-
-# A wild Pokemon's IV is not rolled here: the middle of the game's 0 to 31, and a nature that changes no stat.
-WILD_IV, NEUTRAL_NATURE = 15, 6
-
-# Fights a `train team` gives one member before it moves on, so a member that cannot level on the grass it is
-# allowed on does not hold the walk for good (a guess: no run has measured how many fights a level takes).
+# Fights a `train team` gives one member before it moves on, so a member that cannot level on the grass it meets does
+# not hold the walk for good (a guess: no run has measured how many fights a level takes).
 TRAIN_FIGHTS = 20
-
-
-@functools.cache
-def _wildTables() -> RomTables:
-    return RomTables(os.environ["ROM"])
-
-
-@functools.cache
-def _gameData() -> GameData:
-    return GameData.load()
-
-
-def survivesGrass(member: dict, table: list, method: str) -> bool:
-    """True when `member`, healed, beats each wild Pokemon of `method` in `table` at its top level in a 1-on-1 duel."""
-    rom, data, you = _wildTables(), _gameData(), Combatant.build(member, healed=True)
-    for entry in table:
-        if entry.get("method", "grass") != method:
-            continue
-        level, species = int(entry["levelMax"]), int(entry["id"])
-        foe = rom._mon(species, level, WILD_IV, NEUTRAL_NATURE, 0, rom.freshMoves(species, level))
-        try:
-            if not duel(data, you, Combatant.build(foe, healed=True))["wins"]:
-                return False
-        except DataError:
-            return False  # a move the calculator does not know: not proof the grass is safe
-    return True
 
 
 def _moveKey(verb: str, target: str) -> str:

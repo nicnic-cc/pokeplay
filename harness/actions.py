@@ -1059,14 +1059,8 @@ class Actions:
         if args and args[0].lower() == "team":
             return self._trainTeam(args[1:])
         self.trainTeam = None
-        member, said = None, ""
-        if args:
-            said = self._leadWith(args)
-            member = (self._party() or [{}])[0]
-        else:
-            said = self._restoreLead()
-        only = {"member": member} if member else {}  # a bare train calls goTrain as it always did
-        run = self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget, **only))
+        said = self._leadWith(args) if args else self._restoreLead()
+        run = self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget))
         # a battle is the model's to play: the old lead goes back once it is over (execute)
         if self.lastStatus != "encountered":
             said += self._restoreLead()
@@ -1104,7 +1098,7 @@ class Actions:
         if slot is None:
             raise ActionError("the member being trained is not in the party any more: `train team` again")
         said += self._leadSlot(party, slot)
-        run = self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget, member=self._party()[0]))
+        run = self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget))
         if self.lastStatus == "encountered":
             plan["fights"] += 1
         elif self.lastStatus in ("no_route", "stuck"):
