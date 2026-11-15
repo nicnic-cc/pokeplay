@@ -64,12 +64,15 @@ COMMANDS = (
             "Walk to the nearest Pokemon Center and step up to the nurse. "
             "Only worth it when the HEALING block above lists something a Pokemon Center would fix.",
             aliases=("pc", "center"), context="overworld"),
-    Command("train", "train [party number or name]",
+    Command("train", "train [party number, name or `team <level>`]",
             "Walk to the nearest wild grass and pace until something attacks. "
             "Use this to level up - you do not have to name a species, and "
             "nothing is expected to be caught. Only the Pokemon that fought gets XP, so `train` levels your lead. "
-            "`train 2` first moves party member 2 to slot 1 (the order stays that way) and levels it. Every Pokemon "
-            "that fought in a battle shares its XP, so one switched out after a single turn still gets a share.",
+            "`train 2` moves party member 2 to slot 1, walks only to grass whose wild Pokemon it can beat, and puts "
+            "the lead from before back in slot 1 once the battle is over. `train team 30` does that for the lowest "
+            "Pokemon under Lv30, one after another, until none is: run it again after each battle. Every Pokemon "
+            "that fought in a battle shares its XP, so one that leads and is switched out after a single turn still "
+            "gets a share. The battle is yours to play: nothing switches for you in it.",
             # Deliberately not "fight": that is `use`'s, and it means the FIGHT
             # button in a battle, which is the more urgent of the two readings.
             aliases=("grind", "level", "levelup"), context="overworld"),

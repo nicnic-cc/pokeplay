@@ -42,7 +42,7 @@ from typing import Any, NamedTuple
 
 import boulders
 from locationTracker import LocationTracker
-from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder, ballsOf, forcedOf
+from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder, ballsOf, forcedOf, safariMap
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import dialog
@@ -52,6 +52,7 @@ import npcs
 import rommaps
 import tiles
 from offmap import SAVE_BLOCK1_PTR
+from pursuit import survivesGrass
 
 # Reuse the existing mGBA client for the wire protocol.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'mGBA'))
@@ -765,12 +766,13 @@ class Navigator:
             species, m, t, capabilities=caps, warpStack=self.warpStack),
             f"catch {species}", maxSteps, onArrive=onArrive)
 
-    def goTrain(self, maxSteps=400, rerollLimit=REROLL_LIMIT):
+    def goTrain(self, maxSteps=400, rerollLimit=REROLL_LIMIT, member=None):
         """Walk to the nearest encounter terrain and pace until something appears.
 
         goCatch without the species: same walk, same pacing, same "encountered"
         result - the difference is only in what the caller meant by it, and that
         difference matters enough upstream to be worth its own verb.
+        With a `member` (a party Pokemon's dict), only grass whose wild Pokemon it beats is walked to.
         """
         def onArrive(plan, mapName, tile, steps):
             encounter = plan.get('encounter')
@@ -779,8 +781,18 @@ class Navigator:
             status, reason, paced = self._wander(encounter, rerollLimit)
             return self._result(status, "train", steps + paced, reason)
 
-        return self._run(lambda m, t, caps: self.pf.planToTrain(
-            m, t, capabilities=caps, warpStack=self.warpStack),
+        if member is None:
+            return self._run(lambda m, t, caps: self.pf.planToTrain(
+                m, t, capabilities=caps, warpStack=self.warpStack),
+                "train", maxSteps, onArrive=onArrive)
+        # planToTrain's own set, cut to the grass the member beats: a Lv18 member walked to Lv40 grass
+        grass = {k for k in self.pf.encounterTiles if not safariMap(k[0])
+                 and survivesGrass(member, self.pf.encountersOn(k[0]), k[1])}
+        if not grass:
+            return self._result("no_route", "train", 0, "every wild area holds Pokemon this member cannot "
+                                "beat one on one: train it higher some other way, or pick a stronger member")
+        return self._run(lambda m, t, caps: self.pf._planToEncounter(
+            grass, m, t, caps, self.warpStack, "no grass this member beats is reachable from here"),
             "train", maxSteps, onArrive=onArrive)
 
     def _wander(self, encounter, limit):

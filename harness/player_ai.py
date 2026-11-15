@@ -1565,7 +1565,7 @@ class PlayerAI:
         # it could not pass, so there is nothing to come back to. Nagging the
         # model to retry a walk that has already failed is how a reminder
         # becomes a loop. A gave_up only ran out of steps: it stays (_pursuitBlock).
-        if status in ("no_route", "stuck"):
+        if status in ("no_route", "stuck", "trained"):  # trained: `train team` found no member under its level
             self._clearPursuit()
             return
 

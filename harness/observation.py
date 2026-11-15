@@ -887,6 +887,7 @@ class Observation:
         and no ball is wanted - and out of one it answers the only question
         training actually raises, which is "what now?" after the battle ends.
         """
+        p = self.pursuit
         if self.inBattle and self.liveRequest:
             # An ask from the operator outranks the training plan, and it may
             # be the ball this block would otherwise forbid.
@@ -905,6 +906,11 @@ class Observation:
             return ("YOU ARE TRAINING IN THE GRASS, AND YOU ARE READY\n"
                     f"  The readiness line at the top of the report says you are ready: stop training and "
                     f"`goto {self.trainGo}`. `heal` first if the party needs it.")
+        if p is not None and p.target.split()[:1] == ["team"]:
+            return (f"YOU ARE TRAINING THE TEAM IN THE GRASS\n"
+                    f"  `{p.command}` again to walk back and find the next wild battle: it puts the next Pokemon under "
+                    "that level in slot 1 and the lead from before back, as each reaches it. `heal` when the party "
+                    "needs it - healing does not lose your place.")
         return ("YOU ARE TRAINING IN THE GRASS\n"
                 "  `train` again to walk back and find the next wild battle. "
                 "Keep going until the readiness line at the top of the report "
