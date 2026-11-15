@@ -16,8 +16,11 @@ a stored enemy team and asking two different questions:
 Both are decided on expected damage per turn (accuracy- and crit-weighted, from
 damage_calc.expected_damage), turned into turns-to-KO, and compared with speed
 breaking the tie. Nothing here is a simulation of the real battle: it assumes
-best move every turn, no items, no status luck, no switching mid-fight. It is
-deliberately a *lower* bound on a competent player, so "ready" means ready.
+best move every turn and no switching mid-fight. It counts what a careful
+player does with what the party has (decided 2026-10-29, user): healing items
+from the bag, and a sleep move or LEECH SEED when it shortens the duel or saves
+HP. The sleep length is a guess (the mean of the game's 1 to 4 lost turns).
+Callers that pass no items and no move book get the plain calculator.
 
 Enemy teams live in trainers.json, in exactly the shape GAME_STATE reports a
 Pokemon - so recording a new one is a copy, not a transcription:
@@ -49,6 +52,7 @@ import argparse
 import json
 import math
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from pathlib import Path
@@ -64,9 +68,11 @@ from damage_calc import (
     Field,
     GameData,
     Pokemon,
+    accuracy_chance,
     expected_damage,
 )
 from live_calc import to_pokemon
+from move_learn import EFFECT_LEECH_SEED, EFFECT_SLEEP, STATUS_IMMUNE_TYPES, LearnError, MoveBook
 
 TRAINER_FILE = HERE / "trainers.json"
 
@@ -82,6 +88,17 @@ COMFORTABLE_MARGIN = 2
 # Cap on the "train this many levels" search, so an unwinnable matchup returns
 # "not with this party" instead of promising level 60.
 MAX_LEVEL_SEARCH = 15
+
+# Sleep lasts a counter of 2 to 5 that loses 1 per try to move, so the sleeper
+# loses 1 to 4 turns (read from pokefirered's Cmd_setsleep and CANCELLER_ASLEEP,
+# not simulated). The mean is a guess. Early Bird is ignored.
+SLEEP_FREE_TURNS = 2.5
+
+# Leech Seed takes this fraction of the foe's max HP each turn and gives it to the user.
+SEED_FRACTION = 1 / 8
+
+# The most of one healing item the list of ways to READY asks for.
+WAYS_ITEM_MAX = 10
 
 
 # --------------------------------------------------------------------------
@@ -174,45 +191,117 @@ def _killPlan(data: GameData, you: Combatant, foe: Combatant):
     return None, move, dps, used
 
 
-def duel(data: GameData, you: Combatant, foe: Combatant) -> dict:
-    """Who wins a straight 1-on-1, and by how many turns."""
-    toWin, yourMove, yourDps, ppUsed = _killPlan(data, you, foe)
-    theirMove, theirDps = bestAttack(data, foe, you)
+def _statusMoves(data: GameData, you: Combatant, foe: Combatant, book) -> dict:
+    """{effect id: (chance to land, move name)} for the sleep and Leech Seed moves `you` can use on `foe`.
 
-    toLose = _turns(you.mon.current_hp, theirDps)
+    Moves are found by their ROM effect id in the move book, never by name."""
+    found = {}
+    for name in you.moves():
+        effect = (book.move(name) or {}).get("effect")
+        if effect not in (EFFECT_SLEEP, EFFECT_LEECH_SEED):
+            continue
+        if any(t in STATUS_IMMUNE_TYPES.get(effect, ()) for t in foe.mon.types):
+            continue
+        try:
+            chance = accuracy_chance(data.move(name), you.mon, foe.mon)
+        except DataError:
+            continue
+        if chance > found.get(effect, (0, ""))[0]:
+            found[effect] = (chance, name)
+    return found
+
+
+def _opening(data: GameData, you: Combatant, foe: Combatant, book, theirDps: float, youFirst: bool) -> dict:
+    """The kill plan with the opening that costs the least HP: none, a sleep move, Leech Seed, or sleep then seed.
+
+    An opener spends a turn the foe hits through. Sleep buys free turns weighted by its accuracy, and the seed
+    drains the foe each turn after and heals you."""
+    toWin, _, dps, used = _killPlan(data, you, foe)
+    best = {"turns": toWin, "free": 0.0, "drain": 0.0, "moves": [], "used": used}
+    if book is None or toWin is None:
+        return best
+    status = _statusMoves(data, you, foe, book)
+    hp, first = foe.mon.current_hp, 1 if youFirst else 0
+    cost = theirDps * max(0, toWin - first)
+    for sleep, seed in ((True, False), (False, True), (True, True)):
+        if (sleep and EFFECT_SLEEP not in status) or (seed and EFFECT_LEECH_SEED not in status):
+            continue
+        moves = [status[e][1] for e, on in ((EFFECT_SLEEP, sleep), (EFFECT_LEECH_SEED, seed)) if on]
+        drainPerTurn = status[EFFECT_LEECH_SEED][0] * foe.mon.max_hp * SEED_FRACTION if seed else 0.0
+        guess = _turns(hp, dps + drainPerTurn) or 1
+        wounded = Combatant(foe.raw, _clone(foe.mon, max(1, hp - drainPerTurn * guess)), foe.ppLeft)
+        attackTurns, _, _, used = _killPlan(data, you, wounded)
+        if attackTurns is None:
+            continue
+        free = status[EFFECT_SLEEP][0] * SLEEP_FREE_TURNS if sleep else 0.0
+        turns = attackTurns + len(moves)
+        drain = drainPerTurn * attackTurns
+        net = theirDps * max(0, turns - free - first) - drain
+        if net < cost:
+            cost = net
+            spent = dict(used)
+            for name in moves:
+                spent[name] = spent.get(name, 0) + 1
+            best = {"turns": turns, "free": free, "drain": drain, "moves": moves, "used": spent}
+    return best
+
+
+def duel(data: GameData, you: Combatant, foe: Combatant, book=None) -> dict:
+    """Who wins a straight 1-on-1, and by how many turns. `book` (a MoveBook) lets sleep and Leech Seed count."""
+    _, yourMove, yourDps, _ = _killPlan(data, you, foe)
+    theirMove, theirDps = bestAttack(data, foe, you)
     youFirst = _effectiveSpeed(you.mon) >= _effectiveSpeed(foe.mon)
+    plan = _opening(data, you, foe, book, theirDps, youFirst)
+    toWin, free = plan["turns"], plan["free"]
+
+    toLose = _turns(you.mon.current_hp + plan["drain"], theirDps)
+    # The foe's attacks before it falls: moving first means you land the killing blow on the tying turn.
+    theirAttacks = (toWin or 0) - free
 
     if toWin is None:
         wins = False
     elif toLose is None:
         wins = True
     else:
-        # Moving first means you get to land the killing blow on the tying turn.
-        wins = toWin <= toLose if youFirst else toWin < toLose
+        wins = theirAttacks <= toLose if youFirst else theirAttacks < toLose
 
     return {
-        "you": you.label, "foe": foe.label, "ppUsed": ppUsed,
+        "you": you.label, "foe": foe.label, "ppUsed": plan["used"],
         "yourMove": yourMove, "yourDps": yourDps, "turnsToWin": toWin,
+        "opener": plan["moves"], "freeTurns": free, "drain": plan["drain"],
         "theirMove": theirMove, "theirDps": theirDps, "turnsToLose": toLose,
         "youFirst": youFirst, "wins": wins,
-        "margin": (toLose - toWin) if (toWin is not None and toLose is not None)
+        "margin": (toLose - theirAttacks) if (toWin is not None and toLose is not None)
                   else (99 if toWin is not None else -99),
     }
 
 
-def sweep(data: GameData, you: Combatant, team: list) -> dict:
+def _useItem(items: list, maxHp: float, dps: float):
+    """The item that heals most among those that heal more than one foe hit, as [name, HP, count], or None."""
+    usable = [i for i in items if i[2] > 0 and _healed(i, maxHp) > dps]
+    return max(usable, key=lambda i: _healed(i, maxHp), default=None)
+
+
+def _healed(item: list, maxHp: float) -> float:
+    return maxHp if item[1] >= 255 else item[1]
+
+
+def sweep(data: GameData, you: Combatant, team: list, heals=(), book=None) -> dict:
     """Send one Pokemon through the whole team and see if it comes out alive.
 
     Their HP resets between fights and yours doesn't - which is the whole reason
-    a gym is harder than its hardest single Pokemon.
+    a gym is harder than its hardest single Pokemon. `heals` is (name, HP healed,
+    count), 255 HP meaning all of it: an item is used when the next hit would
+    take the rest of your HP, and the foe hits that turn too.
     """
     hp = you.mon.current_hp
     maxHp = you.mon.max_hp
     left = dict(you.ppLeft) if you.ppLeft is not None else None
+    items = [list(h) for h in heals]
     log = []
     for foe in team:
         working = Combatant(raw=you.raw, mon=_clone(you.mon, hp), ppLeft=left)
-        result = duel(data, working, foe)
+        result = duel(data, working, foe, book)
         for name, n in result["ppUsed"].items():
             if left is not None:
                 left[name] -= n
@@ -222,15 +311,32 @@ def sweep(data: GameData, you: Combatant, team: list) -> dict:
                     "log": log}
 
         # Moving first saves you exactly one turn of incoming damage.
-        turnsTaken = result["turnsToWin"] - (1 if result["youFirst"] else 0)
-        damage = result["theirDps"] * max(0, turnsTaken)
-        hp -= damage
+        hits = result["turnsToWin"] - result["freeTurns"] - (1 if result["youFirst"] else 0)
+        hits, dps, taken = max(0, hits), result["theirDps"], 0.0
+        perHit = result["drain"] / hits if hits else 0.0
+        if not hits:
+            hp = min(maxHp, hp + result["drain"])
+        while hits > 0:
+            step = min(1, hits)
+            item = _useItem(items, maxHp, dps) if hp <= dps * step else None
+            if item is not None:
+                item[2] -= 1
+                log.append(f"{foe.label}: you use {item[0]} (+{_healed(item, maxHp):.0f}) at "
+                           f"{max(0, hp):.0f}/{maxHp} HP, {item[2]} left")
+                hp = min(maxHp, hp + _healed(item, maxHp))
+                step = 1
+            else:
+                hits -= step
+            hp = min(maxHp, hp - dps * step + perHit * step)
+            taken += dps * step
+            if hp <= 0:
+                log.append(f"{foe.label}: you take ~{taken:.0f} and faint")
+                return {"survives": False, "hpLeft": 0, "failedOn": foe.label,
+                        "log": log}
+        opener = f" after {' and '.join(result['opener'])}" if result["opener"] else ""
         log.append(f"{foe.label}: {result['turnsToWin']} turn(s) with "
-                   f"{result['yourMove']}, you take ~{damage:.0f} -> "
+                   f"{result['yourMove']}{opener}, you take ~{taken:.0f} -> "
                    f"{max(0, hp):.0f}/{maxHp} HP")
-        if hp <= 0:
-            return {"survives": False, "hpLeft": 0, "failedOn": foe.label,
-                    "log": log}
     return {"survives": True, "hpLeft": hp, "failedOn": None, "log": log}
 
 
@@ -250,13 +356,14 @@ def _clone(mon: Pokemon, hp: float) -> Pokemon:
 
 
 def assess(data: GameData, party: list, team: list,
-           healed: bool = True) -> dict:
+           healed: bool = True, heals=(), book=None) -> dict:
     """Verdict on a party against an enemy team.
 
     `party` and `team` are lists of GAME_STATE-shaped Pokemon dicts. `healed`
     assumes a Pokemon Center visit first, which is the right assumption for
     "should I go and fight this" - the answer shouldn't flip because you're
-    two potions down right now.
+    two potions down right now. `heals` (name, HP healed, count) and `book` (a
+    MoveBook) add the bag's healing items and sleep and Leech Seed to the sweep.
     """
     yours = [Combatant.build(p, healed=healed) for p in party
              if p.get("hp", 0) > 0 or healed]
@@ -272,7 +379,7 @@ def assess(data: GameData, party: list, team: list,
     # Coverage: their Pokemon, and your best answer to each.
     coverage = []
     for foe in theirs:
-        duels = [duel(data, you, foe) for you in yours]
+        duels = [duel(data, you, foe, book) for you in yours]
         winners = [d for d in duels if d["wins"]]
         best = max(winners or duels, key=lambda d: d["margin"])
         coverage.append({"foe": foe.label, "covered": bool(winners),
@@ -282,7 +389,7 @@ def assess(data: GameData, party: list, team: list,
     # Sweep: can one Pokemon do the whole job?
     sweepers = []
     for you in yours:
-        run = sweep(data, you, theirs)
+        run = sweep(data, you, theirs, heals, book)
         run["who"] = you.label
         run["hpFraction"] = run["hpLeft"] / max(1, you.mon.max_hp)
         sweepers.append(run)
@@ -362,7 +469,7 @@ def projectToLevel(raw: dict, level: int) -> dict:
 
 
 def levelsNeeded(data: GameData, party: list, team: list,
-                 limit: int = MAX_LEVEL_SEARCH):
+                 limit: int = MAX_LEVEL_SEARCH, heals=(), book=None):
     """Levels of training until the verdict turns 'ready', or None if never.
 
     Only the strongest Pokemon is levelled in the projection: that is what
@@ -375,9 +482,59 @@ def levelsNeeded(data: GameData, party: list, team: list,
     others = [p for p in party if p is not lead]
     for extra in range(1, limit + 1):
         projected = [projectToLevel(lead, lead.get("level", 1) + extra)] + others
-        if assess(data, projected, team)["verdict"] == "ready":
+        if assess(data, projected, team, heals=heals, book=book)["verdict"] == "ready":
             return extra
     return None
+
+
+def bagHeals(bag: dict | None, amounts: dict | None) -> list:
+    """(name, HP healed, count) for each healing item in the bag's ITEMS pocket; `amounts` is readItemHeals."""
+    amounts = amounts or {}
+    return [(str(item.get("name") or "?"), amounts[item["id"]], int(item.get("quantity") or 0))
+            for item in (bag or {}).get("items") or []
+            if item.get("id") in amounts and int(item.get("quantity") or 0) > 0]
+
+
+def waysToReady(data: GameData, party: list, team: list, heals=(), book=None, marts=(), money: int = 0,
+                amounts: dict | None = None, label: Callable[[str], str] = str) -> list:
+    """Every way to turn the verdict READY, each with its cost, never ranked.
+
+    "levels": levelsNeeded, on the strongest Pokemon's slot. "item": for each healing item a mart in `marts`
+    ([(map, rommaps.Mart)]) sells, the fewest of it (up to WAYS_ITEM_MAX) that does it, with the total price
+    and the cheapest such mart. `label` turns a map name into the words shown.
+    """
+    amounts, ways = amounts or {}, []
+    if extra := levelsNeeded(data, party, team, heals=heals, book=book):
+        lead = max(party, key=lambda p: p.get("level", 0))
+        ways.append({"kind": "levels", "levels": extra, "slot": party.index(lead) + 1})
+    offers = {}
+    for mapName, mart in marts:
+        for ware in mart.stock:
+            if ware.item in amounts and (ware.name not in offers or ware.price < offers[ware.name][0].price):
+                offers[ware.name] = (ware, mapName)
+
+    def ready(ware, count: int) -> bool:
+        more = [*heals, (ware.name, amounts[ware.item], count)]
+        return assess(data, party, team, heals=more, book=book)["verdict"] == "ready"
+
+    for ware, mapName in offers.values():
+        if not ready(ware, WAYS_ITEM_MAX):
+            continue
+        low, high = 1, WAYS_ITEM_MAX
+        while low < high:
+            mid = (low + high) // 2
+            low, high = (low, mid) if ready(ware, mid) else (mid + 1, high)
+        ways.append({"kind": "item", "item": ware.name, "count": low, "price": ware.price * low,
+                     "map": label(mapName), "money": money})
+    return sorted(ways, key=lambda w: (w["kind"] != "levels", w.get("price", 0)))
+
+
+def _wayText(way: dict) -> str:
+    if way["kind"] == "levels":
+        return f"about {way['levels']} more level(s) on slot {way['slot']}"
+    short = way["price"] - way["money"]
+    purse = f"you have ${way['money']:,}" if short <= 0 else f"you have ${way['money']:,}, ${short:,} short"
+    return f"{way['count']} {way['item']} at the {way['map']} mart, ${way['price']:,} ({purse})"
 
 
 # --------------------------------------------------------------------------
@@ -478,15 +635,17 @@ VERDICT_LABEL = {"ready": "READY", "risky": "RISKY", "not_ready": "NOT READY",
                  "unknown": "UNKNOWN"}
 
 
-def summarize(report: dict, trainerName: str = "", levels=None) -> str:
-    """One or two lines - what goes in the model's prompt every turn."""
+def summarize(report: dict, trainerName: str = "", levels=None, ways=None) -> str:
+    """One or two lines - what goes in the model's prompt every turn. `ways` (waysToReady) replaces `levels`."""
     label = VERDICT_LABEL.get(report["verdict"], report["verdict"])
     who = f" vs {trainerName}" if trainerName else ""
     line = f"READINESS{who}: {label} - {report['summary']}."
-    if levels:
+    if ways:
+        line += " Ways to READY: " + "; ".join(_wayText(w) for w in ways) + "."
+    elif levels and ways is None:
         line += (f" Estimate: about {levels} more level(s) on your strongest "
                  f"Pokemon would make this comfortable.")
-    elif levels is None and report["verdict"] == "not_ready":
+    elif not levels and report["verdict"] == "not_ready":
         # The projection scales stats, not movesets, and a level-up move is
         # exactly what turns a losing gym fight around (a Bulbasaur that can't
         # scratch ONIX at Lv7 learns VINE WHIP at Lv13 and 4x's it). Say so,
@@ -498,9 +657,9 @@ def summarize(report: dict, trainerName: str = "", levels=None) -> str:
     return line
 
 
-def describe(report: dict, trainerName: str = "", levels=None) -> str:
+def describe(report: dict, trainerName: str = "", levels=None, ways=None) -> str:
     """The full breakdown, for a human or for an on-demand `check` command."""
-    lines = [summarize(report, trainerName, levels), ""]
+    lines = [summarize(report, trainerName, levels, ways), ""]
 
     lines.append("THEIR TEAM, AND YOUR BEST ANSWER")
     for entry in report["coverage"]:
@@ -513,7 +672,8 @@ def describe(report: dict, trainerName: str = "", levels=None) -> str:
                       f"{best['yourMove']}; it needs "
                       f"{best['turnsToLose'] if best['turnsToLose'] else 'never'}"
                       f" with {best['theirMove'] or '-'}"
-                      f" ({'you move' if best['youFirst'] else 'it moves'} first)")
+                      f" ({'you move' if best['youFirst'] else 'it moves'} first)"
+                      + (f", after {' and '.join(best['opener'])}" if best["opener"] else ""))
         lines.append(f"  [{mark}] {entry['foe']}: {detail}")
 
     lines.append("")
@@ -528,7 +688,9 @@ def describe(report: dict, trainerName: str = "", levels=None) -> str:
     if report.get("healed"):
         lines.append("")
         lines.append("  (assumes you heal at a Pokemon Center first, and that "
-                     "you pick the best move every turn with no items)")
+                     "you pick the best move every turn, use the bag's healing items "
+                     "when a hit would take the rest of your HP, and open with a sleep "
+                     "move or LEECH SEED when it pays)")
     return "\n".join(lines)
 
 
@@ -659,9 +821,13 @@ def main():
         party = [projectToLevel(lead, args.level)] + [p for p in party if p is not lead]
 
     data = GameData.load()
-    report = assess(data, party, team, healed=not args.hurt)
+    try:
+        book = MoveBook.load()
+    except LearnError:
+        book = None
+    report = assess(data, party, team, healed=not args.hurt, book=book)
     entry = roster.get(args.trainer) or {}
-    levels = (levelsNeeded(data, party, team)
+    levels = (levelsNeeded(data, party, team, book=book)
               if report["verdict"] != "ready" else None)
     print()
     print(describe(report, entry.get("name") or args.trainer, levels))

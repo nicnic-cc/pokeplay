@@ -60,6 +60,7 @@ from battle_ram import (
     ppTargets,
     ramBox,
     readItemEffects,
+    readItemHeals,
     seenSpecies,
     sendOutMenu,
     slotOut,
@@ -87,7 +88,8 @@ from matching import (
 )
 from matchup import (
     assess,
-    levelsNeeded,
+    bagHeals,
+    waysToReady,
 )
 from matchup import (
     describe as describeReadiness,
@@ -249,6 +251,7 @@ class Actions:
         self.lastStatus = ""
         self.lastRefused: tuple | None = None  # (map, tile, direction) the walk ended refused at, for sameRefusal
         self.itemEffects: dict | None = None  # readItemEffects, on the first bag
+        self.itemHeals: dict | None = None  # readItemHeals, on the first readiness
         # And for `forget`: which move was deleted and which arrived, checked
         # next turn against the moves the Pokemon actually has. This is the one
         # action in the harness with no undo, so "it worked" is never asserted
@@ -1679,6 +1682,14 @@ class Actions:
                 pass  # tried again on the next bag
         return (self.itemEffects or {}).get(item)
 
+    def healAmounts(self) -> dict:
+        if self.itemHeals is None:
+            try:
+                self.itemHeals = readItemHeals(self.client)
+            except (MGBAError, ValueError):
+                pass  # tried again on the next readiness
+        return self.itemHeals or {}
+
     def _mapTargets(self, effect: bytes | None, party: list) -> list | None:
         """Who a medicine or PP item would help out of battle; None for any other item, which the map refuses."""
         if not effect:
@@ -1977,11 +1988,14 @@ class Actions:
         if not team and self.roster.varies(trainerId):
             raise ActionError(f"{trainerId}'s team depends on which starter you "
                               f"took, and I haven't recorded the one for yours")
-        report = assess(self.data, party, team)
+        heals = bagHeals(obs.state.get("bag") if obs else None, self.healAmounts())
+        report = assess(self.data, party, team, heals=heals, book=self.moveBook)
         entry = self.roster.get(trainerId) or {}
-        levels = (levelsNeeded(self.data, party, team)
-                  if report["verdict"] != "ready" else None)
-        return describeReadiness(report, entry.get("name") or trainerId, levels)
+        money = int(((obs.state if obs else {}).get("player") or {}).get("money") or 0)
+        ways = (waysToReady(self.data, party, team, heals, self.moveBook, obs.marts if obs else [], money,
+                            self.itemHeals, friendlyMapName)
+                if report["verdict"] != "ready" else None)
+        return describeReadiness(report, entry.get("name") or trainerId, ways=ways)
 
     # ---- the naming keyboard ----------------------------------------------
 

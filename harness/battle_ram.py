@@ -374,11 +374,8 @@ EFFECT_LOVE, EFFECT_CONFUSION = 0x80, 0x01
 UNSPENT_ITEMS = frozenset({39, 40, 41})  # BLUE, YELLOW, RED FLUTE
 
 
-def readItemEffects(client) -> dict:
-    """{item id: its first 6 effect bytes} for every item the ROM's table has.
-
-    Empty when the table is not found, and bag then refuses nothing on effect.
-    """
+def _readEffectTable(client, size: int) -> dict:
+    """{item id: its first `size` effect bytes} for every item the ROM's table has, empty when it is not found."""
     start, length = ITEM_EFFECT_SEARCH
     hits = client.find(start, length, EFFECT_DATA_START)
     if len(hits) != 1:
@@ -395,9 +392,23 @@ def readItemEffects(client) -> dict:
         ptr = int.from_bytes(raw[4 * i:4 * i + 4], "little")
         if ptr:
             at = ptr - data
-            effects[ITEM_POTION + i] = (blob[at:at + 6] if 0 <= at <= len(blob) - 6
-                                        else client.peek(ptr, 6))
+            effects[ITEM_POTION + i] = (blob[at:at + size] if 0 <= at <= len(blob) - size
+                                        else client.peek(ptr, size))
     return effects
+
+
+def readItemEffects(client) -> dict:
+    """{item id: its first 6 effect bytes} for every item the ROM's table has.
+
+    Empty when the table is not found, and bag then refuses nothing on effect.
+    """
+    return _readEffectTable(client, 6)
+
+
+def readItemHeals(client) -> dict:
+    """{item id: HP it heals, 255 for all of it} for the medicines that heal HP and do not revive."""
+    return {item: effect[6] for item, effect in _readEffectTable(client, 7).items()
+            if effect[4] & EFFECT_HEAL_HP and not effect[4] & EFFECT_REVIVE}
 
 
 def medicineTargets(effect: bytes, party: list, active: int | None = None,

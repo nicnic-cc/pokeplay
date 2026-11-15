@@ -249,7 +249,8 @@ from matchup import (
     VERDICT_LABEL,
     Roster,
     assess,
-    levelsNeeded,
+    bagHeals,
+    waysToReady,
 )
 from matchup import (
     summarize as summarizeReadiness,
@@ -1388,6 +1389,13 @@ class PlayerAI:
         if not team:
             return None
         party = state.get("party") or []
+        heals = bagHeals(state.get("bag"), self.actions.healAmounts())
+        # observe() fills obs.marts after the objective block, so this reads the visited maps itself
+        visited = self.memory.visited()
+        marts = [(name, mart) for name in self.maps.clerks if mapKey(name) in visited
+                 for mart in self.maps.marts(name, *self._save)
+                 if any(ware.item in (self.actions.itemHeals or {}) for ware in mart.stock)]
+        money = int((state.get("player") or {}).get("money") or 0)
         # The starter is in the key even though it cannot change within a run:
         # it can go from unknown to known on the turn you pick one, and that
         # swaps the rival's whole team under an otherwise identical signature.
@@ -1396,15 +1404,17 @@ class PlayerAI:
             (p.get("species"), p.get("level"), p.get("max_hp"),
              tuple(m.get("name") for m in p.get("moves", [])))
             + (() if healed else (p.get("hp"), tuple(m.get("pp") for m in p.get("moves", []))))
-            for p in party))
+            for p in party), tuple(heals), money,
+            tuple((name, tuple(w.item for w in mart.stock)) for name, mart in marts))
         if signature not in self._readinessCache:
-            report = assess(self.battle.data, party, team, healed=healed)
-            # The level estimate assumes a heal, so it says nothing about a party that is hurt now.
-            levels = (levelsNeeded(self.battle.data, party, team)
-                      if healed and report["verdict"] != "ready" else None)
+            report = assess(self.battle.data, party, team, healed=healed, heals=heals, book=self.moveBook)
+            # The ways assume a heal, so they say nothing about a party that is hurt now.
+            ways = (waysToReady(self.battle.data, party, team, heals, self.moveBook, marts, money,
+                                self.actions.itemHeals, friendlyMapName)
+                    if healed and report["verdict"] != "ready" else None)
             # one entry per trainer and mode: the objective's trainer and a foe on the way alternate every turn
             self._readinessCache = {k: v for k, v in self._readinessCache.items() if k[:3:2] != (trainerId, healed)}
-            self._readinessCache[signature] = (report, levels)
+            self._readinessCache[signature] = (report, ways)
         return self._readinessCache[signature]
 
     def _readinessLine(self, state: dict, trainerId: str, healed: bool = True) -> str:
@@ -1416,11 +1426,11 @@ class PlayerAI:
             return (f"(no team recorded for {trainerId} yet - fight them once, "
                     f"then run `python battle/matchup.py capture {trainerId}"
                     f"{extra}`)")
-        report, levels = cached
+        report, ways = cached
         entry = self.roster.get(trainerId) or {}
         name = entry.get("name") or trainerId
         if healed:
-            return summarizeReadiness(report, name, levels)
+            return summarizeReadiness(report, name, ways=ways)
         return (f"READINESS vs {name}, with your party's HP and PP as they are now: "
                 f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
 
