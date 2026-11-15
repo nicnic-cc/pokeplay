@@ -1042,7 +1042,53 @@ class Actions:
             # Fuchsia City is out of goto's range from the rest houses (run turns 17172, 17173): name the way, not a map.
             raise ActionError(f"{SAFARI_NO_TRAINING} To train, leave first: `goto` back through the Safari Zone places "
                               f"to the Safari Zone Entrance. Answer YES if the gate asks to leave early, then `train`")
-        return self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget))
+        lead = self._leadWith(args) if args else ""
+        return lead + self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget))
+
+    def _leadWith(self, args: list) -> str:
+        """Put the party member `args` names in slot 1 through the party screen, and say who leads now."""
+        client, obs = self.client, self.observation
+        party = (obs.state.get("party") if obs else None) or (client.game_state().get("party") if client else None) or []
+        slot = self._partySlot(party, " ".join(args))
+        who = teaching.label(party[slot])
+        if int(party[slot].get("hp") or 0) <= 0:
+            # a fainted lead is replaced by the game at once, so the swap would train somebody else
+            raise ActionError(f"{who} has fainted and cannot lead: `heal` or revive it first")
+        if slot == 0 or client is None:
+            return f"{who} leads. "
+
+        def giveUp(why: str) -> NoReturn:
+            teaching._close(self)
+            raise ActionError(f"{why}; the party order is unchanged")
+
+        # the START menu's line and SWITCH are picked by their words: field moves above SWITCH shift its row
+        menu = self._readMenu()
+        if menu is None:
+            self._menuTap("START")
+        elif "POKéMON" not in menu["lines"]:
+            raise ActionError(f"a menu is open: {menus.describe(menu)}. `press b` to close it first")
+        if not teaching._pickLine(self, "POKéMON") or not teaching._await(self, PARTY_SCREEN):
+            giveUp("the START menu did not open the party")
+        cursor = lambda: client.peek(teaching.PARTY_SLOT, 1)[0]
+        if not teaching._aim(self, cursor, slot):
+            giveUp(f"could not get the party cursor onto number {slot + 1}")
+        self._menuTap("A")
+        if not teaching._pickLine(self, "SWITCH"):
+            giveUp(f"{who} has no SWITCH line in its menu")
+        self._gameSleep(teaching.FADE)
+        # once SWITCH is picked the moving cursor is gPartyMenu.slotId2, and slotId stays on the picked member
+        if not teaching._aim(self, lambda: client.peek(teaching.PARTY_SLOT + 1, 1)[0], 0):
+            giveUp("could not get the party cursor onto number 1")
+        self._menuTap("A")
+        # not the whole entry: the observation's party may be a turn old, and HP or PP can differ since
+        same = lambda mon: (mon.get("species_id"), mon.get("nickname"), mon.get("level"))
+        expired = self._gameDeadline(SWITCH_WAIT)
+        while same((client.game_state().get("party") or [{}])[0]) != same(party[slot]):
+            if expired():
+                giveUp(f"{who} did not move to slot 1")
+            self._gameSleep(BAG_SPENT_POLL)
+        teaching._close(self)
+        return f"{who} leads now, in slot 1. "
 
     def catch(self, args: list) -> str:
         self._requireNoDialog()
