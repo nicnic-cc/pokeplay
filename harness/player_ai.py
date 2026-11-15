@@ -626,6 +626,13 @@ def lossPush(entry: dict, party: list, verdict: str | None, checkable: bool = Tr
     return "healgo" if hurtNow else "go"
 
 
+def trainCommand(party: list) -> str:
+    """`train`, or `train <slot>` for the weakest member who has not fainted: only the lead earns XP."""
+    alive = [(p.get("level") or 0, i) for i, p in enumerate(party) if (p.get("hp", 1) or 0) > 0 and not p.get("is_egg")]
+    slot = min(alive)[1] if alive else 0
+    return f"train {slot + 1}" if slot else "train"
+
+
 def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable: set | None = None) -> str:
     """Out of battle, every trainer not yet beaten since a loss, with what is still wrong since.
 
@@ -637,6 +644,7 @@ def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable
         return ""
     now = [p.get("level") or 0 for p in party]
     lines = ["LOST BATTLES"]
+    train = trainCommand(party)
     for name, e in losses.items():
         then = e.get("levels") or []
         n = e["n"]
@@ -659,15 +667,15 @@ def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable
         elif kind == "check":
             push = f"You are stronger and healed now. `check {name}` to see whether you can take them."
         elif n == 1:
-            push = "Train with `train` before you go back."
+            push = f"Train with `{train}` before you go back."
             if sum(now) <= sum(then):
                 push = ("The same party will most likely lose the same way. " + push + " A READINESS line is the "
                         "calculator's guess, and this loss is what happened.")
         elif n == 2:
-            push = (f"Do not challenge {name} again yet. Train with `train` until every Pokemon is clearly "
+            push = (f"Do not challenge {name} again yet. Train with `{train}` until every Pokemon is clearly "
                     f"higher than at the last loss.")
         else:
-            push = (f"STOP GOING BACK TO {name}. {n} tries at these levels have all failed. Train with `train` "
+            push = (f"STOP GOING BACK TO {name}. {n} tries at these levels have all failed. Train with `{train}` "
                     f"for several levels per Pokemon, or catch something stronger, before you fight {name} again.")
         lines.append(f"  {fact} {levels}\n  {push}")
     return "\n".join(lines)
