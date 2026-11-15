@@ -704,6 +704,9 @@ class Actions:
         """The safety net for a full screen left open: B until the map, with no box or menu it was
         opened from (the PC's) still up, at most MENU_ESCAPE_PRESSES."""
         name = FIELD_MENUS.get(menu, ("the full screen",))[0]
+        if menu == BUY_SCREEN and self._leaveShop():  # its Bs run through the shop menu and "Please come again!"
+            self.nav.facing = None
+            return f"{name} had been open {turns} turns, so the harness pressed B out of the shop; you are on the map again"
         for taps in range(1, MENU_ESCAPE_PRESSES + 1):
             mark = self._inputMark()
             self._menuTap("B", 1)
