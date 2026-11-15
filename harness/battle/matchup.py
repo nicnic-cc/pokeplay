@@ -19,8 +19,17 @@ breaking the tie. Nothing here is a simulation of the real battle: it assumes
 best move every turn and no switching mid-fight. It counts what a careful
 player does with what the party has (decided 2026-10-29, user): healing items
 from the bag, and a sleep move or LEECH SEED when it shortens the duel or saves
-HP. The sleep length is a guess (the mean of the game's 1 to 4 lost turns).
-Callers that pass no items and no move book get the plain calculator.
+HP. The foe is not a plain damage dealer either (decided 2026-11-15, user): a
+foe holding a sleep, confuse or paralyse move spends a turn on it, once, and
+the lead loses turns to it unless the bag holds a cure (one turn to use it).
+A charge move (SOLARBEAM, SKY ATTACK, RAZOR WIND, FLY, DIG) deals half per
+turn, and the trainer's own healing items add HP to remove from its team.
+All the lengths are guesses: sleep is the mean of the game's 1 to 4 lost turns,
+confusion and paralysis are smaller numbers set below, the foe's items are
+used on its highest-level Pokemon at a quarter HP, and the weather is ignored
+except that SOLARBEAM is not charged in sun. assessChain runs the five Elite
+Four fights in a row with no heal between. Callers that pass no items and no
+move book get the plain calculator.
 
 Enemy teams live in trainers.json, in exactly the shape GAME_STATE reports a
 Pokemon - so recording a new one is a copy, not a transcription:
@@ -72,7 +81,15 @@ from damage_calc import (
     expected_damage,
 )
 from live_calc import to_pokemon
-from move_learn import EFFECT_LEECH_SEED, EFFECT_SLEEP, STATUS_IMMUNE_TYPES, LearnError, MoveBook
+from move_learn import (
+    EFFECT_CONFUSE,
+    EFFECT_LEECH_SEED,
+    EFFECT_PARALYSE,
+    EFFECT_SLEEP,
+    STATUS_IMMUNE_TYPES,
+    LearnError,
+    MoveBook,
+)
 
 TRAINER_FILE = HERE / "trainers.json"
 
@@ -94,6 +111,24 @@ MAX_LEVEL_SEARCH = 15
 # not simulated). The mean is a guess. Early Bird is ignored.
 SLEEP_FREE_TURNS = 2.5
 
+# Guesses for what a foe's confuse and paralyse move costs the lead: confusion lasts 1 to 4 turns and half of them
+# end in a self-hit, and paralysis skips a quarter of the turns left in the duel (its speed cut is not counted).
+CONFUSE_LOST_TURNS = 1.25
+PARALYSE_SKIP_SHARE = 0.25
+# Using a cure item takes one turn, which the foe hits through.
+CURE_TURNS = 1.0
+
+# Foe moves that take two turns (ROM effect ids, moveData.json): SOLARBEAM, SKY ATTACK, RAZOR WIND, FLY and DIG.
+EFFECT_SOLARBEAM, CHARGE_EFFECTS = 151, frozenset({151, 75, 39, 155})
+
+# Byte 3 of an item's effect bytes (battle_ram.readItemEffects): the statuses it cures.
+CURE_BITS = {EFFECT_SLEEP: 0x20, EFFECT_PARALYSE: 0x02, EFFECT_CONFUSE: 0x01}
+FOE_STATUS_WORDS = {EFFECT_SLEEP: "puts you to sleep", EFFECT_CONFUSE: "confuses you",
+                    EFFECT_PARALYSE: "paralyses you"}
+
+# The foe's AI uses a healing item at a quarter of its HP, so one heals at most the other three quarters.
+FOE_ITEM_MAX_SHARE = 0.75
+
 # Leech Seed takes this fraction of the foe's max HP each turn and gives it to the user.
 SEED_FRACTION = 1 / 8
 
@@ -114,6 +149,8 @@ class Combatant:
     mon: Pokemon
     # Turns each move can still be used, or None for unlimited: a nurse fills every move, and a recorded foe is fresh.
     ppLeft: dict | None = None
+    # Turns the foe spends on its own healing items, which hit nobody.
+    itemTurns: float = 0.0
 
     @classmethod
     def build(cls, raw: dict, healed: bool = False) -> Combatant:
@@ -150,15 +187,19 @@ def _effectiveSpeed(mon: Pokemon) -> int:
 # --------------------------------------------------------------------------
 
 
-def bestAttack(data: GameData, attacker: Combatant, defender: Combatant):
-    """(moveName, expectedDamagePerTurn) for the attacker's best damaging move."""
+def bestAttack(data: GameData, attacker: Combatant, defender: Combatant, book=None, field: Field | None = None):
+    """(moveName, expectedDamagePerTurn) for the attacker's best damaging move. With a move book a charge move
+    deals half per turn, as it takes two."""
     best, bestScore = None, 0.0
+    field = field or Field()
     for name in attacker.moves():
         try:
-            score = expected_damage(data, attacker.mon, defender.mon, name,
-                                    Field(), Context())
+            score = expected_damage(data, attacker.mon, defender.mon, name, field, Context())
         except DataError:
             continue        # a move that isn't in moves.json yet
+        effect = (book.move(name) or {}).get("effect") if book is not None else None
+        if effect in CHARGE_EFFECTS and not (effect == EFFECT_SOLARBEAM and field.weather == "sun"):
+            score /= 2
         if score > bestScore:
             best, bestScore = name, score
     return best, bestScore
@@ -171,10 +212,10 @@ def _turns(hp: int, perTurn: float):
     return max(1, math.ceil(hp / perTurn))
 
 
-def _killPlan(data: GameData, you: Combatant, foe: Combatant):
+def _killPlan(data: GameData, you: Combatant, foe: Combatant, book=None):
     """(turns to KO, first move, its damage per turn, PP spent by move). A move that runs dry mid-fight hands over to
     the next best, so the turns are real; with no PP limit it is one move all the way."""
-    move, dps = bestAttack(data, you, foe)
+    move, dps = bestAttack(data, you, foe, book)
     if you.ppLeft is None:
         return _turns(foe.mon.current_hp, dps), move, dps, {}
     left, used, turns, hp = dict(you.ppLeft), {}, 0, foe.mon.current_hp
@@ -187,7 +228,7 @@ def _killPlan(data: GameData, you: Combatant, foe: Combatant):
         used[cur] = used.get(cur, 0) + n
         if hp <= 0:
             return max(1, turns), move, dps, used
-        cur, curDps = bestAttack(data, Combatant(you.raw, you.mon, left), foe)
+        cur, curDps = bestAttack(data, Combatant(you.raw, you.mon, left), foe, book)
     return None, move, dps, used
 
 
@@ -216,7 +257,7 @@ def _opening(data: GameData, you: Combatant, foe: Combatant, book, theirDps: flo
 
     An opener spends a turn the foe hits through. Sleep buys free turns weighted by its accuracy, and the seed
     drains the foe each turn after and heals you."""
-    toWin, _, dps, used = _killPlan(data, you, foe)
+    toWin, _, dps, used = _killPlan(data, you, foe, book)
     best = {"turns": toWin, "free": 0.0, "drain": 0.0, "moves": [], "used": used}
     if book is None or toWin is None:
         return best
@@ -230,7 +271,7 @@ def _opening(data: GameData, you: Combatant, foe: Combatant, book, theirDps: flo
         drainPerTurn = status[EFFECT_LEECH_SEED][0] * foe.mon.max_hp * SEED_FRACTION if seed else 0.0
         guess = _turns(hp, dps + drainPerTurn) or 1
         wounded = Combatant(foe.raw, _clone(foe.mon, max(1, hp - drainPerTurn * guess)), foe.ppLeft)
-        attackTurns, _, _, used = _killPlan(data, you, wounded)
+        attackTurns, _, _, used = _killPlan(data, you, wounded, book)
         if attackTurns is None:
             continue
         free = status[EFFECT_SLEEP][0] * SLEEP_FREE_TURNS if sleep else 0.0
@@ -246,17 +287,53 @@ def _opening(data: GameData, you: Combatant, foe: Combatant, book, theirDps: flo
     return best
 
 
-def duel(data: GameData, you: Combatant, foe: Combatant, book=None) -> dict:
-    """Who wins a straight 1-on-1, and by how many turns. `book` (a MoveBook) lets sleep and Leech Seed count."""
-    _, yourMove, yourDps, _ = _killPlan(data, you, foe)
-    theirMove, theirDps = bestAttack(data, foe, you)
+def _foeStatus(data: GameData, foe: Combatant, you: Combatant, book, cures, turns: float) -> list:
+    """What the foe's sleep, confuse and paralyse moves cost `you`, one use each, found by ROM effect id.
+
+    Each entry: effect, move, chance to land, turns `you` loses (one turn when a cure in `cures` is worth it, else
+    the guess for that status) and that cure's name or None. Nothing lands on a lead that already has a status."""
+    if book is None or you.mon.status:
+        return []
+    found = {}
+    for name in foe.moves():
+        effect = (book.move(name) or {}).get("effect")
+        if effect not in FOE_STATUS_WORDS:
+            continue
+        try:
+            chance = accuracy_chance(data.move(name), foe.mon, you.mon)
+        except DataError:
+            continue
+        if chance > found.get(effect, (0, ""))[0]:
+            found[effect] = (chance, name)
+    out = []
+    for effect, (chance, name) in found.items():
+        lost = {EFFECT_SLEEP: SLEEP_FREE_TURNS, EFFECT_CONFUSE: CONFUSE_LOST_TURNS,
+                EFFECT_PARALYSE: PARALYSE_SKIP_SHARE * turns}[effect]
+        cure = next((c[0] for c in sorted(cures, key=lambda c: c[1].bit_count())
+                     if c[1] & CURE_BITS[effect] and c[2] >= chance), None)
+        if cure and CURE_TURNS < lost:
+            lost = CURE_TURNS
+        else:
+            cure = None
+        out.append({"effect": effect, "move": name, "chance": chance, "lost": lost, "cure": cure})
+    return out
+
+
+def duel(data: GameData, you: Combatant, foe: Combatant, book=None, cures=()) -> dict:
+    """Who wins a straight 1-on-1, and by how many turns. `book` (a MoveBook) lets sleep, Leech Seed and the foe's
+    status and charge moves count, and `cures` (name, status bits, count) shorten what the foe's status costs."""
+    _, yourMove, yourDps, _ = _killPlan(data, you, foe, book)
+    theirMove, theirDps = bestAttack(data, foe, you, book)
     youFirst = _effectiveSpeed(you.mon) >= _effectiveSpeed(foe.mon)
     plan = _opening(data, you, foe, book, theirDps, youFirst)
     toWin, free = plan["turns"], plan["free"]
 
+    # Each status move takes a foe turn that hits nobody, and wins back the turns it costs the lead.
+    statuses = _foeStatus(data, foe, you, book, cures, toWin or 0)
+    extra = sum(max(0.0, s["chance"] * s["lost"] - 1) for s in statuses) - foe.itemTurns
     toLose = _turns(you.mon.current_hp + plan["drain"], theirDps)
     # The foe's attacks before it falls: moving first means you land the killing blow on the tying turn.
-    theirAttacks = (toWin or 0) - free
+    theirAttacks = (toWin or 0) - free + extra
 
     if toWin is None:
         wins = False
@@ -269,6 +346,7 @@ def duel(data: GameData, you: Combatant, foe: Combatant, book=None) -> dict:
         "you": you.label, "foe": foe.label, "ppUsed": plan["used"],
         "yourMove": yourMove, "yourDps": yourDps, "turnsToWin": toWin,
         "opener": plan["moves"], "freeTurns": free, "drain": plan["drain"],
+        "foeStatus": statuses, "foeExtra": extra,
         "theirMove": theirMove, "theirDps": theirDps, "turnsToLose": toLose,
         "youFirst": youFirst, "wins": wins,
         "margin": (toLose - theirAttacks) if (toWin is not None and toLose is not None)
@@ -286,32 +364,39 @@ def _healed(item: list, maxHp: float) -> float:
     return maxHp if item[1] >= 255 else item[1]
 
 
-def sweep(data: GameData, you: Combatant, team: list, heals=(), book=None) -> dict:
+def sweep(data: GameData, you: Combatant, team: list, heals=(), book=None, cures=()) -> dict:
     """Send one Pokemon through the whole team and see if it comes out alive.
 
     Their HP resets between fights and yours doesn't - which is the whole reason
     a gym is harder than its hardest single Pokemon. `heals` is (name, HP healed,
     count), 255 HP meaning all of it: an item is used when the next hit would
-    take the rest of your HP, and the foe hits that turn too.
+    take the rest of your HP, and the foe hits that turn too. `cures` (name, status bits, count) are spent the same
+    way on a status the foe lands. The result holds what is left, for a sweep that carries on.
     """
     hp = you.mon.current_hp
     maxHp = you.mon.max_hp
     left = dict(you.ppLeft) if you.ppLeft is not None else None
     items = [list(h) for h in heals]
+    cureItems = [list(c) for c in cures]
     log = []
     for foe in team:
         working = Combatant(raw=you.raw, mon=_clone(you.mon, hp), ppLeft=left)
-        result = duel(data, working, foe, book)
+        result = duel(data, working, foe, book, cureItems)
         for name, n in result["ppUsed"].items():
             if left is not None:
                 left[name] -= n
         if result["turnsToWin"] is None:
             log.append(f"can't damage {foe.label}")
             return {"survives": False, "hpLeft": hp, "failedOn": foe.label,
-                    "log": log}
+                    "log": log, "ppLeft": left, "heals": items, "cures": cureItems}
 
+        for status in result["foeStatus"]:
+            for cure in cureItems:
+                if cure[0] == status["cure"]:
+                    cure[2] -= status["chance"]
         # Moving first saves you exactly one turn of incoming damage.
-        hits = result["turnsToWin"] - result["freeTurns"] - (1 if result["youFirst"] else 0)
+        hits = (result["turnsToWin"] - result["freeTurns"] + result["foeExtra"]
+                - (1 if result["youFirst"] else 0))
         hits, dps, taken = max(0, hits), result["theirDps"], 0.0
         perHit = result["drain"] / hits if hits else 0.0
         if not hits:
@@ -332,12 +417,16 @@ def sweep(data: GameData, you: Combatant, team: list, heals=(), book=None) -> di
             if hp <= 0:
                 log.append(f"{foe.label}: you take ~{taken:.0f} and faint")
                 return {"survives": False, "hpLeft": 0, "failedOn": foe.label,
-                        "log": log}
+                        "log": log, "ppLeft": left, "heals": items, "cures": cureItems}
         opener = f" after {' and '.join(result['opener'])}" if result["opener"] else ""
+        foeMoves = "".join(
+            f", its {s['move']} {FOE_STATUS_WORDS[s['effect']]} (~{s['lost']:.1f} turn(s) lost"
+            f"{', cured with ' + s['cure'] if s['cure'] else ''})" for s in result["foeStatus"])
         log.append(f"{foe.label}: {result['turnsToWin']} turn(s) with "
-                   f"{result['yourMove']}{opener}, you take ~{taken:.0f} -> "
+                   f"{result['yourMove']}{opener}{foeMoves}, you take ~{taken:.0f} -> "
                    f"{max(0, hp):.0f}/{maxHp} HP")
-    return {"survives": True, "hpLeft": hp, "failedOn": None, "log": log}
+    return {"survives": True, "hpLeft": hp, "failedOn": None, "log": log,
+            "ppLeft": left, "heals": items, "cures": cureItems}
 
 
 def _clone(mon: Pokemon, hp: float) -> Pokemon:
@@ -355,19 +444,33 @@ def _clone(mon: Pokemon, hp: float) -> Pokemon:
 # --------------------------------------------------------------------------
 
 
+def _withFoeItems(team: list, foeItems) -> list:
+    """The team, with the trainer's healing items added as HP to remove from its highest-level Pokemon.
+
+    Which Pokemon gets them is a guess: the game's AI uses an item on whichever is out when its HP is low."""
+    if not team:
+        return team
+    ace = max(team, key=lambda c: c.mon.level)
+    for _name, hp, count in foeItems:
+        ace.mon.current_hp += min(hp if hp < 255 else ace.mon.max_hp, FOE_ITEM_MAX_SHARE * ace.mon.max_hp) * count
+        ace.itemTurns += count
+    return team
+
+
 def assess(data: GameData, party: list, team: list,
-           healed: bool = True, heals=(), book=None) -> dict:
+           healed: bool = True, heals=(), book=None, cures=(), foeItems=()) -> dict:
     """Verdict on a party against an enemy team.
 
     `party` and `team` are lists of GAME_STATE-shaped Pokemon dicts. `healed`
     assumes a Pokemon Center visit first, which is the right assumption for
     "should I go and fight this" - the answer shouldn't flip because you're
     two potions down right now. `heals` (name, HP healed, count) and `book` (a
-    MoveBook) add the bag's healing items and sleep and Leech Seed to the sweep.
+    MoveBook) add the bag's healing items and sleep and Leech Seed to the sweep, and the foe's status and charge
+    moves. `cures` (bagCures) and `foeItems` (trainerHeals) are the bag's status cures and the trainer's own heals.
     """
     yours = [Combatant.build(p, healed=healed) for p in party
              if p.get("hp", 0) > 0 or healed]
-    theirs = [Combatant.build(e, healed=True) for e in team]
+    theirs = _withFoeItems([Combatant.build(e, healed=True) for e in team], foeItems)
 
     if not yours:
         return {"verdict": "not_ready", "summary": "you have no Pokemon",
@@ -379,7 +482,7 @@ def assess(data: GameData, party: list, team: list,
     # Coverage: their Pokemon, and your best answer to each.
     coverage = []
     for foe in theirs:
-        duels = [duel(data, you, foe, book) for you in yours]
+        duels = [duel(data, you, foe, book, cures) for you in yours]
         winners = [d for d in duels if d["wins"]]
         best = max(winners or duels, key=lambda d: d["margin"])
         coverage.append({"foe": foe.label, "covered": bool(winners),
@@ -389,7 +492,7 @@ def assess(data: GameData, party: list, team: list,
     # Sweep: can one Pokemon do the whole job?
     sweepers = []
     for you in yours:
-        run = sweep(data, you, theirs, heals, book)
+        run = sweep(data, you, theirs, heals, book, cures)
         run["who"] = you.label
         run["hpFraction"] = run["hpLeft"] / max(1, you.mon.max_hp)
         sweepers.append(run)
@@ -469,7 +572,7 @@ def projectToLevel(raw: dict, level: int) -> dict:
 
 
 def levelsNeeded(data: GameData, party: list, team: list,
-                 limit: int = MAX_LEVEL_SEARCH, heals=(), book=None):
+                 limit: int = MAX_LEVEL_SEARCH, heals=(), book=None, cures=(), foeItems=()):
     """Levels of training until the verdict turns 'ready', or None if never.
 
     Only the strongest Pokemon is levelled in the projection: that is what
@@ -482,7 +585,7 @@ def levelsNeeded(data: GameData, party: list, team: list,
     others = [p for p in party if p is not lead]
     for extra in range(1, limit + 1):
         projected = [projectToLevel(lead, lead.get("level", 1) + extra)] + others
-        if assess(data, projected, team, heals=heals, book=book)["verdict"] == "ready":
+        if assess(data, projected, team, heals=heals, book=book, cures=cures, foeItems=foeItems)["verdict"] == "ready":
             return extra
     return None
 
@@ -495,8 +598,25 @@ def bagHeals(bag: dict | None, amounts: dict | None) -> list:
             if item.get("id") in amounts and int(item.get("quantity") or 0) > 0]
 
 
+def bagCures(bag: dict | None, effects: dict | None) -> list:
+    """(name, status bits, count) for each status cure in the bag's ITEMS pocket; `effects` is readItemEffects.
+
+    An item that also heals HP is left to bagHeals, so one Full Restore is not counted twice."""
+    effects = effects or {}
+    return [(str(item.get("name") or "?"), effects[item["id"]][3], int(item.get("quantity") or 0))
+            for item in (bag or {}).get("items") or []
+            if item.get("id") in effects and int(item.get("quantity") or 0) > 0
+            and effects[item["id"]][3] & sum(CURE_BITS.values()) and not effects[item["id"]][4]]
+
+
+def trainerHeals(items: list, amounts: dict | None) -> list:
+    """(name, HP healed, count) for each healing item a trainer carries (trainers.json "items"), 255 for all of it."""
+    amounts = amounts or {}
+    return [(item["name"], amounts[item["id"]], item["count"]) for item in items if item["id"] in amounts]
+
+
 def waysToReady(data: GameData, party: list, team: list, heals=(), book=None, marts=(), money: int = 0,
-                amounts: dict | None = None, label: Callable[[str], str] = str) -> list:
+                amounts: dict | None = None, label: Callable[[str], str] = str, cures=(), foeItems=()) -> list:
     """Every way to turn the verdict READY, each with its cost, never ranked.
 
     "levels": levelsNeeded, on the strongest Pokemon's slot. "item": for each healing item a mart in `marts`
@@ -504,7 +624,7 @@ def waysToReady(data: GameData, party: list, team: list, heals=(), book=None, ma
     and the cheapest such mart. `label` turns a map name into the words shown.
     """
     amounts, ways = amounts or {}, []
-    if extra := levelsNeeded(data, party, team, heals=heals, book=book):
+    if extra := levelsNeeded(data, party, team, heals=heals, book=book, cures=cures, foeItems=foeItems):
         lead = max(party, key=lambda p: p.get("level", 0))
         ways.append({"kind": "levels", "levels": extra, "slot": party.index(lead) + 1})
     offers = {}
@@ -515,7 +635,7 @@ def waysToReady(data: GameData, party: list, team: list, heals=(), book=None, ma
 
     def ready(ware, count: int) -> bool:
         more = [*heals, (ware.name, amounts[ware.item], count)]
-        return assess(data, party, team, heals=more, book=book)["verdict"] == "ready"
+        return assess(data, party, team, heals=more, book=book, cures=cures, foeItems=foeItems)["verdict"] == "ready"
 
     for ware, mapName in offers.values():
         if not ready(ware, WAYS_ITEM_MAX):
@@ -527,6 +647,60 @@ def waysToReady(data: GameData, party: list, team: list, heals=(), book=None, ma
         ways.append({"kind": "item", "item": ware.name, "count": low, "price": ware.price * low,
                      "map": label(mapName), "money": money})
     return sorted(ways, key=lambda w: (w["kind"] != "levels", w.get("price", 0)))
+
+
+# The Elite Four and the Champion, in the order they are fought with no heal between (trainers.json ids).
+ELITE_CHAIN = ("lorelei", "bruno", "agatha", "lance", "champion")
+
+
+def _chainStart(raw: dict, healed: bool, book) -> Combatant:
+    """A party member for the chain. A nurse refills PP too, from the move book's base PP (PP Ups are not counted)."""
+    start = Combatant.build(raw, healed=healed)
+    if healed:
+        start.ppLeft = {m["name"]: int((book.move(m["name"]) or {}).get("pp") or m.get("pp") or 0)
+                        for m in raw.get("moves", []) if m.get("name")}
+    return start
+
+
+def assessChain(data: GameData, party: list, trainerIds: tuple, roster: Roster, variant: str = "", healed: bool = True,
+                heals=(), book=None, cures=(), amounts: dict | None = None) -> dict:
+    """Fight the trainers in order with no heal between: the best Pokemon for each fight, its HP and PP carried on.
+
+    Healing items and cures are spent across the whole chain. Each fight sends the member whose sweep survives with
+    the most HP. Returns verdict, summary, one `log` line per fight and the per-fight `fights`."""
+    members = [_chainStart(p, healed, book) for p in party if p.get("hp", 0) > 0 or healed]
+    if not members:
+        return {"verdict": "not_ready", "summary": "you have no Pokemon", "log": [], "fights": []}
+    hp = [m.mon.current_hp for m in members]
+    left = [dict(m.ppLeft) if m.ppLeft is not None else None for m in members]
+    items, cureItems = [list(h) for h in heals], [list(c) for c in cures]
+    log, fights, lowest = [], [], 1.0
+    for trainerId in trainerIds:
+        team = roster.team(trainerId, variant=variant)
+        if not team:
+            return {"verdict": "unknown", "summary": f"no team recorded for {trainerId}", "log": log, "fights": fights}
+        theirs = _withFoeItems([Combatant.build(e, healed=True) for e in team],
+                               trainerHeals(roster.items(trainerId), amounts))
+        name = (roster.get(trainerId) or {}).get("name") or trainerId
+        runs = []
+        for i, m in enumerate(members):
+            run = sweep(data, Combatant(m.raw, _clone(m.mon, hp[i]), left[i]), theirs, items, book, cureItems)
+            runs.append((i, run, run["hpLeft"] / max(1, m.mon.max_hp)))
+        i, run, fraction = max(runs, key=lambda r: (r[1]["survives"], r[2]))
+        who = members[i].label
+        fights.append({"trainer": trainerId, "who": who, **run})
+        if not run["survives"]:
+            log.append(f"{name}: {who} faints to {run['failedOn']}")
+            log += [f"{(roster.get(t) or {}).get('name') or t}: not reached" for t in trainerIds[len(log):]]
+            return {"verdict": "not_ready", "summary": f"{who} faints to {run['failedOn']} in the fight with {name}",
+                    "log": log, "fights": fights}
+        hp[i], left[i], items, cureItems = run["hpLeft"], run["ppLeft"], run["heals"], run["cures"]
+        lowest = min(lowest, fraction)
+        log.append(f"{name}: {who} wins and ends at {run['hpLeft']:.0f}/{members[i].mon.max_hp} HP ({fraction:.0%})")
+    verdict = "ready" if lowest >= COMFORTABLE_HP else "risky"
+    return {"verdict": verdict, "log": log, "fights": fights,
+            "summary": f"the party wins all {len(log)} fights in a row with no heal, its lowest HP after a fight "
+                       f"about {lowest:.0%}"}
 
 
 def _wayText(way: dict) -> str:
@@ -604,6 +778,10 @@ class Roster:
         if parties is not None:
             return list(parties.get(str(variant).strip().lower()) or [])
         return list(entry.get("party", []))
+
+    def items(self, trainerId: str) -> list:
+        """The healing items the trainer carries, [{"name", "id", "count"}], from the ROM's gTrainers."""
+        return list((self.get(trainerId) or {}).get("items") or [])
 
     def record(self, trainerId: str, party: list, name: str = "",
                where: str = "", note: str = "", variant: str = "",
@@ -723,7 +901,7 @@ def _starterOf(party: list) -> str:
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("trainer", nargs="?", default="list",
                         help="trainer id to assess, or 'list', or 'capture'")
     parser.add_argument("capture_id", nargs="?", default=None,

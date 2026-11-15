@@ -181,9 +181,12 @@ class RomTables:
         }
 
     def carried(self, trainerId: int) -> list:
-        """The items the trainer uses on its own Pokemon during the fight."""
+        """The items the trainer uses on its own Pokemon during the fight, as [{"name", "id", "count"}].
+
+        gTrainers' `items[4]` sits at +0x10, between the name and doubleBattle (pokefirered's struct Trainer)."""
         at = self._trainerAt(trainerId) + 0x10
-        return [self.itemName(item) for i in range(4) if (item := self.trainers.u16(at + 2 * i))]
+        ids = Counter(item for i in range(4) if (item := self.trainers.u16(at + 2 * i)))
+        return [{"name": self.itemName(item), "id": item, "count": n} for item, n in ids.items()]
 
 
 def rivalIds(first: int) -> dict:
@@ -254,10 +257,12 @@ def build(tables: RomTables, key: str) -> dict:
             any(o["species"] == m["species"] for o in team) for team in teams.values())]
         if shared:
             note += " Whichever starter you took he has " + ", ".join(dict.fromkeys(shared)) + "."
-    if carried := tables.carried(anyId):
-        note += " Carries " + ", ".join(f"{n} {item}" if n > 1 else item for item, n in Counter(carried).items()) + "."
+    carried = tables.carried(anyId)
+    if carried:
+        note += " Carries " + ", ".join(f"{c['count']} {c['name']}" if c["count"] > 1 else c["name"] for c in carried) + "."
     # the ROM trainer ids, every starter's for a rival: the places list finds the objective's trainer by them
     entry = {"name": name, "where": where, "ids": [ids] if isinstance(ids, int) else list(ids.values())}
+    entry["items"] = carried
     if isinstance(ids, int):
         return {**entry, "note": note.strip(), "party": teams[ids]}
     return {**entry, "varies_by": "starter", "note": note.strip(), "parties": teams}
@@ -267,13 +272,16 @@ def dumps(roster: dict) -> str:
     """trainers.json as it has always been laid out: a move on one line, and the ids."""
     text = json.dumps(roster, indent=2)
     text = re.sub(r'"ids": \[([\d,\s]*)\]', lambda m: f'"ids": [{", ".join(re.findall(r"\d+", m[1]))}]', text)
+    text = re.sub(r'\{\s+"name": ("[^"]*"),\s+"id": (\d+),\s+"count": (\d+)\s+\}',
+                  r'{ "name": \1, "id": \2, "count": \3 }', text)
     return re.sub(r'\{\s+"name": ("[^"]*"),\s+"pp": (\d+)\s+\}', r'{ "name": \1, "pp": \2 }', text) + "\n"
 
 
-def withIds(entry: dict, ids: list) -> dict:
-    """entry with the ROM's ids after its where, and everything else as it was: a captured team stays."""
+def withIds(entry: dict, built: dict) -> dict:
+    """entry with the ROM's ids and carried items after its where, and everything else as it was: a captured team stays."""
     head = {k: entry[k] for k in ("name", "where") if k in entry}
-    return {**head, "ids": ids, **{k: v for k, v in entry.items() if k not in head and k != "ids"}}
+    return {**head, "ids": built["ids"], "items": built["items"],
+            **{k: v for k, v in entry.items() if k not in head and k not in ("ids", "items")}}
 
 
 def problems(tables: RomTables, roster: dict) -> list:
@@ -287,6 +295,8 @@ def problems(tables: RomTables, roster: dict) -> list:
             found.append(f"{key}: differs from the ROM")
         elif roster[key].get("ids") != want["ids"]:
             found.append(f"{key}: ids differ from the ROM's")
+        elif roster[key].get("items") != want["items"]:
+            found.append(f"{key}: items differ from the ROM's")
         if isinstance(ids, int):
             continue
         for starter, tid in ids.items():
@@ -309,7 +319,7 @@ def main(argv: list) -> int:
         found = problems(tables, roster)
         print("\n".join(found) or f"{len(ENTRIES)} entries match the ROM.")
         return 1 if found else 0
-    merged = {key: withIds(roster[key], build(tables, key)["ids"]) if key in roster else build(tables, key)
+    merged = {key: withIds(roster[key], build(tables, key)) if key in roster else build(tables, key)
               for key in ENTRIES}
     TRAINER_FILE.write_text(dumps(merged), encoding="utf-8")
     print(f"{len(merged) - len(roster)} entries added, {len(merged)} in {TRAINER_FILE.name}.")

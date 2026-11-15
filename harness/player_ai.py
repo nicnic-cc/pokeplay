@@ -246,10 +246,14 @@ from matching import (
     friendlyMapName,
 )
 from matchup import (
+    ELITE_CHAIN,
     VERDICT_LABEL,
     Roster,
     assess,
+    assessChain,
+    bagCures,
     bagHeals,
+    trainerHeals,
     waysToReady,
 )
 from matchup import (
@@ -717,6 +721,7 @@ class PlayerAI:
         self.pursuit = Pursuit.fromDict(self.memory.data.get("pursuit"))
         self.history = []
         self._readinessCache = {}
+        self._chainCache = {}
         # PP maxima are learned by watching, not read - see PPWatcher. It only
         # ever grows, so folding every turn's party into it is the whole job,
         # and the marks ride in memory so a restart doesn't unlearn them.
@@ -1390,6 +1395,8 @@ class PlayerAI:
             return None
         party = state.get("party") or []
         heals = bagHeals(state.get("bag"), self.actions.healAmounts())
+        cures = bagCures(state.get("bag"), self.actions.itemEffects)
+        foeItems = trainerHeals(self.roster.items(trainerId), self.actions.healAmounts())
         # observe() fills obs.marts after the objective block, so this reads the visited maps itself
         visited = self.memory.visited()
         marts = [(name, mart) for name in self.maps.clerks if mapKey(name) in visited
@@ -1404,13 +1411,14 @@ class PlayerAI:
             (p.get("species"), p.get("level"), p.get("max_hp"),
              tuple(m.get("name") for m in p.get("moves", [])))
             + (() if healed else (p.get("hp"), tuple(m.get("pp") for m in p.get("moves", []))))
-            for p in party), tuple(heals), money,
+            for p in party), tuple(heals), tuple(cures), money,
             tuple((name, tuple(w.item for w in mart.stock)) for name, mart in marts))
         if signature not in self._readinessCache:
-            report = assess(self.battle.data, party, team, healed=healed, heals=heals, book=self.moveBook)
+            report = assess(self.battle.data, party, team, healed=healed, heals=heals, book=self.moveBook,
+                            cures=cures, foeItems=foeItems)
             # The ways assume a heal, so they say nothing about a party that is hurt now.
             ways = (waysToReady(self.battle.data, party, team, heals, self.moveBook, marts, money,
-                                self.actions.itemHeals, friendlyMapName)
+                                self.actions.itemHeals, friendlyMapName, cures, foeItems)
                     if healed and report["verdict"] != "ready" else None)
             # one entry per trainer and mode: the objective's trainer and a foe on the way alternate every turn
             self._readinessCache = {k: v for k, v in self._readinessCache.items() if k[:3:2] != (trainerId, healed)}
@@ -1430,8 +1438,29 @@ class PlayerAI:
         entry = self.roster.get(trainerId) or {}
         name = entry.get("name") or trainerId
         if healed:
-            return summarizeReadiness(report, name, ways=ways)
+            return "\n  ".join(filter(None, [summarizeReadiness(report, name, ways=ways),
+                                             self._chainLine(state, trainerId)]))
         return (f"READINESS vs {name}, with your party's HP and PP as they are now: "
+                f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
+
+    def _chainLine(self, state: dict, trainerId: str) -> str:
+        """The verdict for the five Elite Four fights in a row, beside the single fight's; empty for any other trainer."""
+        if trainerId.lower() not in ELITE_CHAIN:
+            return ""
+        party, bag, starter = state.get("party") or [], state.get("bag"), self.memory.starter
+        heals = bagHeals(bag, self.actions.healAmounts())
+        cures = bagCures(bag, self.actions.itemEffects)
+        key = (starter, tuple((p.get("species"), p.get("level"), p.get("max_hp"),
+                               tuple(m.get("name") for m in p.get("moves", []))) for p in party),
+               tuple(heals), tuple(cures))
+        if self._chainCache.get("key") != key:
+            self._chainCache = {"key": key, "report": assessChain(
+                self.battle.data, party, ELITE_CHAIN, self.roster, starter, True, heals, self.moveBook, cures,
+                self.actions.healAmounts())}
+        report = self._chainCache["report"]
+        if report["verdict"] == "unknown":
+            return ""
+        return (f"READINESS for the five Elite Four fights in a row, no heal between: "
                 f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
 
     def _lossFacts(self, state: dict, objective) -> tuple[str, str]:
