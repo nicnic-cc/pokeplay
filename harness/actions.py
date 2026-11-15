@@ -88,7 +88,9 @@ from matching import (
 )
 from matchup import (
     assess,
+    bagCures,
     bagHeals,
+    trainerHeals,
     waysToReady,
 )
 from matchup import (
@@ -1989,11 +1991,13 @@ class Actions:
             raise ActionError(f"{trainerId}'s team depends on which starter you "
                               f"took, and I haven't recorded the one for yours")
         heals = bagHeals(obs.state.get("bag") if obs else None, self.healAmounts())
-        report = assess(self.data, party, team, heals=heals, book=self.moveBook)
+        cures = bagCures(obs.state.get("bag") if obs else None, self.itemEffects)
+        foeItems = trainerHeals(self.roster.items(trainerId), self.healAmounts())
+        report = assess(self.data, party, team, heals=heals, book=self.moveBook, cures=cures, foeItems=foeItems)
         entry = self.roster.get(trainerId) or {}
         money = int(((obs.state if obs else {}).get("player") or {}).get("money") or 0)
         ways = (waysToReady(self.data, party, team, heals, self.moveBook, obs.marts if obs else [], money,
-                            self.itemHeals, friendlyMapName)
+                            self.itemHeals, friendlyMapName, cures, foeItems)
                 if report["verdict"] != "ready" else None)
         return describeReadiness(report, entry.get("name") or trainerId, ways=ways)
 

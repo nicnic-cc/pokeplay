@@ -3,6 +3,7 @@
     "name": "Leader BROCK",
     "where": "Pewter City Gym",
     "ids": [414],
+    "items": [],
     "note": "Badge 1 (Boulder Badge). Rock/Ground - Grass and Water moves are 4x. ONIX has a huge DEF but a weak SpDEF, so special attacks go straight through it.",
     "party": [
       {
@@ -54,6 +55,9 @@
     "name": "Leader MISTY",
     "where": "Cerulean City Gym",
     "ids": [415],
+    "items": [
+      { "name": "SUPER POTION", "id": 22, "count": 1 }
+    ],
     "note": "Badge 2 (Cascade Badge). Both are Water, so Grass and Electric moves are 2x on both. Carries SUPER POTION.",
     "party": [
       {
@@ -108,6 +112,10 @@
     "name": "Leader LT. SURGE",
     "where": "Vermilion City Gym",
     "ids": [416],
+    "items": [
+      { "name": "SUPER POTION", "id": 22, "count": 1 },
+      { "name": "FULL HEAL", "id": 23, "count": 1 }
+    ],
     "note": "Badge 3 (Thunder Badge). All Electric, so Ground moves are 2x and Electric moves do nothing to a Ground type. PIKACHU and RAICHU know THUNDER WAVE. Carries SUPER POTION, FULL HEAL.",
     "party": [
       {
@@ -185,6 +193,10 @@
     "name": "Leader ERIKA",
     "where": "Celadon City Gym",
     "ids": [417],
+    "items": [
+      { "name": "HYPER POTION", "id": 21, "count": 1 },
+      { "name": "FULL HEAL", "id": 23, "count": 1 }
+    ],
     "note": "Badge 4 (Rainbow Badge). All Grass, so Fire, Ice and Flying moves are 2x on all three. VILEPLUME knows SLEEP POWDER and STUN SPORE, and VICTREEBEL knows STUN SPORE. Carries HYPER POTION, FULL HEAL.",
     "party": [
       {
@@ -262,6 +274,10 @@
     "name": "Leader KOGA",
     "where": "Fuchsia City Gym",
     "ids": [418],
+    "items": [
+      { "name": "HYPER POTION", "id": 21, "count": 2 },
+      { "name": "FULL HEAL", "id": 23, "count": 1 }
+    ],
     "note": "Badge 5 (Soul Badge). All Poison, so Psychic moves are 2x on all four. KOFFING and WEEZING have Levitate, so Ground moves miss them, and both KOFFING know SELFDESTRUCT. Carries 2 HYPER POTION, FULL HEAL.",
     "party": [
       {
@@ -362,6 +378,10 @@
     "name": "Leader SABRINA",
     "where": "Saffron City Gym",
     "ids": [420],
+    "items": [
+      { "name": "HYPER POTION", "id": 21, "count": 2 },
+      { "name": "FULL HEAL", "id": 23, "count": 1 }
+    ],
     "note": "Badge 6 (Marsh Badge). Bug, Ghost and Dark moves are 2x on KADABRA, MR. MIME and ALAKAZAM. VENOMOTH is Bug and Poison, so Psychic moves are 2x on it instead. Carries 2 HYPER POTION, FULL HEAL.",
     "party": [
       {
@@ -462,6 +482,10 @@
     "name": "Leader BLAINE",
     "where": "Cinnabar Island Gym",
     "ids": [419],
+    "items": [
+      { "name": "HYPER POTION", "id": 21, "count": 2 },
+      { "name": "FULL HEAL", "id": 23, "count": 1 }
+    ],
     "note": "Badge 7 (Volcano Badge). All Fire, so Water, Ground and Rock moves are 2x on all four. Every one of them knows FIRE BLAST. Carries 2 HYPER POTION, FULL HEAL.",
     "party": [
       {
@@ -562,6 +586,7 @@
     "name": "BOSS GIOVANNI",
     "where": "Rocket Hideout, Celadon City (B4F)",
     "ids": [348],
+    "items": [],
     "note": "No badge. ONIX and RHYHORN are Rock and Ground, so Water and Grass moves are 4x.",
     "party": [
       {
@@ -639,6 +664,7 @@
     "name": "BOSS GIOVANNI",
     "where": "Silph Co. 11F, Saffron City",
     "ids": [349],
+    "items": [],
     "note": "No badge. RHYHORN is Ground and Rock, so Water and Grass moves are 4x. NIDOQUEEN is Poison and Ground.",
     "party": [
       {
@@ -739,6 +765,10 @@
     "name": "Leader GIOVANNI",
     "where": "Viridian City Gym",
     "ids": [350],
+    "items": [
+      { "name": "HYPER POTION", "id": 21, "count": 2 },
+      { "name": "FULL HEAL", "id": 23, "count": 1 }
+    ],
     "note": "Badge 8 (Earth Badge). Water and Ice moves are 2x or better on all five, and Electric moves do nothing to them. Every one of them knows EARTHQUAKE. Carries 2 HYPER POTION, FULL HEAL.",
     "party": [
       {
@@ -862,6 +892,7 @@
     "name": "RIVAL",
     "where": "Oak's Lab, Pallet Town",
     "ids": [326, 327, 328],
+    "items": [],
     "varies_by": "starter",
     "note": "The first fight, as soon as you have your starter. He holds the starter that beats yours.",
     "parties": {
@@ -940,6 +971,7 @@
     "name": "RIVAL",
     "where": "Route 22, west of Viridian City",
     "ids": [329, 330, 331],
+    "items": [],
     "varies_by": "starter",
     "note": "Optional fight on the way to Victory Road's gate. His PIDGEY is the same whichever starter you took; his second Pokemon is always the one that beats yours, but at Lv9 it only knows a damaging move and a stat drop, so it is a race rather than a type wall.",
     "parties": {
@@ -1081,6 +1113,7 @@
     "name": "RIVAL",
     "where": "Cerulean City, near the north edge",
     "ids": [332, 333, 334],
+    "items": [],
     "varies_by": "starter",
     "note": "Whichever starter you took he has PIDGEOTTO, ABRA, RATTATA.",
     "parties": {
@@ -1360,6 +1393,7 @@
     "name": "RIVAL",
     "where": "S.S. Anne, 2F corridor, Vermilion City",
     "ids": [426, 427, 428],
+    "items": [],
     "varies_by": "starter",
     "note": "Whichever starter you took he has PIDGEOTTO, RATICATE, KADABRA.",
     "parties": {
@@ -1651,6 +1685,7 @@
     "name": "RIVAL",
     "where": "Pokemon Tower 2F, Lavender Town",
     "ids": [429, 430, 431],
+    "items": [],
     "varies_by": "starter",
     "note": "Whichever starter you took he has PIDGEOTTO, KADABRA.",
     "parties": {
@@ -2007,6 +2042,7 @@
     "name": "RIVAL",
     "where": "Silph Co. 7F, Saffron City",
     "ids": [432, 433, 434],
+    "items": [],
     "varies_by": "starter",
     "note": "Whichever starter you took he has PIDGEOT, ALAKAZAM.",
     "parties": {
@@ -2367,6 +2403,7 @@
     "name": "RIVAL",
     "where": "Route 22, by the Pokemon League gate",
     "ids": [435, 436, 437],
+    "items": [],
     "varies_by": "starter",
     "note": "Whichever starter you took he has PIDGEOT, RHYHORN, ALAKAZAM.",
     "parties": {
@@ -2796,6 +2833,9 @@
     "name": "Elite Four LORELEI",
     "where": "Pokemon League, Indigo Plateau",
     "ids": [410],
+    "items": [
+      { "name": "FULL RESTORE", "id": 19, "count": 2 }
+    ],
     "note": "Water and Ice, but JYNX is Ice and Psychic. Electric and Grass moves are 2x on DEWGONG, CLOYSTER, SLOWBRO and LAPRAS. Carries 2 FULL RESTORE.",
     "party": [
       {
@@ -2919,6 +2959,9 @@
     "name": "Elite Four BRUNO",
     "where": "Pokemon League, Indigo Plateau",
     "ids": [411],
+    "items": [
+      { "name": "FULL RESTORE", "id": 19, "count": 2 }
+    ],
     "note": "Fighting and Rock. Water and Grass moves are 4x on both ONIX. Flying and Psychic moves are 2x on HITMONCHAN, HITMONLEE and MACHAMP. Carries 2 FULL RESTORE.",
     "party": [
       {
@@ -3042,6 +3085,9 @@
     "name": "Elite Four AGATHA",
     "where": "Pokemon League, Indigo Plateau",
     "ids": [412],
+    "items": [
+      { "name": "FULL RESTORE", "id": 19, "count": 2 }
+    ],
     "note": "Ghost and Poison. Normal and Fighting moves do nothing to GENGAR and HAUNTER, and their Levitate makes Ground moves miss. Psychic, Ghost and Dark moves are 2x on them. Carries 2 FULL RESTORE.",
     "party": [
       {
@@ -3165,6 +3211,9 @@
     "name": "Elite Four LANCE",
     "where": "Pokemon League, Indigo Plateau",
     "ids": [413],
+    "items": [
+      { "name": "FULL RESTORE", "id": 19, "count": 2 }
+    ],
     "note": "Dragon and Flying. Ice moves are 4x on DRAGONITE and 2x on both DRAGONAIR and AERODACTYL. Electric moves are 4x on GYARADOS. All five know HYPER BEAM. Carries 2 FULL RESTORE.",
     "party": [
       {
@@ -3288,6 +3337,9 @@
     "name": "Champion RIVAL",
     "where": "Pokemon League, Indigo Plateau",
     "ids": [438, 439, 440],
+    "items": [
+      { "name": "FULL RESTORE", "id": 19, "count": 4 }
+    ],
     "varies_by": "starter",
     "note": "The last fight of the story, in the Champion's room. Whichever starter you took he has PIDGEOT, ALAKAZAM, RHYDON. Carries 4 FULL RESTORE.",
     "parties": {

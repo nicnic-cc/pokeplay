@@ -1,0 +1,57 @@
+"""The calculator models what the foe does besides damage: its sleep move, its charge moves, and the Elite Four in a row.
+
+Live, on tests/states/safari_center_koga (a Venusaur raised to Lv90): deploy/test-box.sh run tests/test_foe_moves.py
+"""
+
+import sys
+from pathlib import Path
+
+from one_turn import loadState, newPlayer
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "harness/battle"))
+from damage_calc import GameData
+from matchup import ELITE_CHAIN, Combatant, Roster, assess, assessChain, bestAttack, projectToLevel
+
+AWAKENING = ("AWAKENING", 0x20, 5)
+
+
+def _lorelei():
+    ai = newPlayer()
+    loadState(ai, "safari_center_koga")
+    party = ai.client.game_state()["party"]
+    lead = [projectToLevel(party[0], 90)] + party[1:]
+    return ai, lead, Roster.load(), GameData.load()
+
+
+def _sweep(data, lead, team, **extra):
+    return assess(data, lead[:1], team, healed=False, **extra)["sweepers"][0]
+
+
+def test_a_foe_sleep_move_costs_hp_and_a_cure_in_the_bag_gives_some_back():
+    ai, lead, roster, data = _lorelei()
+    team = roster.team("lorelei")
+    book = ai.moveBook
+    assert book is not None
+    plain = [{**mon, "moves": [m for m in mon["moves"] if (book.move(m["name"]) or {}).get("effect") != 1]}
+             for mon in team]
+    with_sleep = _sweep(data, lead, team, book=book)
+    assert with_sleep["hpLeft"] < _sweep(data, lead, plain, book=book)["hpLeft"], with_sleep["log"]
+    assert any("puts you to sleep" in line for line in with_sleep["log"]), with_sleep["log"]
+    cured = _sweep(data, lead, team, book=book, cures=[AWAKENING])
+    assert cured["hpLeft"] > with_sleep["hpLeft"], (cured["log"], with_sleep["log"])
+
+
+def test_a_charge_move_deals_half_per_turn():
+    ai, lead, roster, data = _lorelei()
+    solar = {**lead[0], "moves": [{"name": "SOLARBEAM", "pp": 10}]}
+    foe = Combatant.build(roster.team("lorelei")[0], healed=True)
+    _, charged = bestAttack(data, Combatant.build(solar), foe, ai.moveBook)
+    _, plain = bestAttack(data, Combatant.build(solar), foe)
+    assert plain > 0 and charged == plain / 2
+
+
+def test_the_elite_four_chain_gives_a_verdict_and_a_line_per_fight():
+    ai, lead, roster, data = _lorelei()
+    report = assessChain(data, lead, ELITE_CHAIN, roster, "bulbasaur", book=ai.moveBook, cures=[AWAKENING])
+    assert report["verdict"] in ("ready", "risky", "not_ready") and len(report["log"]) == 5, report
