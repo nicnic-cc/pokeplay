@@ -68,7 +68,7 @@ COMMANDS = (
             "Walk to the nearest wild grass and pace until something attacks. "
             "Use this to level up - you do not have to name a species, and "
             "nothing is expected to be caught. Only the Pokemon that fought gets XP, so `train` levels your lead. "
-            "`train 2` moves party member 2 to slot 1, walks only to grass whose wild Pokemon it can beat, and puts "
+            "`train 2` moves party member 2 to slot 1, walks to the grass, and puts "
             "the lead from before back in slot 1 once the battle is over. `train team 30` does that for the lowest "
             "Pokemon under Lv30, one after another, until none is: run it again after each battle. Every Pokemon "
             "that fought in a battle shares its XP, so one that leads and is switched out after a single turn still "
@@ -124,7 +124,7 @@ COMMANDS = (
             "Every note containing those words goes."),
     Command("check", "check <trainer>",
             "Ask the damage calculator whether your party could beat a trainer "
-            "you have already met, and what to train.",
+            "you have beaten or lost to, and what to train.",
             aliases=("assess", "readiness", "scout")),
     Command("forget", "forget <move name>",
             "Pick which of the four old moves to delete so the new one can be "

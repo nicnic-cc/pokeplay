@@ -2066,12 +2066,27 @@ class Actions:
         except ValueError as exc:
             raise ActionError(str(exc)) from exc
 
+    def _metTrainers(self) -> set:
+        """Roster keys the player has met: beaten (the game's trainer flags) or lost to (the memory's losses).
+        An unmet trainer's team is not something a player knows, so `check` never reads one out."""
+        roster = self.roster
+        if roster is None:
+            return set()
+        everyone = [(t, t) for t in roster.ids()]
+        beaten = self.nav.beatenTrainers()
+        met = {t for t, _ in everyone if beaten and beaten.intersection((roster.get(t) or {}).get("ids") or [])}
+        for name in (self.memory.data.get("losses") if self.memory else None) or {}:
+            if hit := _bestMatch(name, everyone):
+                met.add(hit[1])
+        return met
+
     def check(self, args: list) -> str:
         if self.roster is None or self.data is None:
             raise ActionError("the battle calculator isn't loaded")
-        known = [(t, t) for t in self.roster.ids()]
+        met = self._metTrainers()
+        known = [(t, t) for t in self.roster.ids() if t in met]
         if not known:
-            raise ActionError("no trainer teams have been recorded yet")
+            raise ActionError("you have not met a trainer yet: `check` works on one you have beaten or lost to")
         if not args:
             raise ActionError(f"check needs a trainer: "
                               f"{', '.join(t for t, _ in known)}")
