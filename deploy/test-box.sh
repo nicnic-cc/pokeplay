@@ -38,7 +38,9 @@ start() {
   rom=$roms
   for name in $(boxes); do docker rm -f "$name" >/dev/null; done
   for i in $(seq 1 "$n"); do
-    docker run -d --name "pp-test-$i" --cpus "$CPUS" -v "$PWD:/repo" -e ROM="/repo/rom/$rom" -e LP_NUM_THREADS=1 pokeplay-test \
+    # PYTHONDONTWRITEBYTECODE: the box is root on a bind mount, so its __pycache__ files would be root-owned in the
+    # worktree and `git worktree remove` could not delete them.
+    docker run -d --name "pp-test-$i" --cpus "$CPUS" -v "$PWD:/repo" -e ROM="/repo/rom/$rom" -e LP_NUM_THREADS=1 -e PYTHONDONTWRITEBYTECODE=1 pokeplay-test \
       sh -c 'sh /repo/deploy/start.sh & exec python3 -c "$1" "$2"' watch "$WATCH" "$IDLE" >/dev/null
   done
   # The emulator answers on 54322 once mGBA has loaded savestate.lua; capped, since a box that fails to boot never does.
