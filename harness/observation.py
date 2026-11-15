@@ -51,6 +51,7 @@ FIELD_MENUS = {
     "08107F31": ("the bag", "B closes it"),
     "08089059": ("the TRAINER CARD", "B closes it"),
     "08088345": ("the OPTION screen", "B closes it"),
+    "0809ADCD": ("the mart's BUY list", "B closes it, and a few more Bs leave the shop; `buy <item>` from the map is the way to buy"),
 }
 MENU_ESCAPE_TURNS = 5  # turns on one of FIELD_MENUS before the harness presses B out of it itself
 
@@ -740,6 +741,9 @@ class Observation:
                 stock = next((m.stock for name, m in self.marts
                               if (name, m.tile) == (e["map"], tuple(e.get("tile") or ()))), None)
                 sells = f"  sells {_wares(stock)}" if stock else ""
+                money = int(self.state.get("player", {}).get("money") or 0)
+                if stock and money < min(w.price for w in stock):
+                    sells += f"  - you have ${money}, so you cannot buy anything here"
                 lines.append(f"  {e['steps']:>4} steps  {e['name']}  "
                              f"[{e['category']}{back}] on {e['map']}{new}{taken}{sells}")
             body = "\n".join(lines)
