@@ -246,11 +246,9 @@ from matching import (
     friendlyMapName,
 )
 from matchup import (
-    ELITE_CHAIN,
     VERDICT_LABEL,
     Roster,
     assess,
-    assessChain,
     bagCures,
     bagHeals,
     trainerHeals,
@@ -721,7 +719,6 @@ class PlayerAI:
         self.pursuit = Pursuit.fromDict(self.memory.data.get("pursuit"))
         self.history = []
         self._readinessCache = {}
-        self._chainCache = {}
         # PP maxima are learned by watching, not read - see PPWatcher. It only
         # ever grows, so folding every turn's party into it is the whole job,
         # and the marks ride in memory so a restart doesn't unlearn them.
@@ -1438,29 +1435,8 @@ class PlayerAI:
         entry = self.roster.get(trainerId) or {}
         name = entry.get("name") or trainerId
         if healed:
-            return "\n  ".join(filter(None, [summarizeReadiness(report, name, ways=ways),
-                                             self._chainLine(state, trainerId)]))
+            return summarizeReadiness(report, name, ways=ways)
         return (f"READINESS vs {name}, with your party's HP and PP as they are now: "
-                f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
-
-    def _chainLine(self, state: dict, trainerId: str) -> str:
-        """The verdict for the five Elite Four fights in a row, beside the single fight's; empty for any other trainer."""
-        if trainerId.lower() not in ELITE_CHAIN:
-            return ""
-        party, bag, starter = state.get("party") or [], state.get("bag"), self.memory.starter
-        heals = bagHeals(bag, self.actions.healAmounts())
-        cures = bagCures(bag, self.actions.itemEffects)
-        key = (starter, tuple((p.get("species"), p.get("level"), p.get("max_hp"),
-                               tuple(m.get("name") for m in p.get("moves", []))) for p in party),
-               tuple(heals), tuple(cures))
-        if self._chainCache.get("key") != key:
-            self._chainCache = {"key": key, "report": assessChain(
-                self.battle.data, party, ELITE_CHAIN, self.roster, starter, True, heals, self.moveBook, cures,
-                self.actions.healAmounts())}
-        report = self._chainCache["report"]
-        if report["verdict"] == "unknown":
-            return ""
-        return (f"READINESS for the five Elite Four fights in a row, no heal between: "
                 f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
 
     def _lossFacts(self, state: dict, objective) -> tuple[str, str]:
@@ -1565,7 +1541,7 @@ class PlayerAI:
         # it could not pass, so there is nothing to come back to. Nagging the
         # model to retry a walk that has already failed is how a reminder
         # becomes a loop. A gave_up only ran out of steps: it stays (_pursuitBlock).
-        if status in ("no_route", "stuck"):
+        if status in ("no_route", "stuck", "trained"):  # trained: `train team` found no member under its level
             self._clearPursuit()
             return
 

@@ -118,6 +118,7 @@ from observation import (
     Observation,
 )
 from pathfinder import WALK_THROUGH_OBJECT_CATEGORIES
+from pursuit import TRAIN_FIGHTS
 
 if TYPE_CHECKING:
     from player_ai import Config
@@ -158,6 +159,8 @@ BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 MOVE_LIST_WAIT = 2.0  # cap for an ETHER's move list to open after the Pokemon is picked
 EVOLVE_WAIT = 40.0  # game seconds from the stone's A to the bag again: the item animation, the scene and its pages (a guess)
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
+# The commands that go somewhere else than the grass: a weak member trained in the lead is put back before them.
+LEAVES_TRAINING = ("goto", "talk", "examine", "heal", "catch", "collect", "move")
 SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
 
 NO_ITEM_NAME = {"an", "the", "nearest", "item", "items", "ball", "balls"}  # `collect` words that name no item in a ball
@@ -231,6 +234,12 @@ class Actions:
     what the model sees next turn, so it is written for the model, not for a log
     file - it says whether the thing worked and what changed.
     """
+
+    # `train <member>` and `train team`: who led before the swap, and the team goal, for a lead put back after the
+    # battle the model plays. This process only: a restart mid-training leaves the member in slot 1. Class-level so an
+    # Actions built without __init__ (tests/test_stuck.py, no emulator) has them too.
+    trainLead: tuple | None = None
+    trainTeam: dict | None = None
 
     def __init__(self, nav: Navigator, cfg: Config, memory=None, roster=None,
                  data=None):
@@ -1047,14 +1056,100 @@ class Actions:
             # Fuchsia City is out of goto's range from the rest houses (run turns 17172, 17173): name the way, not a map.
             raise ActionError(f"{SAFARI_NO_TRAINING} To train, leave first: `goto` back through the Safari Zone places "
                               f"to the Safari Zone Entrance. Answer YES if the gate asks to leave early, then `train`")
-        lead = self._leadWith(args) if args else ""
-        return lead + self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget))
+        if args and args[0].lower() == "team":
+            return self._trainTeam(args[1:])
+        self.trainTeam = None
+        said = self._leadWith(args) if args else self._restoreLead()
+        run = self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget))
+        # a battle is the model's to play: the old lead goes back once it is over (execute)
+        if self.lastStatus != "encountered":
+            said += self._restoreLead()
+        return said + run
+
+    def _trainTeam(self, args: list) -> str:
+        """Level every member under the level, one at a time: swap the lowest in, walk, and put the old lead back."""
+        if len(args) != 1 or not args[0].isdigit() or not 2 <= int(args[0]) <= 100:
+            raise ActionError("say the level to train the team to, e.g. `train team 20`")
+        level = int(args[0])
+        self.lastTarget = f"team {level}"
+        plan = self.trainTeam
+        if plan is None or plan["level"] != level:
+            plan = self.trainTeam = {"level": level, "member": None, "fights": 0}
+        said = ""
+        if plan["member"] is not None:
+            slot = self._find(self._party(), plan["member"])
+            mon = self._party()[slot] if slot is not None else {}
+            if slot is None or int(mon.get("hp") or 0) <= 0 or int(mon.get("level") or 0) >= level \
+                    or plan["fights"] >= TRAIN_FIGHTS:
+                said += f"{teaching.label(mon)} is done training. " if mon else ""
+                said += self._restoreLead()
+                plan["member"], plan["fights"] = None, 0
+            else:
+                plan["member"] = self._ident(mon)
+        party = self._party()
+        if plan["member"] is None:
+            weak = [(int(m.get("level") or 0), i) for i, m in enumerate(party)
+                    if not m.get("is_egg") and int(m.get("hp") or 0) > 0 and int(m.get("level") or 0) < level]
+            if not weak:
+                self.trainTeam, self.lastStatus = None, "trained"
+                return said + f"no Pokemon that can fight is under Lv{level}: the team is trained. "
+            plan["member"] = self._ident(party[min(weak)[1]])
+        slot = self._find(party, plan["member"])
+        if slot is None:
+            raise ActionError("the member being trained is not in the party any more: `train team` again")
+        said += self._leadSlot(party, slot)
+        run = self._describeRun(self.nav.goTrain(maxSteps=self.cfg.moveBudget))
+        if self.lastStatus == "encountered":
+            plan["fights"] += 1
+        elif self.lastStatus in ("no_route", "stuck"):
+            # this member cannot be trained from here: a retry would walk the same way
+            said += self._restoreLead()
+            self.trainTeam = None
+        return said + run
+
+    @staticmethod
+    def _ident(mon: dict) -> tuple:
+        """What names a member across swaps and level-ups: levels only rise, so the level is a floor."""
+        return mon.get("species_id"), mon.get("nickname"), int(mon.get("level") or 0)
+
+    @staticmethod
+    def _find(party: list, ident: tuple) -> int | None:
+        """The slot of the member `ident` names, the nearest level when two share a species and a nickname."""
+        same = [(abs(int(m.get("level") or 0) - ident[2]), i) for i, m in enumerate(party)
+                if (m.get("species_id"), m.get("nickname")) == ident[:2] and int(m.get("level") or 0) >= ident[2]]
+        return min(same)[1] if same else None
+
+    def _party(self) -> list:
+        client, obs = self.client, self.observation
+        return (client.game_state().get("party") if client else None) or (obs.state.get("party") if obs else None) or []
+
+    def _restoreLead(self) -> str:
+        """Put the lead from before the training swap back in slot 1, or say why it stays out."""
+        if self.trainLead is None:
+            return ""
+        party = self._party()
+        slot = self._find(party, self.trainLead)
+        keep, self.trainLead = self.trainLead, None
+        if slot is None:
+            return ""
+        who = teaching.label(party[slot])
+        if int(party[slot].get("hp") or 0) <= 0:
+            return f"{who} fainted, so it does not go back to slot 1. "
+        try:
+            return self._leadSlot(party, slot, remember=False)
+        except ActionError as exc:
+            self.trainLead = keep  # tried again at the next command
+            return f"{who} could not be put back in slot 1 ({exc}). "
 
     def _leadWith(self, args: list) -> str:
         """Put the party member `args` names in slot 1 through the party screen, and say who leads now."""
         client, obs = self.client, self.observation
         party = (obs.state.get("party") if obs else None) or (client.game_state().get("party") if client else None) or []
-        slot = self._partySlot(party, " ".join(args))
+        return self._leadSlot(party, self._partySlot(party, " ".join(args)))
+
+    def _leadSlot(self, party: list, slot: int, remember: bool = True) -> str:
+        """Swap party member `slot` with slot 1, noting the old lead for _restoreLead unless one is noted already."""
+        client = self.client
         who = teaching.label(party[slot])
         if int(party[slot].get("hp") or 0) <= 0:
             # a fainted lead is replaced by the game at once, so the swap would train somebody else
@@ -1093,6 +1188,8 @@ class Actions:
                 giveUp(f"{who} did not move to slot 1")
             self._gameSleep(BAG_SPENT_POLL)
         teaching._close(self)
+        if remember and self.trainLead is None:
+            self.trainLead = self._ident(party[0])
         return f"{who} leads now, in slot 1. "
 
     def catch(self, args: list) -> str:
@@ -2283,13 +2380,20 @@ class Actions:
         self._requireContext(verb)
         self.lastForget, self.battleSaid, self.autoPresses = None, [], 0
         before, page, fought = self._battleText(), self._battlePage(), self._inBattle()
+        back = ""
+        if verb in LEAVES_TRAINING and (self.trainLead or self.trainTeam):
+            self.trainTeam = None
+            if not fought and (self.observation is None or self.observation.context == "overworld"):
+                back = self._restoreLead()
         try:
             out = method(args)
         except ActionError as exc:
+            if back:
+                raise ActionError(f"{exc} ({back.strip()})") from exc
             if self.battleSaid:
                 raise ActionError(f"{exc}{self._battleSaidLine()}") from exc
             raise
-        out = out + self._battleSaidLine() if self.battleSaid else out
+        out = back + out + (self._battleSaidLine() if self.battleSaid else "")
         return self._watchBattle(self._throughChallenge(self._throughNurse(out)), before, page, fought)
 
     def _throughNurse(self, out: str) -> str:

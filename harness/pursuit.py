@@ -26,6 +26,10 @@ DONE_STATUSES = ("arrived", "healed")
 # Navigator statuses _recordMove keeps as a failure. `interrupted` is not one: a battle or a box stopped the walk.
 FAILED_STATUSES = ("stuck", "no_route", "gave_up")
 
+# Fights a `train team` gives one member before it moves on, so a member that cannot level on the grass it meets does
+# not hold the walk for good (a guess: no run has measured how many fights a level takes).
+TRAIN_FIGHTS = 20
+
 
 def _moveKey(verb: str, target: str) -> str:
     """Memory.recordFail's key: the matched label, so "Route4" and "Route 4" are one command."""
