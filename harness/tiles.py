@@ -563,7 +563,7 @@ def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | Non
 
 
 GRASS = {0x02, 0xD1}
-MARKS = {"@": "you", "P": "person", ".": "open", "#": "solid", "v ^ < >": "ledge, jumped only that way",
+MARKS = {"@": "you", "P": "person", "O": "thing to check with A, not a person", ".": "open", "#": "solid", "v ^ < >": "ledge, jumped only that way",
          "~": "water", "=": "barrier on one side", "D": "door, stairs or warp", "?": "something to check with A",
          '"': "tall grass"}
 JUMP_MARK = {"Down": "v", "Up": "^", "Left": "<", "Right": ">"}
@@ -607,9 +607,10 @@ def openRuns(ram: tuple, people=(), rom: bytes | None = None) -> dict:
     return runs
 
 
-def screenMap(ram: tuple, people=(), rom: bytes | None = None, read=()) -> str:
+def screenMap(ram: tuple, people=(), rom: bytes | None = None, read=(), things=()) -> str:
     """The tiles the screen shows around the player as characters, with a legend of the marks used;
-    empty if the position can't be trusted. people are RAM (x, y) tiles. Off this map's layout is blank.
+    empty if the position can't be trusted. people and things are RAM (x, y) tiles: a thing is not someone to talk
+    to, and the model took a boulder for a person. Off this map's layout is blank.
     read are the signs looked at (npcs.Looked): a ? is "something to check", and the model re-read one 7 times in 20 turns."""
     layout = _trusted(ram, rom)
     if not layout:
@@ -622,7 +623,7 @@ def screenMap(ram: tuple, people=(), rom: bytes | None = None, read=()) -> str:
         for x in range(px - SEEN_X, px + SEEN_X + 1):
             tile = layout.get((x, y))
             mark = "" if tile is None else _mark(tile[0], tile[1], (x, y) in signs)
-            row.append("@" if (x, y) == (px, py) else "P" if (x, y) in people else
+            row.append("@" if (x, y) == (px, py) else "P" if (x, y) in people else "O" if (x, y) in things else
                        " " if tile is None else "#" if mark == "?" and (x, y) in read else mark)
         rows.append(" ".join(row).rstrip())
     used = set("".join(rows))

@@ -114,6 +114,7 @@ MAY_MOVE, STAYS = " (they may move on)", " (they stay where they are)"
 CROWDED = ("people are in the way at {tiles}: wait for them to move, talk to them "
            "with A, or go another way")
 CROWDED_STILL = "people are in the way at {tiles}: talk to them with A or go another way" + STAYS
+THINGS_IN_WAY = "{what} in the way at {tiles}: check with A or go around"
 
 # Presses allowed to talk a conversation out, and the pause between them. Mom
 # and the nurses run three or four pages around the healing animation, so a
@@ -1004,9 +1005,8 @@ class Navigator:
                     if blocked >= BLOCKED_LIMIT:
                         hit = self._peopleOnPath(bare, curMap, crowd)
                         there = {(x - shift[0], y - shift[1]) for x, y in hit}
-                        still = self._stay([p for p in npcs.read(self.client, ram) if {p.tile, p.prev} & there])
-                        return self._result("stuck", description, steps, (CROWDED_STILL if still else CROWDED).format(
-                            tiles=", ".join(str(t) for t in sorted(hit))))
+                        blockers = [p for p in npcs.read(self.client, ram) if {p.tile, p.prev} & there]
+                        return self._result("stuck", description, steps, self._crowdedText(blockers, hit, shift))
                     gametime.sleep(self.client, PEOPLE_WAIT)
                     continue
             if not plan['found']:
@@ -1364,6 +1364,21 @@ class Navigator:
                 kept.remove(step)
         self._learned = (None, [])
         self.pf._reachCache.clear()
+
+    def _crowdedText(self, blockers, hit, shift):
+        """Why a walk stopped for what stands on its path: people to talk to, things (a boulder, a ball) to check."""
+        things = [p for p in blockers if npcs.isThing(p)]
+        folks = [p for p in blockers if not npcs.isThing(p)]
+        thingTiles = {(p.tile[0] + shift[0], p.tile[1] + shift[1]) for p in things}
+        tiles = lambda ts: ", ".join(str(t) for t in sorted(ts))
+        parts = []
+        if folks or not things:
+            still = self._stay(folks if folks else blockers)
+            parts.append((CROWDED_STILL if still else CROWDED).format(tiles=tiles(set(hit) - thingTiles or hit)))
+        if things:
+            what = ", ".join(sorted({npcs.THINGS[p.gfx] for p in things}))
+            parts.append(THINGS_IN_WAY.format(what=what[0].upper() + what[1:], tiles=tiles(thingTiles)))
+        return ". ".join(parts)
 
     def _peopleOnPath(self, plan, curMap, crowd):
         """The occupied tiles a plan walks through, or all of them if none."""
