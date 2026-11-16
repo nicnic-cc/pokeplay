@@ -28,6 +28,12 @@ class Puzzle:
     holes: frozenset  # a boulder pushed into one falls to the floor below
 
 
+def shutTiles(puzzle: Puzzle, stones) -> set:
+    """The tiles still shut now. A boulder on its switch has run the script, but the planner's grid still lists
+    that switch's tiles as shut, so they are not counted."""
+    return {t for switch, shut in puzzle.shut if switch not in stones for t in shut}
+
+
 def _steps(puzzle: Puzzle) -> dict:
     """tile -> {direction: the tile the player may walk onto from it that way}, boulders and switches aside."""
     grid, out = puzzle.grid, {}

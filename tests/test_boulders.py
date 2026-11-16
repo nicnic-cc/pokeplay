@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking")]
 import rommaps
 import tiles
-from boulders import route, ways
+from boulders import Puzzle, route, shutTiles, ways
 from pathfinder import DIRECTIONS, WALKABLE_TYPES, Pathfinder
 
 CAPS = {"strength", "surf"}
@@ -119,3 +119,17 @@ def test_everyBoulderMapFromEachWayIn(maps, planner):
     finally:
         tiles.setChanged({})
     assert not stranded
+
+
+def test_aSwitchWithABoulderOnItShutsNothing(maps):
+    """A boulder pushed onto Victory Road 1F's switch left the barrier listed as a wall, so the next step of the walk
+    found no way and the model was told a boulder was in the way. Every switch on every map follows the rule."""
+    seen = 0
+    for name, switches in maps.switches.items():
+        shut = tuple((switch, frozenset(sets)) for switch, sets in switches.items())
+        puzzle = Puzzle(grid=(), refused=frozenset(), shut=shut, holes=frozenset())
+        for switch, tiles_ in shut:
+            seen += 1
+            assert tiles_ <= shutTiles(puzzle, ()), name
+            assert not tiles_ & shutTiles(puzzle, (switch,)), name
+    assert seen

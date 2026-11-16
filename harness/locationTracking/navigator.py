@@ -1173,7 +1173,7 @@ class Navigator:
         stones = tuple(live.get(localId) or (None if hide in hidden else tile)
                        for localId, tile, hide, _, _ in maps.boulders[curMap])
         puzzle = maps.puzzle(self.pf, curMap)
-        walls = {t for t in stones if t} | {t for _, shut in puzzle.shut for t in shut}
+        walls = {t for t in stones if t} | boulders.shutTiles(puzzle, stones)
         self.pf.avoid = {curMap: crowd - walls}
         whole = planFn(curMap, curTile, caps)
         self.pf.avoid = {curMap: crowd | walls}
