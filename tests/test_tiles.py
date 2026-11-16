@@ -106,6 +106,28 @@ def test_route3PositionAfterThePewterSeam(rom):
     assert (fix["mapName"], tuple(fix["tile"])) == ("3-21-Route3", (0, 10))
 
 
+def test_aBoulderIsAThingNotAPersonOnTheMapAndInAStuckWalk(rom):
+    """Victory Road 3F: a boulder on the heal route was drawn P and reported "people are in the way", so the model
+    tried to talk to it. Every sprite in npcs.THINGS gets O and the thing wording, people keep theirs."""
+    sys.path[:0] = [str(TRACKING.parent), str(TRACKING)]
+    import npcs
+    import player_ai
+    boulder = next(g for g, word in npcs.THINGS.items() if word == "a boulder")
+    thing = npcs.Person(1, boulder, (7, 7), (7, 7), (7, 7), "Down", 0)
+    guy = npcs.Person(2, 1, (8, 7), (8, 7), (8, 7), "Down", 0)
+    assert npcs.isThing(thing) and not npcs.isThing(guy)
+    ram = (1, 41, 5, 7)
+    _, *rows, legend = screenMap(ram, {guy.tile}, rom, things={thing.tile}).split("\n")
+    marks = [row.split(" ") for row in rows]
+    me = next((r, c) for r, row in enumerate(marks) for c, m in enumerate(row) if m == "@")
+    assert marks[me[0]][me[1] + 2] == "O" and marks[me[0]][me[1] + 3] == "P" and "O thing" in legend
+    nav = player_ai.Navigator(connect=False)
+    both = nav._crowdedText([thing, guy], {(7, 7), (8, 7)}, (0, 0))
+    assert both.startswith("people are in the way at (8, 7)") and "A boulder in the way at (7, 7)" in both
+    only = nav._crowdedText([thing], {(7, 7)}, (0, 0))
+    assert only == "A boulder in the way at (7, 7): check with A or go around"
+
+
 def test_seamsFollowTheRom(rom):
     """Pewter's east edge meets Route 3 ten rows up (ROM connection offset 10); the hand-made seam said nine."""
     sys.path[:0] = [str(TRACKING.parent), str(TRACKING)]

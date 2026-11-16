@@ -955,7 +955,8 @@ class PlayerAI:
                 hidden = follow.stranded(self.nav, ram, obs.fix, self.nav.inferCapabilities(state))
                 obs.people = npcs.report(people, ram, npcs.names(self.nav, people, ram, obs.fix),
                                          met.ids(self.memory, ram), follow.signs(ram), looked, hidden)
-                obs.screenMap = tiles.screenMap(ram, {p.tile for p in people},
+                obs.screenMap = tiles.screenMap(ram, {p.tile for p in people if not npcs.isThing(p)},
+                                                things={p.tile for p in people if npcs.isThing(p)},
                                                 read={key for kind, key in looked if kind == "sign"})
                 obs.canExamine = bool(follow.things(self.nav, self.actions.looked, hidden))
                 obs.onWarp = tiles.warpUnder(ram)
