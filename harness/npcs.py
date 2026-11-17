@@ -117,7 +117,7 @@ def names(nav, people, ram, fix) -> dict[int, str]:
     """What to call each person on screen (labels), from the planner's object index on this map."""
     shift = (fix["tile"][0] - ram[2], fix["tile"][1] - ram[3]) if fix and ram else None
     pf = nav.pf
-    return labels(people, fix and fix.get("mapName"), shift, pf.objectIndex, pf.objectTrainers, nav.beatenTrainers)
+    return labels(people, fix and fix.get("mapName"), shift, pf.objectIndex, pf.objectTrainers, nav.standingTrainers)
 
 
 def ahead(people, ram, direction: str) -> Person | None:
