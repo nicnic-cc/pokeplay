@@ -500,7 +500,7 @@
     {
       "id": "beat-lorelei",
       "title": "Beat Lorelei of the Elite Four",
-      "detail": "Heal and stock up on potions in the Indigo Plateau Pokemon Center and Mart, then walk in. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei. Lorelei uses Ice and Water Pokemon: Electric, Fighting, Rock and Grass moves hit them hard.",
+      "detail": "Heal and stock up on potions in the Indigo Plateau Pokemon Center and Mart, then walk in and `talk` to Lorelei, who stands in the middle. The door beyond opens only once you beat them, even if you beat them before. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei. Lorelei uses Ice and Water Pokemon: Electric, Fighting, Rock and Grass moves hit them hard.",
       "hint": "In the fight, the calculator's pick is usually the best one. Use potions from the bag between battles.",
       "trainer": "lorelei",
       "completion": "the game records that you beat Lorelei",
@@ -510,7 +510,7 @@
     {
       "id": "beat-bruno",
       "title": "Beat Bruno of the Elite Four",
-      "detail": "Walk on into the next room. Bruno uses Fighting and Rock Pokemon: Psychic, Flying, Water and Grass moves hit them hard. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
+      "detail": "Walk into the next room and `talk` to Bruno, who stands in the middle. The door beyond opens only once you beat them, even if you beat them before. Bruno uses Fighting and Rock Pokemon: Psychic, Flying, Water and Grass moves hit them hard. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
       "hint": "In the fight, the calculator's pick is usually the best one. Use potions from the bag between battles.",
       "trainer": "bruno",
       "completion": "the game records that you beat Bruno",
@@ -520,7 +520,7 @@
     {
       "id": "beat-agatha",
       "title": "Beat Agatha of the Elite Four",
-      "detail": "Walk on into the next room. Agatha uses Ghost and Poison Pokemon: Psychic, Ground and Ghost moves hit them hard, and Normal and Fighting moves do nothing to a Ghost. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
+      "detail": "Walk into the next room and `talk` to Agatha, who stands in the middle. The door beyond opens only once you beat them, even if you beat them before. Agatha uses Ghost and Poison Pokemon: Psychic, Ground and Ghost moves hit them hard, and Normal and Fighting moves do nothing to a Ghost. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
       "hint": "In the fight, the calculator's pick is usually the best one. Use potions from the bag between battles.",
       "trainer": "agatha",
       "completion": "the game records that you beat Agatha",
@@ -530,7 +530,7 @@
     {
       "id": "beat-lance",
       "title": "Beat Lance of the Elite Four",
-      "detail": "Walk on into the next room. Lance uses Dragon and Flying Pokemon: Ice moves hit them hardest, and Electric and Rock moves hit the Flying ones hard. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
+      "detail": "Walk into the next room and `talk` to Lance, who stands in the middle. The door beyond opens only once you beat them, even if you beat them before. Lance uses Dragon and Flying Pokemon: Ice moves hit them hardest, and Electric and Rock moves hit the Flying ones hard. The Elite Four and the Champion fight you one after another, with no Pokemon Center between rooms: only your items heal. Lose to any of them and you start again from Lorelei.",
       "hint": "In the fight, the calculator's pick is usually the best one. Use potions from the bag between battles.",
       "trainer": "lance",
       "completion": "the game records that you beat Lance",

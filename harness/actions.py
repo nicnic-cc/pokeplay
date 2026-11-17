@@ -2511,7 +2511,7 @@ class Actions:
             said = " ".join((client.screen().get("dialog_text") or "").split())
         except (MGBAError, ValueError):
             return ""
-        maps, beaten = rommaps.load(), self.nav.beatenTrainers()
+        maps, beaten = rommaps.load(), self.nav.standingTrainers()
         bank, number = player.get("map_bank"), player.get("map_number")
         if not said or maps is None or beaten is None or bank is None or number is None:
             return ""

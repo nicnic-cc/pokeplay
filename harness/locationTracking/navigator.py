@@ -62,6 +62,10 @@ from mgba_client import MGBAClient, MGBAError, print_game_state
 TRAINER_FLAGS_START = 0x500
 TRAINER_FLAGS_END = 0x7FF
 
+# Elite Four room flag -> that member's trainer ids (first run, rematch). A loss clears the room flag but not the
+# trainer flags, and the member's fight starts on talk only while the room flag is clear.
+ELITE_FOUR_ROOMS = {0x4B8: (410, 735), 0x4B9: (411, 736), 0x4BA: (412, 737), 0x4BB: (413, 738)}
+
 # Inverse of pathfinder.DIRECTIONS, in screen terms.
 STEP_DELTA = {'Up': (0, -1), 'Down': (0, 1), 'Left': (-1, 0), 'Right': (1, 0)}
 OPPOSITE = {'Up': 'Down', 'Down': 'Up', 'Left': 'Right', 'Right': 'Left'}
@@ -266,6 +270,18 @@ class Navigator:
         except (MGBAError, ConnectionError, ValueError):
             return None
         return {int(f, 16) - TRAINER_FLAGS_START for f in reply.get('set', [])}
+
+    def standingTrainers(self):
+        """beatenTrainers less the Elite Four members whose room flag is clear: they are there to fight again."""
+        beaten = self.beatenTrainers()
+        if not beaten or not any(t in beaten for ids in ELITE_FOUR_ROOMS.values() for t in ids):
+            return beaten
+        try:
+            reply = self.client.flags(min(ELITE_FOUR_ROOMS), max(ELITE_FOUR_ROOMS))
+        except (MGBAError, ConnectionError, ValueError):
+            return beaten
+        won = {int(f, 16) for f in reply.get('set', [])}
+        return beaten - {t for room, ids in ELITE_FOUR_ROOMS.items() if room not in won for t in ids}
 
     def _tap(self, button, frames=16):
         if self.client is not None:
@@ -874,7 +890,7 @@ class Navigator:
         caps = self.inferCapabilities(
             gameState if gameState is not None else self._gameState())
 
-        beaten = self.beatenTrainers() if self.pf.objectTrainers else None
+        beaten = self.standingTrainers() if self.pf.objectTrainers else None
         candidates = []
         for category, entries in self.pf.objectIndex.items():
             interact = category not in WALK_THROUGH_OBJECT_CATEGORIES
