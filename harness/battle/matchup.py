@@ -267,10 +267,14 @@ def _opening(data: GameData, you: Combatant, foe: Combatant, book, theirDps: flo
     status = _statusMoves(data, you, foe, book, skip)
     hp, first = foe.mon.current_hp, 1 if youFirst else 0
     cost = theirDps * max(0, toWin - first)
+    if cost <= 0:
+        return best  # down before it hits back: an opener only adds turns, however much the seed would heal
     for sleep, seed in ((True, False), (False, True), (True, True)):
         if (sleep and EFFECT_SLEEP not in status) or (seed and EFFECT_LEECH_SEED not in status):
             continue
         moves = [status[e][1] for e, on in ((EFFECT_SLEEP, sleep), (EFFECT_LEECH_SEED, seed)) if on]
+        if you.mon.current_hp <= theirDps * len(moves):
+            continue  # the hits through the opener turns end you before it pays
         drainPerTurn = status[EFFECT_LEECH_SEED][0] * foe.mon.max_hp * SEED_FRACTION if seed else 0.0
         guess = _turns(hp, dps + drainPerTurn) or 1
         wounded = Combatant(foe.raw, _clone(foe.mon, max(1, hp - drainPerTurn * guess)), foe.ppLeft)

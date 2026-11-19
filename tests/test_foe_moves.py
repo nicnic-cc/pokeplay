@@ -12,7 +12,7 @@ from one_turn import loadState, newPlayer, play
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "harness/battle"))
 from damage_calc import GameData
-from matchup import ELITE_CHAIN, Combatant, Roster, assess, assessChain, bestAttack, projectToLevel
+from matchup import ELITE_CHAIN, Combatant, Roster, assess, assessChain, bestAttack, openerNow, projectToLevel
 
 AWAKENING = ("AWAKENING", 0x20, 5)
 
@@ -93,6 +93,13 @@ def test_the_pick_plays_the_opener_plan_and_drops_an_opener_tried_twice():
     roll, so each step checks the pick against what the game says happened."""
     ai = newPlayer()
     loadState(ai, "agatha_battle")
+    battle = ai.client.game_state()["battle"]
+    for youHp, foeHp, first in [(None, None, "SLEEP POWDER"), (10, None, None), (None, 1, None)]:
+        # live: a Venusaur on 10 HP was told to sleep a foe one RAZOR LEAF from fainting, and fainted
+        you, foe = dict(battle["player_active"]), dict(battle["enemy_active"])
+        you["hp"], foe["hp"] = youHp or you["hp"], foeHp or foe["hp"]
+        plan = openerNow(GameData.load(), Combatant.build(you), Combatant.build(foe), ai.moveBook)
+        assert (plan[0] if plan else None) == first, (youHp, foeHp, plan)
 
     def pick() -> str:
         return ai.observe().recommendation.removeprefix("CALCULATOR'S PICK: ").split(" - ")[0].upper()
