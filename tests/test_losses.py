@@ -162,7 +162,8 @@ def test_trainingSaysGoOnceReady():
 def _facts(losses, party, verdict, trainer="koga"):
     """PlayerAI._lossFacts on the real roster, with READINESS stubbed to `verdict`."""
     me = SimpleNamespace(memory=SimpleNamespace(data={"losses": losses}), roster=matchup.Roster.load(),
-                         _readiness=lambda state, trainerId: ({"verdict": verdict}, None))
+                         _readiness=lambda state, trainerId: ({"verdict": verdict}, None),
+                         actions=SimpleNamespace(wildReachable=lambda state: True))
     return player_ai.PlayerAI._lossFacts(cast(player_ai.PlayerAI, me), {"party": party}, SimpleNamespace(trainer=trainer))
 
 

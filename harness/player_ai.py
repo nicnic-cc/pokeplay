@@ -107,6 +107,7 @@ from actions import (
     MENU_TAP_DELAY,  # noqa: F401
     MENU_TAP_FRAMES,  # noqa: F401
     MOVE_MENU_QUIET,  # noqa: F401
+    NO_WILD,
     PAGE_TURN_WAIT,  # noqa: F401
     PALETTE_FADE,  # noqa: F401
     STRUGGLE_TEXT,  # noqa: F401
@@ -639,18 +640,21 @@ def trainCommand(party: list) -> str:
     return f"train {slot + 1}" if slot else "train"
 
 
-def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable: set | None = None) -> str:
+def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable: set | None = None,
+              wild=None) -> str:
     """Out of battle, every trainer not yet beaten since a loss, with what is still wrong since.
 
     The model healed and walked straight back to Erika at the same levels, and the READINESS line still said READY:
     nothing in the report said it had just lost. It also kept training after a loss it had since fixed (Koga, hurt
     when it lost), because the block never stopped saying train. verdicts: READINESS per lowercased trainer name.
-    checkable: the lowercased names `check` accepts, None for all."""
+    checkable: the lowercased names `check` accepts, None for all. wild: asked only before a train push, whether
+    `train` can reach wild Pokemon from here: in the locked Elite Four rooms it refused six times in a row."""
     if not losses:
         return ""
     now = [p.get("level") or 0 for p in party]
     lines = ["LOST BATTLES"]
     train = trainCommand(party)
+    trainable = None
     for name, e in losses.items():
         then = e.get("levels") or []
         n = e["n"]
@@ -662,6 +666,8 @@ def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable
         if e.get("start"):
             levels += " " + _startedWith(e["start"])
         kind = lossPush(e, party, (verdicts or {}).get(name.lower()), checkable is None or name.lower() in checkable)
+        if kind == "train" and trainable is None:
+            trainable = wild is None or wild()
         if kind == "heal":
             push = "You went in hurt last time and are hurt again: `heal`, then go back."
         elif kind == "healgo":
@@ -672,6 +678,8 @@ def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable
             push = "You are stronger and healed now."
         elif kind == "check":
             push = f"You are stronger and healed now. `check {name}` to see whether you can take them."
+        elif not trainable:
+            push = f"{NO_WILD[0].upper()}{NO_WILD[1:]}, so `train` has to wait until you are out."
         elif n == 1:
             push = f"Train with `{train}` before you go back."
             if sum(now) <= sum(then):
@@ -1493,7 +1501,7 @@ class PlayerAI:
                 ready = (self.roster.get(objective.trainer) or {}).get("name") or objective.trainer
         known = [(t, t) for t in self.roster.ids()]
         checkable = {k.lower() for k in losses if _bestMatch(k, known)}
-        return lossBlock(losses, party, verdicts, checkable), ready
+        return lossBlock(losses, party, verdicts, checkable, lambda: self.actions.wildReachable(state)), ready
 
     def _ready(self, state: dict, trainerId: str) -> bool:
         cached = self._readiness(state, trainerId)

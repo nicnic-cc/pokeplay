@@ -34,7 +34,8 @@ def test_stuck_run_names_the_ledge(command, args):
     nav = SimpleNamespace(pf=SimpleNamespace(getAvailableLandmarks=lambda: ["Viridian City"], objectIndex={},
                                              connections={}),
                           goTo=lambda target, maxSteps: stuck, goTrain=lambda maxSteps: stuck,
-                          _ramPos=lambda: (3, 19, 14, 32), client=SimpleNamespace(read_range=lambda _a, n: bytes(n)))
+                          _ramPos=lambda: (3, 19, 14, 32), client=SimpleNamespace(read_range=lambda _a, n: bytes(n)),
+                          observe=lambda: (None, {}))
     actions = player_ai.Actions.__new__(player_ai.Actions)  # no emulator: only what the command reads
     vars(actions).update(nav=nav, observation=None, cfg=SimpleNamespace(moveBudget=40))
     said = getattr(actions, command)(args)
