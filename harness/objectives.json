@@ -505,6 +505,7 @@
       "trainer": "lorelei",
       "completion": "the game records that you beat Lorelei",
       "done": { "flag": "FLAG_DEFEATED_LORELEI" },
+      "reopens": true,
       "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
     },
     {
@@ -515,6 +516,7 @@
       "trainer": "bruno",
       "completion": "the game records that you beat Bruno",
       "done": { "flag": "FLAG_DEFEATED_BRUNO" },
+      "reopens": true,
       "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
     },
     {
@@ -525,6 +527,7 @@
       "trainer": "agatha",
       "completion": "the game records that you beat Agatha",
       "done": { "flag": "FLAG_DEFEATED_AGATHA" },
+      "reopens": true,
       "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
     },
     {
@@ -535,6 +538,7 @@
       "trainer": "lance",
       "completion": "the game records that you beat Lance",
       "done": { "flag": "FLAG_DEFEATED_LANCE" },
+      "reopens": true,
       "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
     },
     {

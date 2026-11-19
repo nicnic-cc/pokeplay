@@ -68,6 +68,9 @@ Alongside `done`, an objective may carry:
   foes      [{"trainer": id, "until": condition}] - a trainer met on the way, whose READINESS line shows as the
             party is now (hurt, with the PP it has left) until the condition holds. See player_ai._foeLines.
 
+  reopens   true for a goal the game itself can undo: once finished, it is current again when `done` reads false
+            (a loss to the Elite Four clears their room flags and starts the run again from Lorelei).
+
 `detail` is a string, or a list of parts joined with spaces. A part is a
 string, or {"text": "...", "until": condition} for a step the save can prove
 done: the text shows until the condition holds. "after": condition shows a part only once the
@@ -537,6 +540,7 @@ class Objective:
     completion: str = ""         # human wording; falls back to describeCondition
     places: dict = dc_field(default_factory=dict)   # {"hide": [...], "reason": ""}
     route: list = dc_field(default_factory=list)    # friendly map names, each adjacent to the one before
+    reopens: bool = False
 
     @classmethod
     def fromDict(cls, raw: dict, position: int) -> Objective:
@@ -552,6 +556,7 @@ class Objective:
             completion=raw.get("completion", ""),
             places=raw.get("places") or {},
             route=raw.get("route") or [],
+            reopens=bool(raw.get("reopens")),
         )
 
     # ---- destination filtering -------------------------------------------
@@ -678,6 +683,7 @@ class ObjectiveBook:
         memory.matchPlayer(state, announce=announce)
         memory.learnStarter(state, announce=announce)
         catchingUp = memory.isFresh
+        self._reopen(memory, ctx)
         done = {e.get("id") for e in memory.data.get("completed", [])}
         anchor = self._realign(memory, done) if done and not catchingUp else 0
 
@@ -708,6 +714,15 @@ class ObjectiveBook:
         memory.data["objective_id"] = nxt.id if nxt else None
         memory.data["objective_title"] = nxt.title if nxt else "walkthrough finished"
         return finished
+
+    def _reopen(self, memory: Memory, ctx: Context) -> None:
+        """Drop each finished `reopens` objective whose `done` reads false again, so _realign makes it current.
+
+        Not when the flags can't be read: every flag condition reads false then, and that is no undo."""
+        if ctx._setIds() is None:
+            return
+        undone = {o.id for o in self.objectives if o.reopens and not o.looksPast(ctx)}
+        memory.data["completed"] = [e for e in memory.data.get("completed", []) if e.get("id") not in undone]
 
     def _realign(self, memory: Memory, done: set) -> int:
         """Put the index on the first entry not done, from ids: an edit to objectives.json shifts every index after it.
