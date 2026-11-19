@@ -62,6 +62,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import itertools
 import json
 import re
 import struct
@@ -246,9 +247,11 @@ from matching import (
     friendlyMapName,
 )
 from matchup import (
+    ELITE_CHAIN,
     VERDICT_LABEL,
     Roster,
     assess,
+    assessChain,
     bagCures,
     bagHeals,
     trainerHeals,
@@ -719,6 +722,7 @@ class PlayerAI:
         self.pursuit = Pursuit.fromDict(self.memory.data.get("pursuit"))
         self.history = []
         self._readinessCache = {}
+        self._chainCache = {}
         # PP maxima are learned by watching, not read - see PPWatcher. It only
         # ever grows, so folding every turn's party into it is the whole job,
         # and the marks ride in memory so a restart doesn't unlearn them.
@@ -1367,7 +1371,8 @@ class PlayerAI:
 
         readiness = ""
         if objective is not None and objective.trainer:
-            readiness = self._readinessLine(state, objective.trainer)
+            readiness = "\n  ".join(filter(None, [self._readinessLine(state, objective.trainer),
+                                                  self._chainLine(state, objective.trainer)]))
         if objective is not None:
             readiness = "\n  ".join(filter(None, [readiness, *self._foeLines(state, objective)]))
         return renderObjective(self.book, self.memory, self.turn,
@@ -1438,6 +1443,40 @@ class PlayerAI:
         if healed:
             return summarizeReadiness(report, name, ways=ways)
         return (f"READINESS vs {name}, with your party's HP and PP as they are now: "
+                f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
+
+    def _chainLine(self, state: dict, trainerId: str) -> str:
+        """The run from the objective's Elite Four member on, no heal between, over the members the player has met.
+
+        An unmet member's team is no player's knowledge, so the run stops before the first one and only counts the rest.
+        Healed at Lorelei, whose nurse is outside. From Bruno on the doors behind are locked: the party as it is now."""
+        if trainerId.lower() not in ELITE_CHAIN:
+            return ""
+        start = ELITE_CHAIN.index(trainerId.lower())
+        met = self.actions._metTrainers()
+        members = (ELITE_CHAIN[start], *itertools.takewhile(lambda t: t in met, ELITE_CHAIN[start + 1:]))
+        if len(members) < 2:
+            return ""
+        healed = start == 0
+        party, bag, starter = state.get("party") or [], state.get("bag"), self.memory.starter
+        heals = bagHeals(bag, self.actions.healAmounts())
+        cures = bagCures(bag, self.actions.itemEffects)
+        key = (members, starter, healed, tuple(
+            (p.get("species"), p.get("level"), p.get("max_hp"), tuple(m.get("name") for m in p.get("moves", [])))
+            + (() if healed else (p.get("hp"), tuple(m.get("pp") for m in p.get("moves", []))))
+            for p in party), tuple(heals), tuple(cures))
+        if self._chainCache.get("key") != key:
+            self._chainCache = {"key": key, "report": assessChain(
+                self.battle.data, party, members, self.roster, starter, healed, heals, self.moveBook, cures,
+                self.actions.healAmounts())}
+        report = self._chainCache["report"]
+        if report["verdict"] == "unknown":
+            return ""
+        names = [(self.roster.get(t) or {}).get("name") or t for t in members]
+        now = "" if healed else ", with your party's HP and PP as they are now"
+        rest = len(ELITE_CHAIN) - start - len(members)
+        unmet = f" (the {rest} fight(s) after {names[-1]} not counted: you have not met them)" if rest else ""
+        return (f"READINESS for the run, {' then '.join(names)} with no heal between{now}{unmet}: "
                 f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
 
     def _lossFacts(self, state: dict, objective) -> tuple[str, str]:

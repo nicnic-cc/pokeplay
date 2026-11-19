@@ -55,3 +55,31 @@ def test_the_elite_four_chain_gives_a_verdict_and_a_line_per_fight():
     ai, lead, roster, data = _lorelei()
     report = assessChain(data, lead, ELITE_CHAIN, roster, "bulbasaur", book=ai.moveBook, cures=[AWAKENING])
     assert report["verdict"] in ("ready", "risky", "not_ready") and len(report["log"]) == 5, report
+
+
+def test_the_run_line_reads_only_members_the_player_has_met():
+    """The 2026-11-15 line named Agatha's Gengar before she was met: the run stops before the first unmet member."""
+    ai, lead, roster, _ = _lorelei()
+    state = {**ai.client.game_state(), "party": lead}
+    met = set()
+    ai.actions._metTrainers = lambda: met
+
+    def species(trainers):
+        return {str(mon["species"]).upper() for t in trainers for mon in roster.team(t, variant="bulbasaur")}
+
+    for trainer, meet, names, rest in [
+        ("lorelei", set(), [], 0),
+        ("lorelei", {"bruno", "lance"}, ["LORELEI", "BRUNO"], 3),
+        ("lorelei", {"bruno", "agatha"}, ["LORELEI", "BRUNO", "AGATHA"], 2),
+        ("bruno", {"agatha"}, ["BRUNO", "AGATHA"], 2),
+    ]:
+        met.clear()
+        met.update(meet)
+        line = ai._chainLine(state, trainer)
+        if not names:
+            assert line == "", line
+            continue
+        assert " then ".join(f"Elite Four {n}" for n in names) in line and f"the {rest} fight(s)" in line, line
+        assert ("as they are now" in line) == (trainer != "lorelei"), line
+        unmet = species(ELITE_CHAIN[ELITE_CHAIN.index(trainer) + len(names):]) - species(n.lower() for n in names)
+        assert not [s for s in unmet if s in line.upper()], line
