@@ -719,9 +719,11 @@ class ObjectiveBook:
         """Drop each finished `reopens` objective whose `done` reads false again, so _realign makes it current.
 
         Not when the flags can't be read: every flag condition reads false then, and that is no undo."""
-        if ctx._setIds() is None:
+        finished = {e.get("id") for e in memory.data.get("completed", [])}
+        reopening = [o for o in self.objectives if o.reopens and o.id in finished]
+        if not reopening or ctx._setIds() is None:
             return
-        undone = {o.id for o in self.objectives if o.reopens and not o.looksPast(ctx)}
+        undone = {o.id for o in reopening if not o.looksPast(ctx)}
         memory.data["completed"] = [e for e in memory.data.get("completed", []) if e.get("id") not in undone]
 
     def _realign(self, memory: Memory, done: set) -> int:
