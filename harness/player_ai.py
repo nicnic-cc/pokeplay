@@ -250,11 +250,13 @@ from matching import (
 from matchup import (
     ELITE_CHAIN,
     VERDICT_LABEL,
+    Combatant,
     Roster,
     assess,
     assessChain,
     bagCures,
     bagHeals,
+    openerNow,
     trainerHeals,
     waysToReady,
 )
@@ -569,6 +571,8 @@ def _mostRepeated(pairs: list) -> tuple:
 # The game's own line at a trainer battle's end (LeafGreen v1.1), kept whole in the result by the battle quote.
 _LOST = re.compile(r'"Player lost against ([^"]+?)!"')
 _WON = re.compile(r'"Player defeated ([^"]+?)!"')
+_ATTACKING = re.compile(r"attacking with (.+?) \(move slot")
+OPENER_TRIES = 2  # a sleep or seed move named this often on one foe is left out of its plan: misses add up
 
 
 def partyAtStart(party: list, watcher: PPWatcher) -> list:
@@ -730,6 +734,8 @@ class PlayerAI:
         self.pursuit = Pursuit.fromDict(self.memory.data.get("pursuit"))
         self.history = []
         self._readinessCache = {}
+        self._foeKey: tuple | None = None   # the foe the last battle report showed, by species and level
+        self._openerTries: dict = {}        # (foe key, move) -> times the model used it, this battle
         self._chainCache = {}
         # PP maxima are learned by watching, not read - see PPWatcher. It only
         # ever grows, so folding every turn's party into it is the whole job,
@@ -925,6 +931,7 @@ class PlayerAI:
             obs.foeCount = len(foes)
             obs.foeLeft = sum(1 for pk in foes if int(pk.get("hp") or 0) > 0)
         else:
+            self._foeKey, self._openerTries = None, {}
             # observe() is the navigator's own fix, from RAM alone: None on a
             # map the tracker doesn't know.
             obs.fix, _pos = self.nav.observe()
@@ -1723,7 +1730,14 @@ class PlayerAI:
         # that out. A move that cannot be picked is not the best move.
         best = next((r for r in rows if r.is_damaging and r.is_usable), None)
         spent = next((r for r in rows if r.is_damaging and not r.is_usable), None)
-        if best is not None:
+        self._foeKey = (foe.species, foe.level)
+        plan = self._openerPlan(state, snap) if best is not None else []
+        if plan:
+            obs.recommendation = (
+                f"CALCULATOR'S PICK: {plan[0]} - this foe goes down for the least HP with "
+                f"{', then '.join(plan)}, the plan READINESS rates fights by. You do not have to "
+                f"take this advice, but you need a reason not to.")
+        elif best is not None:
             obs.recommendation = (
                 f"CALCULATOR'S PICK: {best.move.name} - highest expected damage "
                 f"of the moves you can still use ({best.expected:.0f} per turn, "
@@ -1750,6 +1764,25 @@ class PlayerAI:
         elif rows:
             obs.recommendation = ("CALCULATOR'S PICK: none of your moves damage "
                                   "this foe. Consider switching or running.")
+
+    def _countTry(self, result: str):
+        """One more use of the move a `use` result names, on the foe the report showed: _openerPlan's tries."""
+        if (hit := _ATTACKING.match(result or "")) and self._foeKey is not None:
+            key = (self._foeKey, hit.group(1))
+            self._openerTries[key] = self._openerTries.get(key, 0) + 1
+
+    def _openerPlan(self, state: dict, snap: Snapshot) -> list:
+        """The duel plan's sleep and seed openers, then its attack, in a trainer battle; [] when attacking costs least.
+        Not against wild Pokemon, where openers only burn PP. An opener tried OPENER_TRIES times on this foe is out."""
+        if self.moveBook is None or snap.you is None or snap.foe is None \
+                or int(state.get("enemy_party_count") or 0) <= 1:
+            return []
+        tried = {(self.moveBook.move(name) or {}).get("effect") for (foe, name), n in self._openerTries.items()
+                 if foe == self._foeKey and n >= OPENER_TRIES}
+        skip = tried | ({EFFECT_LEECH_SEED} if foeSeeded(self.client) else set())
+        pp = {m["name"]: int(m.get("pp") or 0) for m in snap.you_raw.get("moves", []) if m.get("name")}
+        return openerNow(self.battle.data, Combatant(snap.you_raw, snap.you, pp), Combatant(snap.foe_raw, snap.foe),
+                         self.moveBook, skip)
 
     def _checkLearn(self, obs: Observation, state: dict, screen: dict):
         """Is the game asking which move to delete, and what should it be?
@@ -1919,6 +1952,7 @@ class PlayerAI:
 
         self._setPursuit(verb, args, result, obs.state)
         self._recordMove(verb, args, result, obs.state)
+        self._countTry(result)
         if self.memory is not None:  # outside Memory.DEFAULTS: kept across a restart, dropped with a new save
             recordLosses(self.memory.data.setdefault("losses", {}), result, self.turn, obs.state.get("party") or [],
                          self.memory.data.get("fight_start"))

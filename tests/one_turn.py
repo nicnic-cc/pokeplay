@@ -79,6 +79,7 @@ def play(ai: player_ai.PlayerAI, command: list[str]) -> str:
     verb, words = ("press", command) if len(command) == 1 else player_ai.parseCommand(line) or (line, [])
     result = ai._perform(verb, words, obs)
     ai._setPursuit(verb, words, result, obs.state)
+    ai._countTry(result)
     ai.history.append({"turn": ai.turn, "action": f"{verb} {' '.join(words)}".strip(), "result": result,
                        "think": "", "inBattle": obs.inBattle, "refused": ai.actions.lastRefused})
     gametime.sleep(ai.client, DELAY)
