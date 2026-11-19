@@ -161,6 +161,7 @@ EVOLVE_WAIT = 40.0  # game seconds from the stone's A to the bag again: the item
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 # The commands that go somewhere else than the grass: a weak member trained in the lead is put back before them.
 LEAVES_TRAINING = ("goto", "talk", "examine", "heal", "catch", "collect", "move")
+NO_WILD = "no place with wild Pokemon can be reached from here"
 SWITCH_WAIT = 8.0  # the one out is called back and the new one sent out within this
 
 NO_ITEM_NAME = {"an", "the", "nearest", "item", "items", "ball", "balls"}  # `collect` words that name no item in a ball
@@ -276,6 +277,7 @@ class Actions:
         self.looked = npcs.Looked(cfg.memoriesPath.parent / "looked.json", self.client)
         self.boxes = dialog.Conversation()  # what boxes said
         self.names = offmap.GivenNames()    # no name given twice
+        self.wildFound: set = set()  # (map, capabilities) a place with wild Pokemon was reached from
 
     # ---- primitives -------------------------------------------------------
 
@@ -1056,6 +1058,8 @@ class Actions:
             # Fuchsia City is out of goto's range from the rest houses (run turns 17172, 17173): name the way, not a map.
             raise ActionError(f"{SAFARI_NO_TRAINING} To train, leave first: `goto` back through the Safari Zone places "
                               f"to the Safari Zone Entrance. Answer YES if the gate asks to leave early, then `train`")
+        if not self.wildReachable():
+            raise ActionError(f"{NO_WILD}, so there is nowhere to train until you are out")
         if args and args[0].lower() == "team":
             return self._trainTeam(args[1:])
         self.trainTeam = None
@@ -1065,6 +1069,21 @@ class Actions:
         if self.lastStatus != "encountered":
             said += self._restoreLead()
         return said + run
+
+    def wildReachable(self, state: dict | None = None) -> bool:
+        """Whether `train` has somewhere to walk to. Only a yes is kept: a no from one tile of a map can be a yes
+        from another, and a no is cheap, since the search stops inside the small region it is shut in."""
+        fix, _ = self.nav.observe()
+        if fix is None:
+            return True  # in a battle or an unknown map: goTrain says what it finds
+        caps = frozenset(self.nav.inferCapabilities(state or self.nav._gameState()))
+        if (fix["mapName"], caps) in self.wildFound:
+            return True
+        if not self.nav.pf.planToTrain(fix["mapName"], tuple(fix["tile"]), capabilities=set(caps),
+                                       warpStack=self.nav.warpStack)["found"]:
+            return False
+        self.wildFound.add((fix["mapName"], caps))
+        return True
 
     def _trainTeam(self, args: list) -> str:
         """Level every member under the level, one at a time: swap the lowest in, walk, and put the old lead back."""

@@ -1,10 +1,12 @@
 """train <member>: the member goes to slot 1 through the party screen, then the walk; and what it refuses.
 
-Live, on tests/states/moon_b2f_hm01 (Mt Moon B2F, two NOODLEs: IVYSAUR in slot 1, ZUBAT in slot 2):
+Live, on tests/states/moon_b2f_hm01 (Mt Moon B2F, two NOODLEs: IVYSAUR in slot 1, ZUBAT in slot 2), and
+tests/states/bruno_room (the locked Elite Four room, no wild Pokemon to reach):
 deploy/test-box.sh run tests/test_train_member.py
 """
 
 import menus
+import player_ai
 import pytest
 from battle_ram import FIELD_SCREENS
 from one_turn import loadState, newPlayer
@@ -56,3 +58,19 @@ def test_train_refuses_before_any_press_and_the_lead_needs_no_menu(words, hpOf2,
     result = _train(ai, *words, hpOf2=hpOf2)
     assert says in result and menuTaps == [] and bool(taps) == pressed, (result, taps)
     assert _lead(ai) == "IVYSAUR"
+
+
+def test_no_train_where_no_wild_pokemon_can_be_reached():
+    """In the locked Elite Four rooms train swapped the lead in and back, then listed ~100 maps, six times in a row."""
+    ai = newPlayer()
+    loadState(ai, "bruno_room")
+    ai.nav.goTrain = lambda *a, **k: pytest.fail("train walked")
+    lead = _lead(ai)
+    for words in (["3"], ["team", "30"]):
+        result = _train(ai, *words)
+        assert "can be reached from here" in result and "leads now" not in result and len(result) < 200, result
+        assert _lead(ai) == lead
+    party = ai.client.game_state()["party"]
+    losses = {"ELITE FOUR BRUNO": {"n": 1, "turn": 1, "levels": [p["level"] for p in party]}}
+    block = player_ai.lossBlock(losses, party, wild=ai.actions.wildReachable)
+    assert "can be reached from here" in block and "Train with" not in block, block
