@@ -232,16 +232,18 @@ def _killPlan(data: GameData, you: Combatant, foe: Combatant, book=None):
     return None, move, dps, used
 
 
-def _statusMoves(data: GameData, you: Combatant, foe: Combatant, book) -> dict:
+def _statusMoves(data: GameData, you: Combatant, foe: Combatant, book, skip=()) -> dict:
     """{effect id: (chance to land, move name)} for the sleep and Leech Seed moves `you` can use on `foe`.
 
     Moves are found by their ROM effect id in the move book, never by name."""
     found = {}
     for name in you.moves():
         effect = (book.move(name) or {}).get("effect")
-        if effect not in (EFFECT_SLEEP, EFFECT_LEECH_SEED):
+        if effect not in (EFFECT_SLEEP, EFFECT_LEECH_SEED) or effect in skip:
             continue
         if any(t in STATUS_IMMUNE_TYPES.get(effect, ()) for t in foe.mon.types):
+            continue
+        if effect == EFFECT_SLEEP and foe.mon.status:  # the game fails sleep on a foe with any status
             continue
         try:
             chance = accuracy_chance(data.move(name), you.mon, foe.mon)
@@ -252,7 +254,8 @@ def _statusMoves(data: GameData, you: Combatant, foe: Combatant, book) -> dict:
     return found
 
 
-def _opening(data: GameData, you: Combatant, foe: Combatant, book, theirDps: float, youFirst: bool) -> dict:
+def _opening(data: GameData, you: Combatant, foe: Combatant, book, theirDps: float, youFirst: bool,
+             skip=()) -> dict:
     """The kill plan with the opening that costs the least HP: none, a sleep move, Leech Seed, or sleep then seed.
 
     An opener spends a turn the foe hits through. Sleep buys free turns weighted by its accuracy, and the seed
@@ -261,13 +264,17 @@ def _opening(data: GameData, you: Combatant, foe: Combatant, book, theirDps: flo
     best = {"turns": toWin, "free": 0.0, "drain": 0.0, "moves": [], "used": used}
     if book is None or toWin is None:
         return best
-    status = _statusMoves(data, you, foe, book)
+    status = _statusMoves(data, you, foe, book, skip)
     hp, first = foe.mon.current_hp, 1 if youFirst else 0
     cost = theirDps * max(0, toWin - first)
+    if cost <= 0:
+        return best  # down before it hits back: an opener only adds turns, however much the seed would heal
     for sleep, seed in ((True, False), (False, True), (True, True)):
         if (sleep and EFFECT_SLEEP not in status) or (seed and EFFECT_LEECH_SEED not in status):
             continue
         moves = [status[e][1] for e, on in ((EFFECT_SLEEP, sleep), (EFFECT_LEECH_SEED, seed)) if on]
+        if you.mon.current_hp <= theirDps * len(moves):
+            continue  # the hits through the opener turns end you before it pays
         drainPerTurn = status[EFFECT_LEECH_SEED][0] * foe.mon.max_hp * SEED_FRACTION if seed else 0.0
         guess = _turns(hp, dps + drainPerTurn) or 1
         wounded = Combatant(foe.raw, _clone(foe.mon, max(1, hp - drainPerTurn * guess)), foe.ppLeft)
@@ -285,6 +292,20 @@ def _opening(data: GameData, you: Combatant, foe: Combatant, book, theirDps: flo
                 spent[name] = spent.get(name, 0) + 1
             best = {"turns": turns, "free": free, "drain": drain, "moves": moves, "used": spent}
     return best
+
+
+def openerNow(data: GameData, you: Combatant, foe: Combatant, book, skip=()) -> list:
+    """The opener moves duel's plan starts with from here, in order, then its attack: [] when attacking costs least.
+
+    skip: the effects to leave out, the seed on a seeded foe or an opener tried enough on this one."""
+    if book is None:
+        return []
+    _, theirDps = bestAttack(data, foe, you, book)
+    plan = _opening(data, you, foe, book, theirDps, _effectiveSpeed(you.mon) >= _effectiveSpeed(foe.mon), skip)
+    if not plan["moves"]:
+        return []
+    attack = next((name for name in plan["used"] if name not in plan["moves"]), None)
+    return plan["moves"] + ([attack] if attack else [])
 
 
 def _foeStatus(data: GameData, foe: Combatant, you: Combatant, book, cures, turns: float) -> list:
