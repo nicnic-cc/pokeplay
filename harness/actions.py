@@ -1552,10 +1552,10 @@ class Actions:
 
         # The report prints "NOODLE (ZUBAT)", and two party members can share a
         # nickname: the whole label is listed so that an exact copy of it wins,
-        # and the one already out goes last so a tie on the nickname alone
-        # picks someone who can actually be sent out.
+        # and the one already out or fainted goes last so a tie on the nickname
+        # alone picks someone who can actually be sent out.
         table = []
-        for i, pk in sorted(enumerate(party), key=lambda e: e[0] == out):
+        for i, pk in sorted(enumerate(party), key=lambda e: e[0] == out or e[1].get("hp", 0) <= 0):
             nick, species = pk.get("nickname") or pk.get("species", "?"), pk.get("species", "?")
             table.append((f"{nick} ({species})", i))
             table.append((nick, i))
