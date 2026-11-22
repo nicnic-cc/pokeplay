@@ -1469,18 +1469,18 @@ class PlayerAI:
         return (f"READINESS vs {name}, with your party's HP and PP as they are now: "
                 f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
 
-    def _chainLine(self, state: dict, trainerId: str) -> str:
+    def _chain(self, state: dict, trainerId: str) -> dict | None:
         """The run from the objective's Elite Four member on, no heal between, over the members the player has met.
 
         An unmet member's team is no player's knowledge, so the run stops before the first one and only counts the rest.
         Healed at Lorelei, whose nurse is outside. From Bruno on the doors behind are locked: the party as it is now."""
         if trainerId.lower() not in ELITE_CHAIN:
-            return ""
+            return None
         start = ELITE_CHAIN.index(trainerId.lower())
         met = self.actions._metTrainers()
         members = (ELITE_CHAIN[start], *itertools.takewhile(lambda t: t in met, ELITE_CHAIN[start + 1:]))
         if len(members) < 2:
-            return ""
+            return None
         healed = start == 0
         party, bag, starter = state.get("party") or [], state.get("bag"), self.memory.starter
         heals = bagHeals(bag, self.actions.healAmounts())
@@ -1496,19 +1496,23 @@ class PlayerAI:
             found = (chainLevelsNeeded(*chain, self.moveBook, cures, self.actions.healAmounts())
                      if healed and report["verdict"] not in ("ready", "unknown") else None)
             self._chainCache = {"key": key, "report": report, "train": levelsWay(party, found),
-                                "backed": found[2] if found else None}
-        report, train = self._chainCache["report"], self._chainCache["train"]
-        if report["verdict"] == "unknown":
+                                "backed": found[2] if found else None, "members": members, "healed": healed}
+        return self._chainCache
+
+    def _chainLine(self, state: dict, trainerId: str) -> str:
+        chain = self._chain(state, trainerId)
+        if chain is None or chain["report"]["verdict"] == "unknown":
             return ""
+        report, train, members, healed = chain["report"], chain["train"], chain["members"], chain["healed"]
         names = [(self.roster.get(t) or {}).get("name") or t for t in members]
         now = "" if healed else ", with your party's HP and PP as they are now"
-        rest = len(ELITE_CHAIN) - start - len(members)
+        rest = len(ELITE_CHAIN) - ELITE_CHAIN.index(members[0]) - len(members)
         unmet = f" (the {rest} fight(s) after {names[-1]} not counted: you have not met them)" if rest else ""
         line = (f"READINESS for the run, {' then '.join(names)} with no heal between{now}{unmet}: "
                 f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
         if train:
             line += (f" Training that gives the most foes a second answer: {wayText(train)}. Then "
-                     f"{self._chainCache['backed']} of {report['foes']} foes have one.")
+                     f"{chain['backed']} of {report['foes']} foes have one.")
         elif healed and report["verdict"] != "ready":
             line += f" Training any one member for {MAX_LEVEL_SEARCH} levels gives no more foes a second answer."
         return line
@@ -1523,6 +1527,8 @@ class PlayerAI:
             if cached:
                 verdicts[name] = cached[0]["verdict"]
                 levels = next((w for w in cached[1] or [] if w.get("kind") == "levels"), None)
+                # Lorelei READY alone has no ways, while the run line still names whom to train
+                levels = levels or (self._chain(state, objective.trainer) or {}).get("train")
                 if levels:
                     slots[name] = levels["slot"]
             entry = next((e for k, e in losses.items() if k.lower() == name), None)
