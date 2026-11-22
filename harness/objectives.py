@@ -1057,7 +1057,7 @@ def _trainerReadyFn():
             print(f"objectives: no team recorded for {trainerId!r} - record it "
                   f"with `python battle/matchup.py capture {trainerId}{hint}`.")
             return False
-        return assess(data, party, team)["verdict"] == "ready"
+        return assess(data, party, team, alone=roster.alone(trainerId))["verdict"] == "ready"
 
     return ready
 

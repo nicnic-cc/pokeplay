@@ -55,14 +55,15 @@ def test_the_ways_to_ready_name_a_visited_mart_and_none_without_one():
     wares = [ai.maps.ware(item) for item in (13, 22, 21, 20, 19)]
     marts = [("LavenderTown_Mart", Mart(1, (0, 0), wares))]
     heal = ai.actions.healAmounts()
+    # alone: under the team rule a party of one is never READY.
     # Without the move book the Lv56 lead is not READY, and a big heal in the bag is what turns a fainting sweep around.
     for level in range(party[0]["level"], 45, -1):
         lead = [projectToLevel(party[0], level)]
-        ways = waysToReady(data, lead, team, (), None, marts, 9100, heal, lambda name: "Lavender")
+        ways = waysToReady(data, lead, team, (), None, marts, 9100, heal, lambda name: "Lavender", alone=True)
         if any(w["kind"] == "item" for w in ways):
             break
     item = next(w for w in ways if w["kind"] == "item")
     price = {w.name: w.price for w in wares}
     assert item["item"] in price and 1 <= item["count"] <= 10 and item["map"] == "Lavender", ways
     assert item["price"] == item["count"] * price[item["item"]] and item["money"] == 9100, ways
-    assert not [w for w in waysToReady(data, lead, team, (), None, [], 9100, heal) if w["kind"] == "item"]
+    assert not [w for w in waysToReady(data, lead, team, (), None, [], 9100, heal, alone=True) if w["kind"] == "item"]

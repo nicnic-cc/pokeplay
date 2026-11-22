@@ -972,6 +972,7 @@
     "where": "Route 22, west of Viridian City",
     "ids": [329, 330, 331],
     "items": [],
+    "alone": true,
     "varies_by": "starter",
     "note": "Optional fight on the way to Victory Road's gate. His PIDGEY is the same whichever starter you took; his second Pokemon is always the one that beats yours, but at Lv9 it only knows a damaging move and a stat drop, so it is a race rather than a type wall.",
     "parties": {
