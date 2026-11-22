@@ -159,10 +159,11 @@ def test_trainingSaysGoOnceReady():
     assert "stop training" in go and "`goto LEADER KOGA`" in go and "`train` again" not in go
 
 
-def _facts(losses, party, verdict, trainer="koga", ways=None):
-    """PlayerAI._lossFacts on the real roster, with READINESS stubbed to `verdict` and its `ways`."""
+def _facts(losses, party, verdict, trainer="koga", ways=None, run=None):
+    """PlayerAI._lossFacts on the real roster, with READINESS stubbed to `verdict` and its `ways`, the run's to `run`."""
     me = SimpleNamespace(memory=SimpleNamespace(data={"losses": losses}), roster=matchup.Roster.load(),
                          _readiness=lambda state, trainerId: ({"verdict": verdict}, ways),
+                         _chain=lambda state, trainerId: run,
                          actions=SimpleNamespace(wildReachable=lambda state: True))
     return player_ai.PlayerAI._lossFacts(cast(player_ai.PlayerAI, me), {"party": party}, SimpleNamespace(trainer=trainer))
 
@@ -179,13 +180,19 @@ def test_trainingGoesOnlyAfterALossWithNoTrainPushAndCheckIsOnlyForTrainersItKno
     assert "stronger and healed now." in block and "check" not in block and "`train`" not in block
 
 
-@pytest.mark.parametrize("why, hps, push", [
-    ("READINESS's member, though slot 2 is lower", (100, 100, 100), "`train 3`"),
-    ("READINESS's member fainted: the lowest living one", (100, 100, 0), "`train 2`"),
+@pytest.mark.parametrize("why, hps, verdict, ways, run, push", [
+    ("READINESS's member, though slot 2 is lower", (100, 100, 100), "risky", [{"kind": "levels", "slot": 3}], None,
+     "`train 3`"),
+    ("READINESS's member fainted: the lowest living one", (100, 100, 0), "risky", [{"kind": "levels", "slot": 3}],
+     None, "`train 2`"),
+    ("READY alone, so the run line's member (Lorelei, 2026-11-22)", (100, 100, 100), "ready", None,
+     {"train": {"kind": "levels", "slot": 3}}, "`train 3`"),
+    ("the fight's own way before the run's", (100, 100, 100), "risky", [{"kind": "levels", "slot": 3}],
+     {"train": {"kind": "levels", "slot": 1}}, "`train 3`"),
 ])
-def test_theLossPushTrainsTheMemberReadinessNames(why, hps, push):
+def test_theLossPushTrainsTheMemberReadinessNames(why, hps, verdict, ways, run, push):
     """READINESS said `train 3` while LOST BATTLES said `train 2`: the push for the objective's trainer follows READINESS."""
     party = [{"level": level, "hp": hp, "max_hp": 100} for level, hp in zip((50, 20, 30), hps)]
     loss = {"n": 1, "turn": 9, "levels": [60, 60, 60], "start": _started(100, 100, 100)}
-    block, _ = _facts({"LEADER KOGA": loss}, party, "risky", ways=[{"kind": "levels", "slot": 3, "levels": 5}])
+    block, _ = _facts({"LEADER KOGA": loss}, party, verdict, ways=ways, run=run)
     assert push in block, (why, block)
