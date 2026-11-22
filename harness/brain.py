@@ -6,11 +6,22 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import httpx
 import ollama
 from commands import parseCommand
 
 if TYPE_CHECKING:
     from player_ai import Config
+
+
+# Seconds one model call may take: a turn's call takes seconds, a cold model load took 28 s (2026-11-22).
+MODEL_TIMEOUT = 300
+
+
+def modelClient(host: str | None) -> ollama.Client:
+    """An Ollama client that gives up after MODEL_TIMEOUT: ollama's default waits forever for a reply that never
+    comes. In PlayerAI.run the timeout ends the runner and deploy/start.sh restarts it, reloading the model."""
+    return ollama.Client(host=host or None, timeout=httpx.Timeout(MODEL_TIMEOUT, connect=10))
 
 
 SYSTEM_PROMPT = """You are playing Pokemon Leaf Green on a Game Boy Advance.
@@ -83,7 +94,7 @@ class Brain:
 
     def __init__(self, cfg: Config):
         self.cfg = cfg
-        self.client = ollama.Client(host=cfg.ollamaHost) if cfg.ollamaHost else ollama
+        self.client = modelClient(cfg.ollamaHost)
         self.lastReply = ""
         self.asks = []  # what Ollama said about each ask of this turn's decide, for the run log
         # Cleared the first time the server rejects `think` - not every model

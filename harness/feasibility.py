@@ -31,7 +31,9 @@ import threading
 import time
 from pathlib import Path
 
+import httpx
 import ollama
+from brain import modelClient
 from operator_inbox import OperatorInbox, OperatorRequest, Verdict
 
 HERE = Path(__file__).resolve().parent
@@ -119,7 +121,7 @@ class Referee:
     def __init__(self, model: str, ollamaHost: str | None = None,
                 temperature: float = 0.7, numPredict: int = 150):
         self.model = model
-        self.client = ollama.Client(host=ollamaHost) if ollamaHost else ollama
+        self.client = modelClient(ollamaHost)
         self.temperature = temperature
         self.numPredict = numPredict
 
@@ -135,7 +137,7 @@ class Referee:
                 options={"temperature": self.temperature,
                         "num_predict": self.numPredict},
             )["message"]
-        except ollama.ResponseError as exc:
+        except (ollama.ResponseError, httpx.TimeoutException) as exc:
             # A broken referee shouldn't block play. Default to letting the
             # request through rather than have it silently vanish - the
             # reason says why, so it's visible that this was a fallback.
