@@ -159,10 +159,10 @@ def test_trainingSaysGoOnceReady():
     assert "stop training" in go and "`goto LEADER KOGA`" in go and "`train` again" not in go
 
 
-def _facts(losses, party, verdict, trainer="koga"):
-    """PlayerAI._lossFacts on the real roster, with READINESS stubbed to `verdict`."""
+def _facts(losses, party, verdict, trainer="koga", ways=None):
+    """PlayerAI._lossFacts on the real roster, with READINESS stubbed to `verdict` and its `ways`."""
     me = SimpleNamespace(memory=SimpleNamespace(data={"losses": losses}), roster=matchup.Roster.load(),
-                         _readiness=lambda state, trainerId: ({"verdict": verdict}, None),
+                         _readiness=lambda state, trainerId: ({"verdict": verdict}, ways),
                          actions=SimpleNamespace(wildReachable=lambda state: True))
     return player_ai.PlayerAI._lossFacts(cast(player_ai.PlayerAI, me), {"party": party}, SimpleNamespace(trainer=trainer))
 
@@ -177,3 +177,15 @@ def test_trainingGoesOnlyAfterALossWithNoTrainPushAndCheckIsOnlyForTrainersItKno
     assert go == "Leader KOGA" and "`goto LEADER KOGA`" in block
     block, _ = _facts({"TEAM ROCKET GRUNT": won}, healed, "ready")
     assert "stronger and healed now." in block and "check" not in block and "`train`" not in block
+
+
+@pytest.mark.parametrize("why, hps, push", [
+    ("READINESS's member, though slot 2 is lower", (100, 100, 100), "`train 3`"),
+    ("READINESS's member fainted: the lowest living one", (100, 100, 0), "`train 2`"),
+])
+def test_theLossPushTrainsTheMemberReadinessNames(why, hps, push):
+    """READINESS said `train 3` while LOST BATTLES said `train 2`: the push for the objective's trainer follows READINESS."""
+    party = [{"level": level, "hp": hp, "max_hp": 100} for level, hp in zip((50, 20, 30), hps)]
+    loss = {"n": 1, "turn": 9, "levels": [60, 60, 60], "start": _started(100, 100, 100)}
+    block, _ = _facts({"LEADER KOGA": loss}, party, "risky", ways=[{"kind": "levels", "slot": 3, "levels": 5}])
+    assert push in block, (why, block)
