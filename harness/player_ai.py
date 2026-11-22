@@ -249,6 +249,7 @@ from matching import (
 )
 from matchup import (
     ELITE_CHAIN,
+    MAX_LEVEL_SEARCH,
     VERDICT_LABEL,
     Combatant,
     Roster,
@@ -256,9 +257,12 @@ from matchup import (
     assessChain,
     bagCures,
     bagHeals,
+    chainLevelsNeeded,
+    levelsWay,
     openerNow,
     trainerHeals,
     waysToReady,
+    wayText,
 )
 from matchup import (
     summarize as summarizeReadiness,
@@ -1432,11 +1436,12 @@ class PlayerAI:
             for p in party), tuple(heals), tuple(cures), money,
             tuple((name, tuple(w.item for w in mart.stock)) for name, mart in marts))
         if signature not in self._readinessCache:
+            alone = self.roster.alone(trainerId)
             report = assess(self.battle.data, party, team, healed=healed, heals=heals, book=self.moveBook,
-                            cures=cures, foeItems=foeItems)
+                            cures=cures, foeItems=foeItems, alone=alone)
             # The ways assume a heal, so they say nothing about a party that is hurt now.
             ways = (waysToReady(self.battle.data, party, team, heals, self.moveBook, marts, money,
-                                self.actions.itemHeals, friendlyMapName, cures, foeItems)
+                                self.actions.itemHeals, friendlyMapName, cures, foeItems, alone)
                     if healed and report["verdict"] != "ready" else None)
             # one entry per trainer and mode: the objective's trainer and a foe on the way alternate every turn
             self._readinessCache = {k: v for k, v in self._readinessCache.items() if k[:3:2] != (trainerId, healed)}
@@ -1481,18 +1486,26 @@ class PlayerAI:
             + (() if healed else (p.get("hp"), tuple(m.get("pp") for m in p.get("moves", []))))
             for p in party), tuple(heals), tuple(cures))
         if self._chainCache.get("key") != key:
-            self._chainCache = {"key": key, "report": assessChain(
-                self.battle.data, party, members, self.roster, starter, healed, heals, self.moveBook, cures,
-                self.actions.healAmounts())}
-        report = self._chainCache["report"]
+            chain = (self.battle.data, party, members, self.roster, starter)
+            report = assessChain(*chain, healed, heals, self.moveBook, cures, self.actions.healAmounts())
+            # From Bruno on the doors behind are locked and no wild Pokemon can be reached, so no training is named.
+            train = (levelsWay(party, chainLevelsNeeded(*chain, heals, self.moveBook, cures, self.actions.healAmounts()))
+                     if healed and report["verdict"] not in ("ready", "unknown") else None)
+            self._chainCache = {"key": key, "report": report, "train": train}
+        report, train = self._chainCache["report"], self._chainCache["train"]
         if report["verdict"] == "unknown":
             return ""
         names = [(self.roster.get(t) or {}).get("name") or t for t in members]
         now = "" if healed else ", with your party's HP and PP as they are now"
         rest = len(ELITE_CHAIN) - start - len(members)
         unmet = f" (the {rest} fight(s) after {names[-1]} not counted: you have not met them)" if rest else ""
-        return (f"READINESS for the run, {' then '.join(names)} with no heal between{now}{unmet}: "
+        line = (f"READINESS for the run, {' then '.join(names)} with no heal between{now}{unmet}: "
                 f"{VERDICT_LABEL.get(report['verdict'], report['verdict'])} - {report['summary']}.")
+        if train:
+            line += f" Way to READY: {wayText(train)}."
+        elif healed and report["verdict"] != "ready":
+            line += f" Training any one member for {MAX_LEVEL_SEARCH} levels does not make the run READY."
+        return line
 
     def _lossFacts(self, state: dict, objective) -> tuple[str, str]:
         """(the LOST BATTLES block, the objective's trainer when READY, lost to, and no push to them says train)."""

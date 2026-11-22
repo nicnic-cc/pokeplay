@@ -2124,11 +2124,13 @@ class Actions:
         heals = bagHeals(obs.state.get("bag") if obs else None, self.healAmounts())
         cures = bagCures(obs.state.get("bag") if obs else None, self.itemEffects)
         foeItems = trainerHeals(self.roster.items(trainerId), self.healAmounts())
-        report = assess(self.data, party, team, heals=heals, book=self.moveBook, cures=cures, foeItems=foeItems)
+        alone = self.roster.alone(trainerId)
+        report = assess(self.data, party, team, heals=heals, book=self.moveBook, cures=cures, foeItems=foeItems,
+                        alone=alone)
         entry = self.roster.get(trainerId) or {}
         money = int(((obs.state if obs else {}).get("player") or {}).get("money") or 0)
         ways = (waysToReady(self.data, party, team, heals, self.moveBook, obs.marts if obs else [], money,
-                            self.itemHeals, friendlyMapName, cures, foeItems)
+                            self.itemHeals, friendlyMapName, cures, foeItems, alone)
                 if report["verdict"] != "ready" else None)
         return describeReadiness(report, entry.get("name") or trainerId, ways=ways)
 

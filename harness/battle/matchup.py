@@ -479,7 +479,7 @@ def _withFoeItems(team: list, foeItems) -> list:
 
 
 def assess(data: GameData, party: list, team: list,
-           healed: bool = True, heals=(), book=None, cures=(), foeItems=()) -> dict:
+           healed: bool = True, heals=(), book=None, cures=(), foeItems=(), alone: bool = False) -> dict:
     """Verdict on a party against an enemy team.
 
     `party` and `team` are lists of GAME_STATE-shaped Pokemon dicts. `healed`
@@ -488,6 +488,7 @@ def assess(data: GameData, party: list, team: list,
     two potions down right now. `heals` (name, HP healed, count) and `book` (a
     MoveBook) add the bag's healing items and sleep and Leech Seed to the sweep, and the foe's status and charge
     moves. `cures` (bagCures) and `foeItems` (trainerHeals) are the bag's status cures and the trainer's own heals.
+    `alone` (Roster.alone) lets one sweeper count as ready: every other trainer asks for a team (_verdict).
     """
     yours = [Combatant.build(p, healed=healed) for p in party
              if p.get("hp", 0) > 0 or healed]
@@ -508,25 +509,50 @@ def assess(data: GameData, party: list, team: list,
         best = max(winners or duels, key=lambda d: d["margin"])
         coverage.append({"foe": foe.label, "covered": bool(winners),
                          "best": best,
-                         "answers": [d["you"] for d in winners]})
+                         "answers": [d["you"] for d in winners],
+                         "members": [i for i, d in enumerate(duels) if d["wins"]]})
 
     # Sweep: can one Pokemon do the whole job?
     sweepers = []
-    for you in yours:
+    for i, you in enumerate(yours):
         run = sweep(data, you, theirs, heals, book, cures)
-        run["who"] = you.label
+        run["who"], run["member"] = you.label, i
         run["hpFraction"] = run["hpLeft"] / max(1, you.mon.max_hp)
         sweepers.append(run)
     sweepers.sort(key=lambda r: (not r["survives"], -r["hpFraction"]))
 
-    verdict, summary = _verdict(coverage, sweepers, yours, theirs)
+    verdict, summary = _verdict(coverage, sweepers, yours, theirs, alone)
     return {"verdict": verdict, "summary": summary, "coverage": coverage,
             "sweepers": sweepers, "healed": healed,
             "yourBestLevel": max(y.mon.level for y in yours),
             "theirAceLevel": max(t.mon.level for t in theirs)}
 
 
-def _verdict(coverage, sweepers, yours, theirs):
+def _verdict(coverage, sweepers, yours, theirs, alone=False):
+    """The sweep rule, then the team rule on top: a model told "train until ready" ground one lead to Lv47 while the
+    rest stayed near Lv11, since one sweeper was enough. So, against a team of two or more and unless the trainer is
+    `alone`, a party of one is not ready, and ready also needs two different members among those that beat a foe."""
+    verdict, summary = _sweepVerdict(coverage, sweepers, yours, theirs)
+    if alone or len(theirs) < 2:
+        return verdict, summary
+    if len(yours) == 1:
+        return "not_ready", (f"one Pokemon can't cover a team of {len(theirs)} alone, and {yours[0].label} is your "
+                             f"only one")
+    if verdict != "ready":
+        return verdict, summary
+    best = sweepers[0]
+    # the sweep spends the bag's healing items and a one-on-one duel does not, so a sweep can win what no duel does
+    if uncovered := [c["foe"] for c in coverage if not c["covered"]]:
+        return "risky", (f"nothing in your party beats {', '.join(uncovered)} one-on-one, so the win rests on "
+                         f"{best['who']} alone")
+    if len({i for c in coverage for i in c["members"]}) >= 2:
+        return verdict, summary
+    only = [c["foe"] for c in coverage if c["members"] == [best["member"]]]
+    return "risky", (f"{best['who']} beats the whole team, but nothing else in your party beats {', '.join(only)} "
+                     f"one-on-one: one bad roll and no one is left to finish")
+
+
+def _sweepVerdict(coverage, sweepers, yours, theirs):
     uncovered = [c["foe"] for c in coverage if not c["covered"]]
     best = sweepers[0] if sweepers else None
     aceLevel = max(t.mon.level for t in theirs)
@@ -592,23 +618,37 @@ def projectToLevel(raw: dict, level: int) -> dict:
     return out
 
 
-def levelsNeeded(data: GameData, party: list, team: list,
-                 limit: int = MAX_LEVEL_SEARCH, heals=(), book=None, cures=(), foeItems=()):
-    """Levels of training until the verdict turns 'ready', or None if never.
+def _soonest(party: list, ready: Callable[[list], bool], limit: int):
+    """(slot, levels) of the one member that, raised alone, makes `ready` true in the fewest levels, or None.
 
-    Only the strongest Pokemon is levelled in the projection: that is what
-    actually happens when you go and grind, and it keeps the answer honest
-    rather than assuming a whole rebuilt team.
-    """
-    if not party:
-        return None
-    lead = max(party, key=lambda p: p.get("level", 0))
-    others = [p for p in party if p is not lead]
+    One member at a time and no combinations: `check` runs this uncached, and `train <slot>` levels one member."""
     for extra in range(1, limit + 1):
-        projected = [projectToLevel(lead, lead.get("level", 1) + extra)] + others
-        if assess(data, projected, team, heals=heals, book=book, cures=cures, foeItems=foeItems)["verdict"] == "ready":
-            return extra
+        for i, member in enumerate(party):
+            level = int(member.get("level") or 1) + extra
+            if member.get("is_egg") or level > 100:
+                continue
+            if ready([*party[:i], projectToLevel(member, level), *party[i + 1:]]):
+                return i + 1, extra
     return None
+
+
+def levelsNeeded(data: GameData, party: list, team: list,
+                 limit: int = MAX_LEVEL_SEARCH, heals=(), book=None, cures=(), foeItems=(), alone: bool = False):
+    """(slot, levels): the party member, 1-based in the party's order, whose training turns the verdict 'ready'
+    soonest and how many levels it takes, or None within `limit`."""
+    return _soonest(party, lambda projected: assess(
+        data, projected, team, heals=heals, book=book, cures=cures, foeItems=foeItems, alone=alone,
+    )["verdict"] == "ready", limit)
+
+
+def levelsWay(party: list, found) -> dict | None:
+    """The "levels" way to READY for levelsNeeded's or chainLevelsNeeded's (slot, levels), with whom and to what Lv."""
+    if not found:
+        return None
+    slot, extra = found
+    member = party[slot - 1]
+    return {"kind": "levels", "levels": extra, "slot": slot, "who": Combatant.build(member).name,
+            "level": int(member.get("level") or 1) + extra}
 
 
 def bagHeals(bag: dict | None, amounts: dict | None) -> list:
@@ -637,17 +677,18 @@ def trainerHeals(items: list, amounts: dict | None) -> list:
 
 
 def waysToReady(data: GameData, party: list, team: list, heals=(), book=None, marts=(), money: int = 0,
-                amounts: dict | None = None, label: Callable[[str], str] = str, cures=(), foeItems=()) -> list:
+                amounts: dict | None = None, label: Callable[[str], str] = str, cures=(), foeItems=(),
+                alone: bool = False) -> list:
     """Every way to turn the verdict READY, each with its cost, never ranked.
 
-    "levels": levelsNeeded, on the strongest Pokemon's slot. "item": for each healing item a mart in `marts`
+    "levels": levelsNeeded's member (levelsWay). "item": for each healing item a mart in `marts`
     ([(map, rommaps.Mart)]) sells, the fewest of it (up to WAYS_ITEM_MAX) that does it, with the total price
     and the cheapest such mart. `label` turns a map name into the words shown.
     """
     amounts, ways = amounts or {}, []
-    if extra := levelsNeeded(data, party, team, heals=heals, book=book, cures=cures, foeItems=foeItems):
-        lead = max(party, key=lambda p: p.get("level", 0))
-        ways.append({"kind": "levels", "levels": extra, "slot": party.index(lead) + 1})
+    if way := levelsWay(party, levelsNeeded(data, party, team, heals=heals, book=book, cures=cures,
+                                            foeItems=foeItems, alone=alone)):
+        ways.append(way)
     offers = {}
     for mapName, mart in marts:
         for ware in mart.stock:
@@ -656,7 +697,8 @@ def waysToReady(data: GameData, party: list, team: list, heals=(), book=None, ma
 
     def ready(ware, count: int) -> bool:
         more = [*heals, (ware.name, amounts[ware.item], count)]
-        return assess(data, party, team, heals=more, book=book, cures=cures, foeItems=foeItems)["verdict"] == "ready"
+        return assess(data, party, team, heals=more, book=book, cures=cures, foeItems=foeItems,
+                      alone=alone)["verdict"] == "ready"
 
     for ware, mapName in offers.values():
         if not ready(ware, WAYS_ITEM_MAX):
@@ -724,9 +766,19 @@ def assessChain(data: GameData, party: list, trainerIds: tuple, roster: Roster, 
                        f"about {lowest:.0%}"}
 
 
-def _wayText(way: dict) -> str:
+def chainLevelsNeeded(data: GameData, party: list, trainerIds: tuple, roster: Roster, variant: str = "",
+                      heals=(), book=None, cures=(), amounts: dict | None = None, limit: int = MAX_LEVEL_SEARCH):
+    """levelsNeeded for assessChain, healed first: (slot, levels) of the member whose training makes the run 'ready'
+    soonest, or None within `limit`."""
+    return _soonest(party, lambda projected: assessChain(
+        data, projected, trainerIds, roster, variant, True, heals, book, cures, amounts,
+    )["verdict"] == "ready", limit)
+
+
+def wayText(way: dict) -> str:
     if way["kind"] == "levels":
-        return f"about {way['levels']} more level(s) on slot {way['slot']}"
+        return (f"{way['who']} in slot {way['slot']} to Lv{way['level']}, about {way['levels']} more level(s): "
+                f"`train {way['slot']}` until then")
     short = way["price"] - way["money"]
     purse = f"you have ${way['money']:,}" if short <= 0 else f"you have ${way['money']:,}, ${short:,} short"
     return f"{way['count']} {way['item']} at the {way['map']} mart, ${way['price']:,} ({purse})"
@@ -800,6 +852,11 @@ class Roster:
             return list(parties.get(str(variant).strip().lower()) or [])
         return list(entry.get("party", []))
 
+    def alone(self, trainerId: str) -> bool:
+        """Whether one sweeper counts as ready (trainers.json "alone"): the Route 22 rival comes when the party may
+        hold one Pokemon, and his objective finishes only on ready."""
+        return bool((self.get(trainerId) or {}).get("alone"))
+
     def items(self, trainerId: str) -> list:
         """The healing items the trainer carries, [{"name", "id", "count"}], from the ROM's gTrainers."""
         return list((self.get(trainerId) or {}).get("items") or [])
@@ -835,16 +892,16 @@ VERDICT_LABEL = {"ready": "READY", "risky": "RISKY", "not_ready": "NOT READY",
 
 
 def summarize(report: dict, trainerName: str = "", levels=None, ways=None) -> str:
-    """One or two lines - what goes in the model's prompt every turn. `ways` (waysToReady) replaces `levels`."""
+    """One or two lines - what goes in the model's prompt every turn. `levels` is a levelsWay, and `ways`
+    (waysToReady) replaces it."""
     label = VERDICT_LABEL.get(report["verdict"], report["verdict"])
     who = f" vs {trainerName}" if trainerName else ""
     line = f"READINESS{who}: {label} - {report['summary']}."
     if ways:
-        line += " Ways to READY: " + "; ".join(_wayText(w) for w in ways) + "."
+        line += " Ways to READY: " + "; ".join(wayText(w) for w in ways) + "."
     elif levels and ways is None:
-        line += (f" Estimate: about {levels} more level(s) on your strongest "
-                 f"Pokemon would make this comfortable.")
-    elif not levels and report["verdict"] == "not_ready":
+        line += f" Estimate: {wayText(levels)}."
+    elif not levels and report["verdict"] in ("not_ready", "risky"):
         # The projection scales stats, not movesets, and a level-up move is
         # exactly what turns a losing gym fight around (a Bulbasaur that can't
         # scratch ONIX at Lv7 learns VINE WHIP at Lv13 and 4x's it). Say so,
@@ -1024,9 +1081,9 @@ def main():
         book = MoveBook.load()
     except LearnError:
         book = None
-    report = assess(data, party, team, healed=not args.hurt, book=book)
+    report = assess(data, party, team, healed=not args.hurt, book=book, alone=roster.alone(args.trainer))
     entry = roster.get(args.trainer) or {}
-    levels = (levelsNeeded(data, party, team, book=book)
+    levels = (levelsWay(party, levelsNeeded(data, party, team, book=book, alone=roster.alone(args.trainer)))
               if report["verdict"] != "ready" else None)
     print()
     print(describe(report, entry.get("name") or args.trainer, levels))
