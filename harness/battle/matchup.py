@@ -28,8 +28,8 @@ All the lengths are guesses: sleep is the mean of the game's 1 to 4 lost turns,
 confusion and paralysis are smaller numbers set below, the foe's items are
 used on its highest-level Pokemon at a quarter HP, and the weather is ignored
 except that SOLARBEAM is not charged in sun. assessChain runs the five Elite
-Four fights in a row with no heal between, and rates RISKY at best a run that
-only one member could win any fight of. Callers that pass no items and no
+Four fights in a row with no heal between, and rates RISKY at best a run with
+a foe that only one member beats one-on-one. Callers that pass no items and no
 move book get the plain calculator.
 
 Enemy teams live in trainers.json, in exactly the shape GAME_STATE reports a
@@ -643,10 +643,10 @@ def levelsNeeded(data: GameData, party: list, team: list,
 
 
 def levelsWay(party: list, found) -> dict | None:
-    """The "levels" way to READY for levelsNeeded's or chainLevelsNeeded's (slot, levels), with whom and to what Lv."""
+    """The "levels" way for levelsNeeded's or chainLevelsNeeded's (slot, levels, ...), with whom and to what Lv."""
     if not found:
         return None
-    slot, extra = found
+    slot, extra = found[:2]
     member = party[slot - 1]
     return {"kind": "levels", "levels": extra, "slot": slot, "who": Combatant.build(member).name,
             "level": int(member.get("level") or 1) + extra}
@@ -726,62 +726,102 @@ def _chainStart(raw: dict, healed: bool, book) -> Combatant:
     return start
 
 
+def _chainTeams(roster: Roster, trainerIds: tuple, variant: str, amounts: dict | None) -> list:
+    """Each fight's foes with the trainer's healing items on them, an empty list for a team not recorded."""
+    return [_withFoeItems([Combatant.build(e, healed=True) for e in roster.team(t, variant=variant)],
+                          trainerHeals(roster.items(t), amounts)) for t in trainerIds]
+
+
+def _beaten(data: GameData, raw: dict, foes: list, book, cures) -> set:
+    """The foes (indices into `foes`) a member beats one-on-one, healed: assess's coverage "members", per member."""
+    if raw.get("is_egg"):
+        return set()
+    you = Combatant.build(raw, healed=True)
+    return {j for j, foe in enumerate(foes) if duel(data, you, foe, book, cures)["wins"]}
+
+
+def _backed(beaten: list) -> int:
+    """How many foes two different members beat one-on-one: a second answer when the first one falls asleep."""
+    return sum(1 for j in set().union(*beaten) if sum(j in b for b in beaten) >= 2)
+
+
 def assessChain(data: GameData, party: list, trainerIds: tuple, roster: Roster, variant: str = "", healed: bool = True,
                 heals=(), book=None, cures=(), amounts: dict | None = None) -> dict:
     """Fight the trainers in order with no heal between: the best Pokemon for each fight, its HP and PP carried on.
 
     Healing items and cures are spent across the whole chain. Each fight sends the member whose sweep survives with
-    the most HP. As in _verdict, a run that only one member could carry rates RISKY at best: the lead slept through
-    Lorelei six times with no one left to finish. Any member whose sweep survives counts, not only the one sent, or
-    training a second member could never make the run READY. Returns verdict, summary, one `log` line per fight and
-    the per-fight `fights`."""
+    the most HP. The lead slept through Lorelei six times with no one left to finish, so a run READY on its own is
+    READY only when every foe of the run is "backed": two different members beat it one-on-one, healed. Counting
+    sweeps instead named no training, since no second member of the played party swept any fight even 15 levels up.
+    Returns verdict, summary, one `log` line per fight, the per-fight `fights`, and `backed` of `foes`."""
     members = [_chainStart(p, healed, book) for p in party if p.get("hp", 0) > 0 or healed]
     if not members:
         return {"verdict": "not_ready", "summary": "you have no Pokemon", "log": [], "fights": []}
+    teams = _chainTeams(roster, trainerIds, variant, amounts)
+    foes = [foe for team in teams for foe in team]
+    backed = {"backed": _backed([_beaten(data, p, foes, book, cures) for p in party]), "foes": len(foes)}
     hp = [m.mon.current_hp for m in members]
     left = [dict(m.ppLeft) if m.ppLeft is not None else None for m in members]
     items, cureItems = [list(h) for h in heals], [list(c) for c in cures]
-    log, fights, lowest, carriers = [], [], 1.0, set()
-    for trainerId in trainerIds:
-        team = roster.team(trainerId, variant=variant)
-        if not team:
-            return {"verdict": "unknown", "summary": f"no team recorded for {trainerId}", "log": log, "fights": fights}
-        theirs = _withFoeItems([Combatant.build(e, healed=True) for e in team],
-                               trainerHeals(roster.items(trainerId), amounts))
+    log, fights, lowest = [], [], 1.0
+    for trainerId, theirs in zip(trainerIds, teams):
+        if not theirs:
+            return {"verdict": "unknown", "summary": f"no team recorded for {trainerId}", "log": log,
+                    "fights": fights, **backed}
         name = (roster.get(trainerId) or {}).get("name") or trainerId
         runs = []
         for i, m in enumerate(members):
             run = sweep(data, Combatant(m.raw, _clone(m.mon, hp[i]), left[i]), theirs, items, book, cureItems)
             runs.append((i, run, run["hpLeft"] / max(1, m.mon.max_hp)))
-        carriers |= {j for j, r, _ in runs if r["survives"]}
         i, run, fraction = max(runs, key=lambda r: (r[1]["survives"], r[2]))
         who = members[i].label
         fights.append({"trainer": trainerId, "who": who, **run})
         if not run["survives"]:
             log.append(f"{name}: {who} faints to {run['failedOn']}")
             log += [f"{(roster.get(t) or {}).get('name') or t}: not reached" for t in trainerIds[len(log):]]
-            return {"verdict": "not_ready", "summary": f"{who} faints to {run['failedOn']} in the fight with {name}",
-                    "log": log, "fights": fights}
+            return {"verdict": "not_ready", "log": log, "fights": fights, **backed,
+                    "summary": (f"{who} faints to {run['failedOn']} in the fight with {name}, and {backed['backed']} "
+                                f"of {backed['foes']} foes have a second answer (two members that beat it one-on-one)")}
         hp[i], left[i], items, cureItems = run["hpLeft"], run["ppLeft"], run["heals"], run["cures"]
         lowest = min(lowest, fraction)
         log.append(f"{name}: {who} wins and ends at {run['hpLeft']:.0f}/{members[i].mon.max_hp} HP ({fraction:.0%})")
     verdict = "ready" if lowest >= COMFORTABLE_HP else "risky"
     summary = (f"the party wins all {len(log)} fights in a row with no heal, its lowest HP after a fight "
                f"about {lowest:.0%}")
-    if len(carriers) < 2:
+    if backed["backed"] < backed["foes"]:
         verdict = "risky"
-        summary += (f", but only {members[next(iter(carriers))].label} wins a fight of the run and nothing else in "
-                    f"your party wins one: one bad roll and no one is left to finish")
-    return {"verdict": verdict, "log": log, "fights": fights, "summary": summary}
+        summary += (f", but only {backed['backed']} of {backed['foes']} foes have a second answer (two members that "
+                    f"beat it one-on-one): one bad roll and no one may be left to finish")
+    else:
+        summary += f", and all {backed['foes']} foes have a second answer (two members that beat it one-on-one)"
+    return {"verdict": verdict, "log": log, "fights": fights, "summary": summary, **backed}
 
 
 def chainLevelsNeeded(data: GameData, party: list, trainerIds: tuple, roster: Roster, variant: str = "",
                       heals=(), book=None, cures=(), amounts: dict | None = None, limit: int = MAX_LEVEL_SEARCH):
-    """levelsNeeded for assessChain, healed first: (slot, levels) of the member whose training makes the run 'ready'
-    soonest, or None within `limit`."""
-    return _soonest(party, lambda projected: assessChain(
-        data, projected, trainerIds, roster, variant, True, heals, book, cures, amounts,
-    )["verdict"] == "ready", limit)
+    """(slot, levels, backed): the member whose training backs the most foes of the run (assessChain), healed, the
+    fewest levels on a tie, or None when no member alone backs more within `limit`.
+
+    Not the soonest READY: one weak member backing one foe would not end the hunt, and a party far from READY still
+    learns whom to train. Each member is raised alone, as in _soonest. `heals` is not read, since a duel spends no
+    items: it stays so the signature matches assessChain's."""
+    foes = [foe for team in _chainTeams(roster, trainerIds, variant, amounts) for foe in team]
+    if not foes:
+        return None
+    beaten = [_beaten(data, p, foes, book, cures) for p in party]
+    found, most = None, _backed(beaten)
+    for i, member in enumerate(party):
+        if member.get("is_egg"):
+            continue
+        for extra in range(1, limit + 1):
+            level = int(member.get("level") or 1) + extra
+            if level > 100:
+                break
+            count = _backed([*beaten[:i], _beaten(data, projectToLevel(member, level), foes, book, cures),
+                             *beaten[i + 1:]])
+            if count > most or (found and count == most and extra < found[1]):
+                found, most = (i + 1, extra, count), count
+    return found
 
 
 def wayText(way: dict) -> str:
