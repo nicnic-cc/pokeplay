@@ -798,13 +798,12 @@ def assessChain(data: GameData, party: list, trainerIds: tuple, roster: Roster, 
 
 
 def chainLevelsNeeded(data: GameData, party: list, trainerIds: tuple, roster: Roster, variant: str = "",
-                      heals=(), book=None, cures=(), amounts: dict | None = None, limit: int = MAX_LEVEL_SEARCH):
+                      book=None, cures=(), amounts: dict | None = None, limit: int = MAX_LEVEL_SEARCH):
     """(slot, levels, backed): the member whose training backs the most foes of the run (assessChain), healed, the
     fewest levels on a tie, or None when no member alone backs more within `limit`.
 
     Not the soonest READY: one weak member backing one foe would not end the hunt, and a party far from READY still
-    learns whom to train. Each member is raised alone, as in _soonest. `heals` is not read, since a duel spends no
-    items: it stays so the signature matches assessChain's."""
+    learns whom to train. Each member is raised alone, as in _soonest. No healing items: a duel spends none."""
     foes = [foe for team in _chainTeams(roster, trainerIds, variant, amounts) for foe in team]
     if not foes:
         return None

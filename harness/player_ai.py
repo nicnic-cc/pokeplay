@@ -1493,7 +1493,7 @@ class PlayerAI:
             chain = (self.battle.data, party, members, self.roster, starter)
             report = assessChain(*chain, healed, heals, self.moveBook, cures, self.actions.healAmounts())
             # From Bruno on the doors behind are locked and no wild Pokemon can be reached, so no training is named.
-            found = (chainLevelsNeeded(*chain, heals, self.moveBook, cures, self.actions.healAmounts())
+            found = (chainLevelsNeeded(*chain, self.moveBook, cures, self.actions.healAmounts())
                      if healed and report["verdict"] not in ("ready", "unknown") else None)
             self._chainCache = {"key": key, "report": report, "train": levelsWay(party, found),
                                 "backed": found[2] if found else None}
@@ -1510,7 +1510,7 @@ class PlayerAI:
             line += (f" Training that gives the most foes a second answer: {wayText(train)}. Then "
                      f"{self._chainCache['backed']} of {report['foes']} foes have one.")
         elif healed and report["verdict"] != "ready":
-            line += f" Training any one member for {MAX_LEVEL_SEARCH} levels does not make the run READY."
+            line += f" Training any one member for {MAX_LEVEL_SEARCH} levels gives no more foes a second answer."
         return line
 
     def _lossFacts(self, state: dict, objective) -> tuple[str, str]:

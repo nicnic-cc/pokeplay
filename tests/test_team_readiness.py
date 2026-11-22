@@ -71,10 +71,10 @@ def test_levels_needed_names_a_member_for_a_fight_and_for_the_elite_four_run():
     line = ai._chainLine({**state, "party": lead}, "lorelei")
     assert "NOT READY" in line, line
     heal = ai.actions.healAmounts()
-    found = chainLevelsNeeded(data, lead, ELITE_CHAIN, roster, ai.memory.starter, bagHeals(state["bag"], heal),
-                              ai.moveBook, bagCures(state["bag"], ai.actions.itemEffects), heal)
+    found = chainLevelsNeeded(data, lead, ELITE_CHAIN, roster, ai.memory.starter, ai.moveBook,
+                              bagCures(state["bag"], ai.actions.itemEffects), heal)
     if found is None:
-        assert f"Training any one member for {MAX_LEVEL_SEARCH} levels does not make the run READY." in line, line
+        assert f"Training any one member for {MAX_LEVEL_SEARCH} levels gives no more foes a second answer." in line, line
     else:
         assert f"slot {found[0]} to Lv{lead[found[0] - 1]['level'] + found[1]}" in line, (found, line)
         assert f"`train {found[0]}`" in line, line
@@ -102,7 +102,7 @@ def test_a_run_with_a_foe_only_the_lead_beats_is_risky_and_names_whom_to_train_f
         raised = [*weak[:slot - 1], projectToLevel(weak[slot - 1], weak[slot - 1]["level"] + extra), *weak[slot:]]
         return assessChain(data, raised, run, roster, "bulbasaur", **bag)["backed"]
 
-    found = chainLevelsNeeded(data, weak, run, roster, "bulbasaur", **bag)
+    found = chainLevelsNeeded(data, weak, run, roster, "bulbasaur", bag["book"], bag["cures"], bag["amounts"])
     assert found is not None and found[0] == 5 and found[2] == backedWith(5, found[1]) > report["backed"], found
     assert backedWith(5, found[1] - 1) < found[2] and backedWith(4, MAX_LEVEL_SEARCH) < found[2], found
     ai.actions._metTrainers = lambda: {"bruno"}
