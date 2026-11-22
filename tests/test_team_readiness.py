@@ -1,6 +1,7 @@
 """READINESS asks for a team: a lone sweeper rates RISKY, a party of one is NOT READY unless the trainer is "alone"
 (the Route 22 rival), and the line names whom to train, to what level, with `train <slot>`, for a fight and for the
-Elite Four run. The run asks for a team too: one member that could carry every fight rates RISKY.
+Elite Four run. The run asks for a team too: a foe only one member beats one-on-one rates it RISKY, and its line
+names the member whose training gives the most foes a second answer.
 
 Live, on tests/states/cerulean_two_badges (a Lv36 Venusaur, a Lv9 Zubat, a Lv10 Sandshrew) and
 tests/states/safari_center_koga (its Venusaur raised to Lv90): deploy/test-box.sh run tests/test_team_readiness.py
@@ -17,7 +18,6 @@ from damage_calc import GameData
 from matchup import (
     ELITE_CHAIN,
     MAX_LEVEL_SEARCH,
-    Combatant,
     Roster,
     assess,
     assessChain,
@@ -80,22 +80,32 @@ def test_levels_needed_names_a_member_for_a_fight_and_for_the_elite_four_run():
         assert f"`train {found[0]}`" in line, line
 
 
-def test_a_run_only_one_member_could_carry_is_risky_until_a_second_one_carries_a_fight():
-    """Lorelei beat a Lv90 lead with five weak ones behind it six times. No other member of the state sweeps an Elite
-    Four fight even at Lv100, so the second carrier is the state's own Venusaur again: it carries Bruno from about Lv52.
-    """
+def test_a_run_with_a_foe_only_the_lead_beats_is_risky_and_names_whom_to_train_for_a_second_answer():
+    """Lorelei beat a Lv90 lead with five weak ones behind it six times: the lead slept and no one else could finish.
+    With the state's NIDORINO at Lv55 and NIDORINA at Lv65, the lead wins Lorelei and Bruno but most of their foes have
+    no second answer. Raising NIDORINA backs the most, more than raising NIDORINO by the most levels searched."""
     ai = newPlayer()
     loadState(ai, "safari_center_koga")
-    party = ai.client.game_state()["party"]
-    roster, data, run = Roster.load(), GameData.load(), ("lorelei", "bruno")
-    lead = projectToLevel(party[0], 90)
-    for second in [party[1], projectToLevel(party[0], 41)]:
-        weak = [lead, second, *party[2:]]
-        report = assessChain(data, weak, run, roster, "bulbasaur", book=ai.moveBook)
-        assert report["verdict"] == "risky", report
-        assert f"only {Combatant.build(lead).label} wins a fight" in report["summary"], report["summary"]
-    found = chainLevelsNeeded(data, weak, run, roster, "bulbasaur", book=ai.moveBook)
-    assert found is not None and found[0] == 2, found
-    raised = [lead, projectToLevel(weak[1], weak[1]["level"] + found[1]), *party[2:]]
-    report = assessChain(data, raised, run, roster, "bulbasaur", book=ai.moveBook)
-    assert report["verdict"] == "ready", report
+    state = ai.client.game_state()
+    party = state["party"]
+    roster, data, run, heal = Roster.load(), GameData.load(), ("lorelei", "bruno"), ai.actions.healAmounts()
+    # the bag and the foes' items as the line reads them
+    bag = {"heals": bagHeals(state["bag"], heal), "book": ai.moveBook,
+           "cures": bagCures(state["bag"], ai.actions.itemEffects), "amounts": heal}
+    weak = [projectToLevel(party[0], 90), *party[1:3], projectToLevel(party[3], 55), projectToLevel(party[4], 65),
+            party[5]]
+    report = assessChain(data, weak, run, roster, "bulbasaur", **bag)
+    assert report["verdict"] == "risky" and report["backed"] < report["foes"] == 10, report
+    assert f"only {report['backed']} of 10 foes have a second answer" in report["summary"], report["summary"]
+
+    def backedWith(slot: int, extra: int) -> int:
+        raised = [*weak[:slot - 1], projectToLevel(weak[slot - 1], weak[slot - 1]["level"] + extra), *weak[slot:]]
+        return assessChain(data, raised, run, roster, "bulbasaur", **bag)["backed"]
+
+    found = chainLevelsNeeded(data, weak, run, roster, "bulbasaur", **bag)
+    assert found is not None and found[0] == 5 and found[2] == backedWith(5, found[1]) > report["backed"], found
+    assert backedWith(5, found[1] - 1) < found[2] and backedWith(4, MAX_LEVEL_SEARCH) < found[2], found
+    ai.actions._metTrainers = lambda: {"bruno"}
+    line = ai._chainLine({**state, "party": weak}, "lorelei")
+    assert "RISKY" in line and f"slot 5 to Lv{65 + found[1]}" in line and "`train 5`" in line, line
+    assert f"{found[2]} of 10 foes have one" in line, line
