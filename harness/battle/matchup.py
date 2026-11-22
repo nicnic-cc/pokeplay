@@ -28,7 +28,8 @@ All the lengths are guesses: sleep is the mean of the game's 1 to 4 lost turns,
 confusion and paralysis are smaller numbers set below, the foe's items are
 used on its highest-level Pokemon at a quarter HP, and the weather is ignored
 except that SOLARBEAM is not charged in sun. assessChain runs the five Elite
-Four fights in a row with no heal between. Callers that pass no items and no
+Four fights in a row with no heal between, and rates RISKY at best a run that
+only one member could win any fight of. Callers that pass no items and no
 move book get the plain calculator.
 
 Enemy teams live in trainers.json, in exactly the shape GAME_STATE reports a
@@ -730,14 +731,17 @@ def assessChain(data: GameData, party: list, trainerIds: tuple, roster: Roster, 
     """Fight the trainers in order with no heal between: the best Pokemon for each fight, its HP and PP carried on.
 
     Healing items and cures are spent across the whole chain. Each fight sends the member whose sweep survives with
-    the most HP. Returns verdict, summary, one `log` line per fight and the per-fight `fights`."""
+    the most HP. As in _verdict, a run that only one member could carry rates RISKY at best: the lead slept through
+    Lorelei six times with no one left to finish. Any member whose sweep survives counts, not only the one sent, or
+    training a second member could never make the run READY. Returns verdict, summary, one `log` line per fight and
+    the per-fight `fights`."""
     members = [_chainStart(p, healed, book) for p in party if p.get("hp", 0) > 0 or healed]
     if not members:
         return {"verdict": "not_ready", "summary": "you have no Pokemon", "log": [], "fights": []}
     hp = [m.mon.current_hp for m in members]
     left = [dict(m.ppLeft) if m.ppLeft is not None else None for m in members]
     items, cureItems = [list(h) for h in heals], [list(c) for c in cures]
-    log, fights, lowest = [], [], 1.0
+    log, fights, lowest, carriers = [], [], 1.0, set()
     for trainerId in trainerIds:
         team = roster.team(trainerId, variant=variant)
         if not team:
@@ -749,6 +753,7 @@ def assessChain(data: GameData, party: list, trainerIds: tuple, roster: Roster, 
         for i, m in enumerate(members):
             run = sweep(data, Combatant(m.raw, _clone(m.mon, hp[i]), left[i]), theirs, items, book, cureItems)
             runs.append((i, run, run["hpLeft"] / max(1, m.mon.max_hp)))
+        carriers |= {j for j, r, _ in runs if r["survives"]}
         i, run, fraction = max(runs, key=lambda r: (r[1]["survives"], r[2]))
         who = members[i].label
         fights.append({"trainer": trainerId, "who": who, **run})
@@ -761,9 +766,13 @@ def assessChain(data: GameData, party: list, trainerIds: tuple, roster: Roster, 
         lowest = min(lowest, fraction)
         log.append(f"{name}: {who} wins and ends at {run['hpLeft']:.0f}/{members[i].mon.max_hp} HP ({fraction:.0%})")
     verdict = "ready" if lowest >= COMFORTABLE_HP else "risky"
-    return {"verdict": verdict, "log": log, "fights": fights,
-            "summary": f"the party wins all {len(log)} fights in a row with no heal, its lowest HP after a fight "
-                       f"about {lowest:.0%}"}
+    summary = (f"the party wins all {len(log)} fights in a row with no heal, its lowest HP after a fight "
+               f"about {lowest:.0%}")
+    if len(carriers) < 2:
+        verdict = "risky"
+        summary += (f", but only {members[next(iter(carriers))].label} wins a fight of the run and nothing else in "
+                    f"your party wins one: one bad roll and no one is left to finish")
+    return {"verdict": verdict, "log": log, "fights": fights, "summary": summary}
 
 
 def chainLevelsNeeded(data: GameData, party: list, trainerIds: tuple, roster: Roster, variant: str = "",
