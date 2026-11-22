@@ -641,27 +641,30 @@ def lossPush(entry: dict, party: list, verdict: str | None, checkable: bool = Tr
     return "healgo" if hurtNow else "go"
 
 
-def trainCommand(party: list) -> str:
-    """`train`, or `train <slot>` for the weakest member who has not fainted: only the lead earns XP."""
+def trainCommand(party: list, slot: int | None = None) -> str:
+    """`train`, or `train <slot>`: the 1-based slot READINESS names, else the weakest member who has not fainted.
+
+    Only the lead earns XP. A named slot that cannot fight falls back to the weakest, as `train` would refuse it."""
     alive = [(p.get("level") or 0, i) for i, p in enumerate(party) if (p.get("hp", 1) or 0) > 0 and not p.get("is_egg")]
-    slot = min(alive)[1] if alive else 0
-    return f"train {slot + 1}" if slot else "train"
+    named = [i for _, i in alive if slot and i == slot - 1]
+    index = named[0] if named else min(alive)[1] if alive else 0
+    return f"train {index + 1}" if index else "train"
 
 
 def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable: set | None = None,
-              wild=None) -> str:
+              wild=None, slots: dict | None = None) -> str:
     """Out of battle, every trainer not yet beaten since a loss, with what is still wrong since.
 
     The model healed and walked straight back to Erika at the same levels, and the READINESS line still said READY:
     nothing in the report said it had just lost. It also kept training after a loss it had since fixed (Koga, hurt
     when it lost), because the block never stopped saying train. verdicts: READINESS per lowercased trainer name.
     checkable: the lowercased names `check` accepts, None for all. wild: asked only before a train push, whether
-    `train` can reach wild Pokemon from here: in the locked Elite Four rooms it refused six times in a row."""
+    `train` can reach wild Pokemon from here: in the locked Elite Four rooms it refused six times in a row.
+    slots: READINESS's levels way slot per lowercased trainer name, so the push and that line name one member."""
     if not losses:
         return ""
     now = [p.get("level") or 0 for p in party]
     lines = ["LOST BATTLES"]
-    train = trainCommand(party)
     trainable = None
     for name, e in losses.items():
         then = e.get("levels") or []
@@ -674,6 +677,7 @@ def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable
         if e.get("start"):
             levels += " " + _startedWith(e["start"])
         kind = lossPush(e, party, (verdicts or {}).get(name.lower()), checkable is None or name.lower() in checkable)
+        train = trainCommand(party, (slots or {}).get(name.lower()))
         if kind == "train" and trainable is None:
             trainable = wild is None or wild()
         if kind == "heal":
@@ -1510,18 +1514,21 @@ class PlayerAI:
     def _lossFacts(self, state: dict, objective) -> tuple[str, str]:
         """(the LOST BATTLES block, the objective's trainer when READY, lost to, and no push to them says train)."""
         losses, party = self.memory.data.get("losses") or {}, state.get("party") or []
-        verdicts, ready = {}, ""
+        verdicts, slots, ready = {}, {}, ""
         if objective is not None and objective.trainer:
             cached = self._readiness(state, objective.trainer)
             name = ((self.roster.get(objective.trainer) or {}).get("name") or objective.trainer).lower()
             if cached:
                 verdicts[name] = cached[0]["verdict"]
+                levels = next((w for w in cached[1] or [] if w.get("kind") == "levels"), None)
+                if levels:
+                    slots[name] = levels["slot"]
             entry = next((e for k, e in losses.items() if k.lower() == name), None)
             if entry is not None and verdicts.get(name) == "ready" and lossPush(entry, party, "ready") != "train":
                 ready = (self.roster.get(objective.trainer) or {}).get("name") or objective.trainer
         known = [(t, t) for t in self.roster.ids()]
         checkable = {k.lower() for k in losses if _bestMatch(k, known)}
-        return lossBlock(losses, party, verdicts, checkable, lambda: self.actions.wildReachable(state)), ready
+        return lossBlock(losses, party, verdicts, checkable, lambda: self.actions.wildReachable(state), slots), ready
 
     def _ready(self, state: dict, trainerId: str) -> bool:
         cached = self._readiness(state, trainerId)
