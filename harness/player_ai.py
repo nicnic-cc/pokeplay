@@ -188,7 +188,7 @@ from battle_ram import (
     safariCounts,
     seenSpecies,
     sendOutMenu,
-    slotOut,  # noqa: F401
+    slotOut,
 )
 from brain import (
     SYSTEM_PROMPT,  # noqa: F401
@@ -846,6 +846,14 @@ class PlayerAI:
         except (MGBAError, ValueError, IndexError):
             pass  # unread: an ordinary battle and no Safari, as before
         obs.sendOut = inBattle and sendOutMenu(self.client, battleMenu(screen.get("callback2")))
+        if obs.sendOut:
+            try:
+                out = slotOut(self.client)
+            except (MGBAError, ValueError, IndexError):
+                out = -1  # a fainted one out is left off by its HP anyway
+            obs.sendOutAble = tuple(
+                f"{pk.get('nickname') or pk.get('species')} ({pk.get('species')}) {pk['hp']}/{pk.get('max_hp')}"
+                for i, pk in enumerate(state.get("party") or []) if i != out and pk.get("hp", 0) > 0)
         # The keyboard screen has its own callback2.
         obs.namingOpen = namingScreenOpen(screen)
         if obs.namingOpen:

@@ -1,6 +1,6 @@
 """press in battle: a direction on the action and move menus says where the cursor landed, or that it is already at that edge, without the menu wait; an A through a party wipe reads as the battle moving on and the A that ends it says so, one on the black screen after it reaches the nurse, and the harness presses through her words to the heal. A trainer's "sent out" message is quoted without its pause code. A move's result names the foe's move, which moves on by itself while the model thinks.
 On the open map, a press nothing answers names the button pressed, in its result and the next report, and a direction that only turns the player says it turned.
-A menu over a fainted foe is not told "press A", B on the last page ends the battle as A does, and `yes` to a trainer's "change POKéMON?" does not quote the question back.
+A menu over a fainted foe is not told "press A", the send-out menu names who can fight and gives no pick, B on the last page ends the battle as A does, and `yes` to a trainer's "change POKéMON?" does not quote the question back.
 A trainer battle counts the trainer's Pokemon still able to fight, and a trainer's foe fainting says another is coming.
 The A that starts a trainer battle returns once its first page is up, and a move picked straight after is used, not refused.
 The harness presses A through pages that only wait for A and quotes them: a KO's EXP and level-up (its stats window
@@ -281,17 +281,21 @@ def test_a_refused_goto_drops_only_its_own_pursuit(target, status, kept):
     assert (ai.pursuit is not None) == kept
 
 
-@pytest.mark.parametrize("state, table", [
-    ("wild_zubat_fainted", False),
-    ("battle_action_menu", True),
-    ("battle_send_out", True),
+@pytest.mark.parametrize("state, table, pick", [
+    ("wild_zubat_fainted", False, False),
+    ("battle_action_menu", True, True),
+    ("battle_send_out", True, False),
 ])
-def test_the_damage_table_is_only_shown_against_a_live_foe(state, table):
+def test_the_damage_table_is_only_shown_against_a_live_foe(state, table, pick):
+    """The send-out menu names who can fight (NOODLE the Zubat fainted, IVYSAUR alive) and gives no pick."""
     ai = newPlayer()
     loadState(ai, state)
     report = ai.observe().render(ai.cfg, ai.history)
     assert "FOE " in report, report
     assert ("% OF HP" in report) is table, report
+    assert ("CALCULATOR'S PICK" in report) is pick, report
+    if state == "battle_send_out":
+        assert re.search(r"Able to fight: \S+ \(IVYSAUR\) \d+/\d+\.", report), report
 
 
 @pytest.mark.parametrize("button", ["a", "b"])

@@ -128,6 +128,7 @@ class Observation:
     foeCount: int = 0                   # a trainer's Pokemon, the balls the game shows
     foeLeft: int = 0                    # ...of those, how many can still fight
     sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
+    sendOutAble: tuple = ()             # ...and who it can send: "NAME (SPECIES) hp/max", not out, not fainted
     partyMenu: dict | None = None       # one Pokemon's menu open on the party list (partySubmenu)
     itemUse: str = ""                   # what the party screen asks while a bag item is in use (itemUseLine)
     changeOffer: str = ""               # a trainer's offer to change Pokemon: "question", "list" (changeOffer) or ""
@@ -217,9 +218,9 @@ class Observation:
                 # battle's end. The game shows these as balls, so a player knows.
                 blocks.append(f"TRAINER BATTLE: the trainer has {self.foeCount} Pokemon, "
                               f"{self.foeLeft} still able to fight. You cannot run.")
-            # A fainted foe leaves only text to press through, and a pick
-            # below that line invites a move that cannot land.
-            if self.recommendation and not self.foeFainted:
+            # A fainted foe leaves only text to press through, and a send-out
+            # menu only a switch: a pick then invites a move that cannot land.
+            if self.recommendation and not self.foeFainted and not self.sendOut:
                 blocks.append(self.recommendation)
             # Deliberately after the calculator's pick, because when the foe is
             # the one we came to catch the two blocks disagree - the calculator
@@ -498,6 +499,8 @@ class Observation:
             out = f"{active.get('nickname') or active.get('species', '?')} ({active.get('species', '?')})"
             if menu and self.learn is None and self.sendOut:
                 lines.append(f"  The {menu} is open over the battle: {SEND_OUT_HINT}.")
+                # The model read four 0 HP rows in the party as "all fainted" and wrote it was soft-locked.
+                lines.append("  Able to fight: " + (", ".join(self.sendOutAble) or "nobody") + ".")
             elif menu and self.learn is None and self.changeOffer == "list":
                 lines.append(f"  The {menu} is open over the battle: you are choosing who faces {self.nextFoe}. "
                              f"`switch <name>` sends that one in, B keeps {out} in. {self.nextFoe} comes out "
