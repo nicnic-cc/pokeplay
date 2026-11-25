@@ -11,15 +11,27 @@ from collections import defaultdict
 from pathlib import Path
 from typing import NamedTuple
 
-TRACKING = Path(__file__).resolve().parent / "locationTracking"
-if str(TRACKING) not in sys.path:
-    sys.path.append(str(TRACKING))
+for _dir in ("locationTracking", "mGBA"):
+    if str(Path(__file__).resolve().parent / _dir) not in sys.path:
+        sys.path.append(str(Path(__file__).resolve().parent / _dir))
 
 import boulders
 import pathfinder as pf
 import tiles
 from encounterExtractor import RomReader
-from trainerExtractor import _CALL, _CALL_IF, _END, _FIXED_LEN, _GOTO, _GOTO_IF, _MAX_SCRIPT_STEPS, TrainerRom, _decode
+from mgba_client import gen3_decode_text
+from trainerExtractor import (
+    _BATTLE_LEN,
+    _CALL,
+    _CALL_IF,
+    _END,
+    _FIXED_LEN,
+    _GOTO,
+    _GOTO_IF,
+    _MAX_SCRIPT_STEPS,
+    TrainerRom,
+    _decode,
+)
 
 ITEMS, ITEM_SIZE = 0x083DAED4, 44  # gItems in LeafGreen U v1.1; an entry starts with its name
 FIND_ITEM = bytes([0x1A, 0x00, 0x80])  # setorcopyvar VAR_0x8000, item: how an item ball's finditem starts
@@ -269,6 +281,69 @@ def _signLasts(rom: bytes, script: int) -> bool:
 def lastingSigns(rom: bytes, bank: int, number: int) -> set:
     """The tiles of the map's sign events whose read stands (_signLasts)."""
     return {sign["tile"] for sign in tiles.mapEvents(rom, bank, number)["signs"] if _signLasts(rom, sign["script"])}
+
+
+INTRO_LESS = {3, 9}  # trainerbattle_no_intro, _earlyrival: the boxes the script shows on the way are the challenge
+LOAD_WORD, MESSAGE = 0x0F, 0x67  # loadword 0, text: how msgbox and its kinds put up a box; message text
+MAX_CHALLENGE_STATES = 4000
+
+
+@tiles._romCache
+def challenges(rom: bytes, bank: int, number: int) -> dict:
+    """Trainer id -> the words of each box that leads into its fight on this map: its trainerbattle's intro, or with
+    none (the Elite Four, a rival's scene) each box its script shows on the way there. Every object, step trigger and
+    map script is walked with its calls, since gym leaders run famechecker before trainerbattle."""
+    base, out = tiles.ROM_BASE, defaultdict(set)
+    u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
+    u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
+    words = lambda at: " ".join(gen3_decode_text(rom[at - base:at - base + 1024]).split())
+    events = tiles.mapEvents(rom, bank, number)
+    starts = [o["script"] for o in events["objects"] if o["script"]] + [t["script"] for t in events["triggers"]]
+    table = u32(tiles._header(rom, bank, number) + 8)
+    while base <= table < base + len(rom) and rom[table - base]:
+        row = u32(table + 1)
+        if rom[table - base] not in TABLE_SCRIPTS:
+            starts.append(row)
+        else:  # (var, value, script) rows up to a var of 0
+            while base <= row < base + len(rom) and u16(row):
+                starts.append(u32(row + 4))
+                row += 8
+        table += 5
+    for start in starts:
+        seen, stack = set(), [(start, (), ())]
+        stack: list[tuple[int, tuple, tuple]]
+        while stack and len(seen) < MAX_CHALLENGE_STATES:
+            pc, returns, said = stack.pop()
+            while (base <= pc < base + len(rom) and (pc, returns, said) not in seen
+                   and len(seen) < MAX_CHALLENGE_STATES):
+                seen.add((pc, returns, said))
+                op = rom[pc - base]
+                if op == TRAINER_BATTLE:
+                    kind = rom[pc - base + 1]
+                    if kind not in _BATTLE_LEN:
+                        break
+                    out[u16(pc + 2)] |= set(said) if kind in INTRO_LESS else {words(u32(pc + 6))}
+                    pc += _BATTLE_LEN[kind]
+                elif op == LOAD_WORD and rom[pc - base + 1] == 0:
+                    said, pc = said + (words(u32(pc + 2)),), pc + 6
+                elif op == MESSAGE:
+                    said, pc = said + (words(u32(pc + 1)),), pc + 5
+                elif op == RETURN and returns:
+                    pc, returns = returns[-1], returns[:-1]
+                elif op in _END:
+                    break
+                elif op == _GOTO:
+                    pc = u32(pc + 1)
+                elif op == _CALL:
+                    pc, returns = u32(pc + 1), returns + (pc + 5,)
+                elif op in (_GOTO_IF, _CALL_IF):
+                    stack.append((u32(pc + 2), returns + (pc + 6,) if op == _CALL_IF else returns, said))
+                    pc += 6
+                elif op in SCRIPT_LEN:
+                    pc += SCRIPT_LEN[op]
+                else:
+                    break
+    return dict(out)
 
 
 def placements(rom: bytes, bank: int, number: int) -> list:
