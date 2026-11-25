@@ -1,4 +1,4 @@
-"""run.py's --think and --num-predict reach the model's Config: deploy/start.sh passes them from $THINK and $NUM_PREDICT.
+"""run.py's --think, --num-predict and --no-image reach the model's Config: deploy/start.sh passes them from $THINK, $NUM_PREDICT and $NO_IMAGE.
 
 No emulator: deploy/test-box.sh run tests/test_run_options.py
 """
@@ -16,12 +16,13 @@ import player_ai
 import run
 
 
-@pytest.mark.parametrize("flags, think, numPredict", [
-    ([], False, player_ai.Config.numPredict),
-    (["--think", "medium", "--num-predict", "2000"], "medium", 2000),
-    (["--think", "low"], "low", 1024),  # room to think and answer, as before
+@pytest.mark.parametrize("flags, think, numPredict, sendImage", [
+    ([], False, player_ai.Config.numPredict, True),
+    (["--think", "medium", "--num-predict", "2000"], "medium", 2000, True),
+    (["--think", "low"], "low", 1024, True),  # room to think and answer, as before
+    (["--no-image"], False, player_ai.Config.numPredict, False),
 ])
-def test_thinkAndNumPredictReachTheConfig(flags, think, numPredict):
+def test_runFlagsReachTheConfig(flags, think, numPredict, sendImage):
     args = run.parseArgs(["--model", "m", "--ollama-host", "h", *flags])
     cfg = player_ai.buildConfig(args)
-    assert (cfg.think, cfg.numPredict) == (think, numPredict)
+    assert (cfg.think, cfg.numPredict, cfg.sendImage) == (think, numPredict, sendImage)
