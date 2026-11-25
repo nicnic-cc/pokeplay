@@ -78,11 +78,12 @@ def parseArgs(argv=None):
     p.add_argument("--load-newest", action="store_true", help="load the newest saved state before the first turn")
     p.add_argument("--think", choices=("low", "medium", "high"), help="let a thinking model reason, at this effort")
     p.add_argument("--num-predict", type=int, help="tokens per reply, thinking included")
+    p.add_argument("--no-image", action="store_true", help="send the report without the screenshot")
     args = p.parse_args(argv)
     # The rest of what player_ai.buildConfig reads, at upstream's defaults.
     C = player_ai.Config
     args.__dict__.update(host=C.mgbaHost, mgba_port=C.mgbaPort, goal=None, temperature=C.temperature,
-                         no_image=False, no_places=False, objectives=C.objectivesPath,
+                         no_places=False, objectives=C.objectivesPath,
                          no_objectives=False)
     return args
 
