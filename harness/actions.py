@@ -2536,8 +2536,10 @@ class Actions:
         bank, number = player.get("map_bank"), player.get("map_number")
         if not said or maps is None or beaten is None or bank is None or number is None:
             return ""
-        intros = tiles.trainerIntros(maps.rom, bank, number)
-        return said if any(text == said and trainer not in beaten for trainer, text in intros.items()) else ""
+        texts = (text for trainer, words in rommaps.challenges(maps.rom, bank, number).items() if trainer not in beaten
+                 for text in words)
+        # {VAR} is a name the game fills in: the player's, the rival's
+        return said if any(re.fullmatch(".+?".join(map(re.escape, text.split("{VAR}"))), said) for text in texts) else ""
 
     def _battleSaidLine(self) -> str:
         said = " / ".join(f'"{t}"' for t in self.battleSaid)

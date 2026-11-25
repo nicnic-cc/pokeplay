@@ -428,15 +428,21 @@ def test_a_trainer_battle_waits_for_its_intro_before_the_report(state):
     assert "didn't work" not in result and "used LEECH SEED" in result, result
 
 
-def test_a_challenge_box_is_pressed_through_to_what_will():
+@pytest.mark.parametrize("state, sentOut", [
+    ("greg_intro_box", "BUG CATCHER GREG sent out WEEDLE!"),
+    ("vermilion_gym_surge_reached", "LEADER LT. SURGE sent out VOLTORB!"),  # famechecker before trainerbattle
+    ("bruno_intro_box", "ELITE FOUR BRUNO sent out ONIX!"),  # a msgbox, then trainerbattle_no_intro
+])
+def test_a_challenge_box_is_pressed_through_to_what_will(state, sentOut):
     """A trainer's challenge always ends in a battle: one A reads it and the battle's pages, and a move is next."""
     ai = newPlayer()
-    loadState(ai, "greg_intro_box")
+    loadState(ai, state)
     result = play(ai, ["a"])
-    assert "a battle started" in result and '"BUG CATCHER GREG sent out WEEDLE!"' in result, result
+    assert "a battle started" in result and f'"{sentOut}"' in result, result
     assert player_ai.battleText(ai.client).startswith("What will"), result
-    result = play(ai, ["use", "leech", "seed"])
-    assert "didn't work" not in result and "used LEECH SEED" in result, result
+    if state == "greg_intro_box":
+        result = play(ai, ["use", "leech", "seed"])
+        assert "didn't work" not in result and "used LEECH SEED" in result, result
 
 
 @pytest.mark.parametrize("state, command", [

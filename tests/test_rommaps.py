@@ -647,3 +647,19 @@ def test_aCaveDoorLandingIsWhereTheGameWalksThePlayerOff(maps):
     gate = [c["toTile"] for c in maps.connections["23-0-Route12_NorthEntrance_1F"] if c["fromTile"] == [5, 11]]
     assert gate == [[14, 22]]
     assert not left, f"{len(left)} landings on a cave door, e.g. {left[:5]}"
+
+
+def test_everyTrainerFightHasTheWordsThatLeadIntoIt(maps):
+    """The A-skip through a challenge needs its words. Gym leaders run famechecker before trainerbattle, and the
+    Elite Four, rivals and Miguel show a box and then fight with no intro: a first-byte read missed them all."""
+    for (bank, number), name in maps.names.items():
+        events = tiles.mapEvents(maps.rom, bank, number)
+        said = rommaps.challenges(maps.rom, bank, number)
+        for script in [o["script"] for o in events["objects"] if o["script"]] + [t["script"] for t in events["triggers"]]:
+            for trainer, _ in maps.trainers.battlesInScript(script):
+                assert said.get(trainer), (name, trainer)
+    lorelei, = (key for key, name in maps.names.items() if name.endswith("-PokemonLeague_LoreleisRoom"))
+    brock, = (key for key, name in maps.names.items() if name.endswith("-PewterCity_Gym"))
+    assert any(w.startswith("Welcome to the POKéMON LEAGUE. I am LORELEI") for w in
+               rommaps.challenges(maps.rom, *lorelei)[410])
+    assert any(w.startswith("So, you're here. I'm BROCK.") for w in rommaps.challenges(maps.rom, *brock)[414])

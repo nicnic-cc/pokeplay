@@ -50,9 +50,6 @@ def test_press_a_five_times_stops_at_the_nurses_yes_no(ai):
 def test_the_a_that_starts_a_battle_is_not_a_page_turn(ai):
     """miguel_intro_box: the A on the challenge's last page was told "moved on to part 3" as the battle began."""
     load("miguel_intro_box")
-    results = []
-    for _ in range(2):
-        ai.actions.observation = ai.observe()
-        results.append(ai.actions.execute("press", ["a"]))
-    assert "I found these fossils" in results[0], results
-    assert "moved on" not in results[1] and "battle" in results[1], results
+    ai.actions.observation = ai.observe()
+    result = ai.actions.execute("press", ["a"])  # the challenge skip carries this A into the battle
+    assert "I found these fossils" in result and "moved on" not in result and "a battle started" in result, result
