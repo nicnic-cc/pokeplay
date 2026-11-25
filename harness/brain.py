@@ -175,7 +175,9 @@ class Brain:
             kwargs.pop("think")
             response = self.client.chat(**kwargs)
         # a think-fallback calls client.chat twice: one ask, the last answer
-        self.asks.append({key: response.get(key) for key in ("done_reason", "prompt_eval_count", "eval_count")})
+        self.asks.append({key: response.get(key) for key in (
+            "done_reason", "prompt_eval_count", "eval_count",
+            "total_duration", "load_duration", "prompt_eval_duration", "eval_duration")})
         message = response["message"]
 
         content = (message.get("content") or "").strip()
