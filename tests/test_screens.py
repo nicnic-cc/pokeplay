@@ -236,8 +236,8 @@ def test_a_status_move_the_game_would_refuse_on_the_foe_is_called_a_fail(ai, mon
                                                                          confused, failing):
     """Any of sleep, poison, toxic, paralysis and burn on the foe stops the other four, a type stops some, and
     Leech Seed and confusion stop themselves: the game says so only after the turn is spent."""
-    monkeypatch.setattr(player_ai, "foeSeeded", lambda client: seeded)
-    monkeypatch.setattr(player_ai, "foeConfused", lambda client: confused)
+    monkeypatch.setattr(player_ai, "foeSeeded", lambda client, battler=1: seeded)
+    monkeypatch.setattr(player_ai, "foeConfused", lambda client, battler=1: confused)
     foe = to_pokemon({"species": "RATTATA", "status": status, "type1": types[0],
                                 "type2": types[-1], "max_hp": 20, "hp": 20})
     names = ["SLEEP POWDER", "TOXIC", "WILL-O-WISP", "THUNDER WAVE", "LEECH SEED", "CONFUSE RAY", "TACKLE"]

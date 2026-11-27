@@ -124,7 +124,9 @@ class Observation:
     trainerBattle: bool = False         # more than one enemy Pokemon: not wild
     foeFainted: bool = False            # in battle, the foe across from us is at 0 HP
     statusWarnings: tuple = ()          # status moves that would fail on the foe's present status
-    foeOwned: bool = False              # a wild foe of a species the Pokedex marks caught
+    doubleField: list = field(default_factory=list)   # doubles.Battler on the field in a double, [] in a single
+    doubleTargets: dict = field(default_factory=dict)  # {MOVE: battler} the pick aims each one-target move at
+    foeOwned: bool = False             # a wild foe of a species the Pokedex marks caught
     foeCount: int = 0                   # a trainer's Pokemon, the balls the game shows
     foeLeft: int = 0                    # ...of those, how many can still fight
     sendOut: bool = False               # the party menu up must send someone out (sendOutMenu)
@@ -213,7 +215,12 @@ class Observation:
             blocks += [self._safariBlock(), self._ownedFoe()]
         elif self.inBattle:
             blocks.append(self.battleReport)
-            if self.trainerBattle:
+            if self.trainerBattle and self.doubleField:
+                # "1 more to send out" read as a foe to come while it already stood on the field
+                standing = sum(1 for b in self.doubleField if b.alive and not b.ours)
+                blocks.append(f"TRAINER BATTLE: they have {self.foeCount} Pokemon, {standing} on the field and "
+                              f"{max(0, self.foeLeft - standing)} more to come. You cannot run.")
+            elif self.trainerBattle:
                 # Without it the model reads the first foe's faint as the
                 # battle's end. The game shows these as balls, so a player knows.
                 blocks.append(f"TRAINER BATTLE: the trainer has {self.foeCount} Pokemon, "
@@ -519,15 +526,20 @@ class Observation:
                              f"before it does. `no` keeps {out} in, `switch <name>` sends that one in instead, "
                              f"and A answers YES and opens the party list.")
             # A menu's own line says how to leave it: an A here would open what the cursor is on
+            elif self.doubleField and not menu and not self.foeFainted and (
+                    fallen := [b.name for b in self.doubleField if not b.ours and not b.alive]):
+                standing = " and ".join(b.name for b in self.doubleField if not b.ours and b.alive)
+                lines.append(f"  {' and '.join(fallen)} has fainted. {standing} is still fighting.")
             elif self.foeFainted and not menu:
                 # A model reads 0 HP as the battle being over and reaches for
                 # map commands while the EXP and prize text still has to play.
                 # Not "the battle is ending": a trainer may send out another.
+                foe = "Both foes on the field have" if self.doubleField else "The foe has"
                 if self.trainerBattle and self.foeLeft:
-                    lines.append(f"  The foe has fainted, but the trainer has {self.foeLeft} more "
+                    lines.append(f"  {foe} fainted, but the trainer has {self.foeLeft} more "
                                  "Pokemon to send out. Press A to move the text on.")
                 else:
-                    lines.append("  The foe has fainted, but the battle is not over yet: "
+                    lines.append(f"  {foe} fainted, but the battle is not over yet: "
                                  "the game still has text to show. Press A to move it on. "
                                  "This report will say when you are back on the map.")
         elif self.menuScreen:

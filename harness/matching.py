@@ -108,6 +108,15 @@ def _bestMatch(needle: str, candidates: list, cutoff: float = LOOSE_MATCH):
     return None
 
 
+def splitAim(args: list) -> tuple[list, list]:
+    """`use <move> on <target>` into the move's words and the target's: no move name has the word ON."""
+    lowered = [a.lower() for a in args]
+    if "on" not in lowered:
+        return list(args), []
+    at = len(lowered) - 1 - lowered[::-1].index("on")
+    return list(args[:at]), list(args[at + 1:])
+
+
 def _sharingAWord(asked: str, candidates: list) -> list:
     """The (label, payload) candidates whose name shares a whole word with `asked`, for goto. Off this, difflib
     walked "trash can" to a RARE CANDY and "gym entrance" to GENTLEMAN TUCKER: a typo keeps a word, a guess does not.

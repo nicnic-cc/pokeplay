@@ -30,7 +30,7 @@ import argparse
 import json
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as dc_field
 from datetime import datetime
 from pathlib import Path
@@ -42,6 +42,7 @@ for _p in (HERE, HERE.parent / "mGBA"):
 
 from damage_calc import (
     Context,
+    DamageResult,
     DataError,
     Field,
     GameData,
@@ -266,8 +267,8 @@ def hp_line(mon: Pokemon) -> str:
 @dataclass
 class Row:
     move: Move
-    result: object                      # DamageResult
-    crit: object
+    result: DamageResult
+    crit: DamageResult
     expected: float
     accuracy: float
     crit_rate: float
@@ -291,20 +292,23 @@ class Row:
 
 
 def build_rows(session: Session, attacker: Pokemon, defender: Pokemon,
-               names, raw_mon: dict) -> list[Row]:
+               names, raw_mon: dict, double: bool = False, spread=frozenset()) -> list[Row]:
+    """`spread`: the moves that hit both foes while both stand, halved in a double (pokefirered pokemon.c)."""
     rows = []
+    fieldstate = replace(session.field, is_double=True) if double else session.field
     for name in names:
         move = session.resolve(name)
         if move is None:
             continue
-        normal_ctx = Context(**{**session.ctx.__dict__, "critical": False})
-        crit_ctx = Context(**{**session.ctx.__dict__, "critical": True})
+        base = {**session.ctx.__dict__, "spread_move": name in spread} if spread else session.ctx.__dict__
+        normal_ctx = Context(**{**base, "critical": False})
+        crit_ctx = Context(**{**base, "critical": True})
         rows.append(Row(
             move=move,
-            result=calculate(session.data, attacker, defender, move, session.field, normal_ctx),
-            crit=calculate(session.data, attacker, defender, move, session.field, crit_ctx),
+            result=calculate(session.data, attacker, defender, move, fieldstate, normal_ctx),
+            crit=calculate(session.data, attacker, defender, move, fieldstate, crit_ctx),
             expected=expected_damage(session.data, attacker, defender, move,
-                                     session.field, normal_ctx),
+                                     fieldstate, normal_ctx),
             accuracy=accuracy_chance(move, attacker, defender),
             crit_rate=critical_hit_rate(move, attacker),
             pp=pp_of(raw_mon, name),
