@@ -696,7 +696,8 @@ class ObjectiveBook:
                 memory.index += 1
                 continue
             # Behind the anchor sits only an entry objectives.json gained behind the player: caught up like a load.
-            reached = (objective.looksPast(ctx) if catchingUp or memory.index < anchor
+            # A `reopens` goal the game itself undid stays behind you once skip_if holds: game clear wipes the League flags.
+            reached = (objective.looksPast(ctx) if catchingUp or memory.index < anchor or objective.reopens
                        else objective.isDone(ctx))
             if not reached:
                 break
