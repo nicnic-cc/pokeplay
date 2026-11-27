@@ -50,6 +50,8 @@ from battle_ram import (
     battleMenu,
     battleOrder,
     changeOffer,
+    choiceTaken,
+    choosingTarget,
     itemUseLine,
     medicineNeed,
     medicineTargets,
@@ -159,6 +161,7 @@ BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 MOVE_LIST_WAIT = 2.0  # cap for an ETHER's move list to open after the Pokemon is picked
 EVOLVE_WAIT = 40.0  # game seconds from the stone's A to the bag again: the item animation, the scene and its pages (a guess)
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
+CHOICE_WAIT = 3.0  # a double's move is taken within this of its last A, the target pick's included (a guess)
 # The commands that go somewhere else than the grass: a weak member trained in the lead is put back before them.
 LEAVES_TRAINING = ("goto", "talk", "examine", "heal", "catch", "collect", "move")
 NO_WILD = "no place with wild Pokemon can be reached from here"
@@ -1525,6 +1528,29 @@ class Actions:
         self._resetCursor()          # the move cursor remembers last turn too
         self._cursorTo(slot)
         self._menuTap("A")
+        battle = obs.state.get("battle") or {}
+        if battle.get("double"):
+            return self._doubleChoice(battle, name, slot)
+        return f"attacking with {name} (move slot {slot + 1})"
+
+    def _doubleChoice(self, battle: dict, name: str, slot: int) -> str:
+        """A double takes a move only once its target pick, if one opens, is confirmed, and the first of ours to
+        choose starts no round: the game asks the partner next. Saying "attacking" then kept a stuck one 950 turns."""
+        asked = battle.get("asking", 0)
+        who = (battle.get("player_active") or {}).get("nickname") or "your Pokemon"
+        expired, confirmed = self._gameDeadline(CHOICE_WAIT), False
+        while not choiceTaken(self.client, asked):
+            if not confirmed and choosingTarget(self.client, asked):
+                self._menuTap("A")  # the pick opens on a foe
+                confirmed = True
+            elif expired():
+                raise ActionError(f"the game did not take {name} for {who}; the screenshot shows what is up")
+            else:
+                time.sleep(MENU_TAP_DELAY)
+        partner = next((b for b in battle.get("battlers") or () if b.get("battler") == 2 - asked), {})
+        if asked == 0 and not partner.get("absent"):
+            return (f"{who} will use {name} when the turn starts. Now the game asks what "
+                    f"{partner.get('nickname') or 'your other Pokemon'} does")
         return f"attacking with {name} (move slot {slot + 1})"
 
     @staticmethod

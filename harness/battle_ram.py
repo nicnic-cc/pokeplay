@@ -130,6 +130,29 @@ def safariBattle(client) -> bool:
     return bool(client.peek(BATTLE_TYPE_FLAGS, 1)[0] & BATTLE_TYPE_SAFARI)
 
 
+# Double battles (pokefirered battle_main.c, battle_controller_player.c). Our battlers are 0 (left) and 2 (right).
+BATTLE_TYPE_DOUBLE = 0x01
+# gBattleCommunication: each battler's input state while the game collects the turn. 3 and up: its choice is taken.
+BATTLE_INPUT, INPUT_TAKEN = 0x02023E82, 3
+# gBattlerControllerFuncs (IWRAM, u32 per battler) and the player's target pick, measured on LeafGreen v1.1:
+# 0x14 above FireRed's symbol (HandleInputChooseAction 0x0802E44D, HandleInputChooseMove 0x0802EA25 read the same way).
+BATTLER_FUNCS, CHOOSE_TARGET = 0x03004FE0, 0x0802E689
+
+
+def doubleBattle(client) -> bool:
+    """Whether the battle on screen is a double. gBattleTypeFlags outlives its battle: ask only in one."""
+    return bool(client.peek(BATTLE_TYPE_FLAGS, 1)[0] & BATTLE_TYPE_DOUBLE)
+
+
+def choiceTaken(client, battler: int) -> bool:
+    return client.peek(BATTLE_INPUT + battler, 1)[0] >= INPUT_TAKEN
+
+
+def choosingTarget(client, battler: int) -> bool:
+    """The target pick a single-target move opens in a double, after its A: a cursor over the battlers, A confirms."""
+    return int.from_bytes(client.peek(BATTLER_FUNCS + 4 * battler, 4), "little") == CHOOSE_TARGET
+
+
 # SaveBlock2's pokedex.owned and .seen (pokefirered include/global.h): a bit per national dex number. Owned is set by
 # a catch, gift, trade or evolution and never cleared, so a Pokemon in the PC counts, which the party alone missed.
 # Measured 2026-10-30: route3 reads 12 seen, 2 owned, as the game's POKéDEX screen does.

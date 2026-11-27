@@ -301,7 +301,14 @@ local TASK_ACTIVE_OFS  = 0x04
 local TASK_DATA_OFS    = 0x08
 local RAM_BATTLE_MONS    = 0x02023BE4  -- gBattleMons: active battlers' live data
 local BATTLE_MON_SIZE    = 0x58        -- bytes per BattlePokemon struct
-                                       -- index 0 = player, 1 = opponent (singles)
+                                       -- 0 our left, 1 foe left, 2 our right, 3 foe right
+local RAM_BATTLE_TYPE_FLAGS     = 0x02022B4C  -- bit 0: a double battle
+local RAM_BATTLER_PARTY_INDEXES = 0x02023BCE  -- u16 per battler
+local RAM_ABSENT_BATTLERS       = 0x02023D70  -- bit n: battler n fainted with nobody to replace it
+-- gBattleCommunication: each battler's input state while the game collects the turn's actions.
+-- 0 to 2 while its menus are up, 3 and 4 once its choice is taken (pokefirered battle_main.c).
+local RAM_BATTLE_INPUT          = 0x02023E82
+local INPUT_TAKEN               = 3
 
 -- DMA-protected save block pointers (read these to get the actual base)
 local PTR_SAVEBLOCK1     = 0x03005008  -- Map/party/items/flags
@@ -793,6 +800,17 @@ local function readBattleMon(idx)
     }
 end
 
+--- Which of our battlers the game asks for a choice: 0, or 2 once 0's is taken (or 0 has fainted for good).
+local function askedBattler(absent)
+    local function gone(b) return ((absent >> b) & 1) == 1 end
+    if gone(2) then return 0 end
+    if gone(0) then return 2 end
+    if emu:read8(RAM_BATTLE_INPUT + 0) >= INPUT_TAKEN and emu:read8(RAM_BATTLE_INPUT + 2) < INPUT_TAKEN then
+        return 2
+    end
+    return 0
+end
+
 --- Read the full enemy party (trainer's whole team, or the one wild mon).
 --- Same 100-byte encrypted format as the player's party, so readPokemon
 --- works unchanged. The game zeroes gEnemyParty at battle start, so unused
@@ -1120,6 +1138,23 @@ local function handleGameState()
             player_active = readBattleMon(0),
             enemy_active  = readBattleMon(1),
         }
+        if (emu:read32(RAM_BATTLE_TYPE_FLAGS) & 1) == 1 then
+            -- player_active follows the Pokemon the game asks about, so every one-Pokemon command acts for it
+            local absent = emu:read8(RAM_ABSENT_BATTLERS)
+            local asked = askedBattler(absent)
+            local battlers = {}
+            for i = 0, 3 do
+                local mon = readBattleMon(i) or {}
+                mon.battler     = i
+                mon.party_index = emu:read16(RAM_BATTLER_PARTY_INDEXES + i * 2)
+                mon.absent      = ((absent >> i) & 1) == 1
+                battlers[i + 1] = mon
+            end
+            battle.double        = true
+            battle.asking        = asked
+            battle.battlers      = battlers
+            battle.player_active = readBattleMon(asked)
+        end
     end
 
     -- ---- Assemble State ----
