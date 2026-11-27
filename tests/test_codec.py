@@ -7,7 +7,7 @@ Runs against a test box's emulator: deploy/test-box.sh run tests/test_codec.py
 import sys
 
 sys.path.insert(0, "/app/mGBA")
-from mgba_client import MGBAClient, gen3_decode_text, gen3_encode
+from mgba_client import MGBAClient, gen3_decode, gen3_decode_text, gen3_encode
 
 ROM = 0x08000000
 
@@ -15,6 +15,11 @@ ROM = 0x08000000
 def test_letters_encode_as_letters_not_symbols():
     """0xB5/0xB6/0xB9 are ♂, ♀ and ×, which decode to M, F, x; encoding those letters must not pick them."""
     assert gen3_encode("MFx") == bytes([0xC7, 0xC0, 0xEC])
+
+
+def test_an_ampersand_in_a_trainer_name_is_not_a_question_mark():
+    """A name like LIL & IAN: 0x2D decoded as "?", so it read as a question."""
+    assert gen3_decode(bytes([0xC6, 0x00, 0x2D, 0x00, 0xC8, 0xFF])) == "L & N"
 
 
 def test_control_code_arguments_print_nothing():
