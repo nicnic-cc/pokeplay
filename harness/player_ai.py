@@ -752,7 +752,7 @@ class PlayerAI:
         self._menuTurns = 0         # observations in a row on a full screen over the map
         self._failNote = ""         # _recordMove: this turn's command has failed here before
         self._nurseHeals = None     # _readHeals: the game's count at the last observation, None until one is read
-        # Set after a `use`, checked on the next observation: the battle cursor
+        # Set after a `use`, per battler, checked on the next observation: the battle cursor
         # trick is the one assumption in here the game could still surprise us
         # on, so it gets verified against the PP that actually moved.
         self._pendingMove = None
@@ -1911,27 +1911,33 @@ class PlayerAI:
         cursor was somewhere we didn't expect and the model deserves to be told
         rather than left wondering why it never used Ember.
         """
-        pending, self._pendingMove = self._pendingMove, None
-        if not pending or not inBattle:
+        pendings, self._pendingMove = self._pendingMove, None
+        if not pendings or not inBattle:
             return ""
 
         battle = state.get("battle") or {}
-        active = battle.get("player_active") or {}
-        if active.get("species") != pending["species"]:
-            return ""
-        current = {m["name"]: m["pp"] for m in active.get("moves", [])}
-        if pending["name"] not in current:
-            return ""
-
-        spent = [name for name, pp in current.items()
-                 if pp < pending["pp"].get(name, pp)]
-        if not spent:
-            return ""     # the turn hasn't resolved yet; nothing to judge
-        if pending["name"] in spent:
-            return ""
-        return (f"the game used {spent[0]}, not {pending['name']} - the battle "
-                f"menu cursor was not where the harness expected. Re-check the "
-                f"move list before attacking again.")
+        kept, said = {}, []
+        for battler, pending in pendings.items():
+            active = next((b for b in battle.get("battlers") or () if b.get("battler") == battler),
+                          battle.get("player_active") or {})
+            if active.get("species") != pending["species"]:
+                continue
+            current = {m["name"]: m["pp"] for m in active.get("moves", [])}
+            if pending["name"] not in current:
+                continue
+            spent = [name for name, pp in current.items()
+                     if pp < pending["pp"].get(name, pp)]
+            if not spent:
+                if battle.get("double"):
+                    kept[battler] = pending  # the first of a double's choices spends its PP after the partner's
+                continue     # the turn hasn't resolved yet; nothing to judge
+            if pending["name"] in spent:
+                continue
+            said.append(f"the game used {spent[0]}, not {pending['name']} - the battle "
+                        f"menu cursor was not where the harness expected. Re-check the "
+                        f"move list before attacking again.")
+        self._pendingMove = kept or None
+        return " ".join(said)
 
     # ---- one turn ---------------------------------------------------------
 
@@ -2013,14 +2019,15 @@ class PlayerAI:
             if verb == "use" and obs.inBattle:
                 # Snapshot the PP before the taps so _checkPendingMove has a
                 # baseline to compare against next turn.
-                active = (obs.state.get("battle") or {}).get("player_active") or {}
+                battle = obs.state.get("battle") or {}
+                active = battle.get("player_active") or {}
                 hit = _bestMatch(" ".join(args), obs.moveSlots) if args else None
                 if hit is not None:
-                    self._pendingMove = {
+                    self._pendingMove = {**(self._pendingMove or {}), battle.get("asking", 0): {
                         "name": hit[0],
                         "species": active.get("species"),
                         "pp": {m["name"]: m["pp"] for m in active.get("moves", [])},
-                    }
+                    }}
             outcome = self.actions.execute(verb, args)
             # Same arrangement for `forget`: the action knows which move it
             # aimed at, and next turn checks the party rather than trusting it.
