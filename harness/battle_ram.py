@@ -99,9 +99,9 @@ BATTLER_PARTY_INDEX = 0x02023BCE
 # GAME_STATE's status leaves out (pokefirered include/constants/battle.h).
 BATTLER_STATUS2 = 0x02023BE4 + 0x50
 STATUS2_CONFUSION, STATUS2_INFATUATION = 0x7, 0xF0000
-# gStatuses3, u32 per battler (the foe is battler 1): Leech Seed is a volatile status kept here, not in the party's status byte.
-FOE_STATUS3, STATUS3_LEECHSEED = 0x02023DFC + 4, 0x4
-FOE_STATUS2 = BATTLER_STATUS2 + 0x58  # gBattleMons is 0x58 a battler
+# gStatuses3, u32 per battler (a single's foe is battler 1): Leech Seed is a volatile status kept here, not in the party's status byte.
+STATUSES3, STATUS3_LEECHSEED = 0x02023DFC, 0x4
+BATTLER_SIZE = 0x58  # gBattleMons
 
 
 # gPartyMenu.action (LeafGreen v1.1, measured): PARTY_ACTION_SEND_OUT on the party menu a faint or
@@ -137,6 +137,9 @@ BATTLE_INPUT, INPUT_TAKEN = 0x02023E82, 3
 # gBattlerControllerFuncs (IWRAM, u32 per battler) and the player's target pick, measured on LeafGreen v1.1:
 # 0x14 above FireRed's symbol (HandleInputChooseAction 0x0802E44D, HandleInputChooseMove 0x0802EA25 read the same way).
 BATTLER_FUNCS, CHOOSE_TARGET = 0x03004FE0, 0x0802E689
+# gMultiUsePlayerCursor (IWRAM): the battler the target pick is on. 0xFF on the move list, 1 as the pick opened.
+# Right steps to the next battler in the order 0, 2, 3, 1, wrapping and skipping the one choosing.
+TARGET_CURSOR = 0x03004FF4
 
 
 def doubleBattle(client) -> bool:
@@ -151,6 +154,10 @@ def choiceTaken(client, battler: int) -> bool:
 def choosingTarget(client, battler: int) -> bool:
     """The target pick a single-target move opens in a double, after its A: a cursor over the battlers, A confirms."""
     return int.from_bytes(client.peek(BATTLER_FUNCS + 4 * battler, 4), "little") == CHOOSE_TARGET
+
+
+def targetCursor(client) -> int:
+    return client.peek(TARGET_CURSOR, 1)[0]
 
 
 # SaveBlock2's pokedex.owned and .seen (pokefirered include/global.h): a bit per national dex number. Owned is set by
@@ -504,9 +511,9 @@ def medicineNeed(effect: bytes) -> str:
     return " or ".join(needs)
 
 
-def foeSeeded(client) -> bool:
-    return bool(int.from_bytes(client.peek(FOE_STATUS3, 4), "little") & STATUS3_LEECHSEED)
+def foeSeeded(client, battler: int = 1) -> bool:
+    return bool(int.from_bytes(client.peek(STATUSES3 + 4 * battler, 4), "little") & STATUS3_LEECHSEED)
 
 
-def foeConfused(client) -> bool:
-    return bool(int.from_bytes(client.peek(FOE_STATUS2, 4), "little") & STATUS2_CONFUSION)
+def foeConfused(client, battler: int = 1) -> bool:
+    return bool(int.from_bytes(client.peek(BATTLER_STATUS2 + BATTLER_SIZE * battler, 4), "little") & STATUS2_CONFUSION)

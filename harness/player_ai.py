@@ -210,6 +210,7 @@ from commands import (
     parseCommand,
 )
 from damage_calc import GameData, Pokemon
+from doubles import battlers, bestTargets, picks, printDouble
 from heal import (
     HEAL_HP_FRACTION,  # noqa: F401
     HEAL_PP_FRACTION,
@@ -246,6 +247,7 @@ from matching import (
     _spans,  # noqa: F401
     _tokens,  # noqa: F401
     friendlyMapName,
+    splitAim,
 )
 from matchup import (
     ELITE_CHAIN,
@@ -929,14 +931,18 @@ class PlayerAI:
             obs.fix = self.nav.tracker.locateFromState(self.nav._positionState())
             # The battle table is skipped while a learn prompt is up - see
             # render() - but who we are fighting is still worth knowing.
+            battle = state.get("battle") or {}
+            obs.doubleField = battlers(battle) if battle.get("double") else []
             if obs.learn is None and not obs.safariBattle:
                 self._fillBattle(obs, state)
             pages, shown = battlePages(self.client)
             message = pages[shown] if shown is not None else ""
             obs.battleMessage = "" if message.startswith("What will") else message
-            enemy = (state.get("battle") or {}).get("enemy_active") or {}
+            enemy = battle.get("enemy_active") or {}
             obs.foeSpecies = str(enemy.get("species") or "")
             obs.foeFainted = bool(enemy) and int(enemy.get("hp") or 0) <= 0
+            if obs.doubleField:
+                obs.foeFainted = not any(b.alive and not b.ours for b in obs.doubleField)
             # Only ever used to *withhold* catching advice, so a one-Pokemon
             # trainer reading as wild is the harmless direction to be wrong in:
             # the ball fails once and the model learns what it is fighting.
@@ -1722,15 +1728,15 @@ class PlayerAI:
         held = [mon.get("species", "") for mon in state.get("party") or []] + list(ownedSpecies(self.client).values())
         return bool(want) and any(_norm(name) == want for name in held)
 
-    def _statusWarnings(self, foe: Pokemon, names: list) -> tuple:
+    def _statusWarnings(self, foe: Pokemon, names: list, battler: int = 1) -> tuple:
         """A status move fails on a foe that has a status already or is of a type the status cannot touch: the game says
-        "But it failed" or "It doesn't affect" only after the turn is spent."""
+        "But it failed" or "It doesn't affect" only after the turn is spent. `battler`: which foe, 1 or a double's 3."""
         if self.moveBook is None:
             return ()
         who = foe.species or "the foe"
         held = {
-            EFFECT_CONFUSE: "confused" if foeConfused(self.client) else "",
-            EFFECT_LEECH_SEED: "seeded" if foeSeeded(self.client) else "",
+            EFFECT_CONFUSE: "confused" if foeConfused(self.client, battler) else "",
+            EFFECT_LEECH_SEED: "seeded" if foeSeeded(self.client, battler) else "",
         }
         major = STATUS_WORDS.get(foe.status, "")
         found = []
@@ -1746,7 +1752,42 @@ class PlayerAI:
                 found.append(f"{name} will fail: {who} is {reason}.")
         return tuple(found)
 
+    def _fillDouble(self, obs: Observation, state: dict):
+        """Both sides of a double, the asked Pokemon's moves, and a pick of a move and its target that counts the
+        partner's choice. No opener plan: it rates one foe at a time."""
+        battle = state.get("battle") or {}
+        obs.battleReport = _captureText(printDouble, self.battle, battle)
+        me = next((b for b in obs.doubleField if b.battler == int(battle.get("asking") or 0)), None)
+        if me is None or not me.alive:
+            return
+        names = move_names(me.raw)
+        obs.moveSlots = [(name, i) for i, name in enumerate(names)]
+        obs.statusWarnings = tuple(w for foe in obs.doubleField if foe.alive and not foe.ours and foe.mon
+                                   for w in self._statusWarnings(foe.mon, names, foe.battler))
+        partner = next((b for b in obs.doubleField if b.ours and b.battler != me.battler), None)
+        found = picks(self.battle, me, obs.doubleField, partner)
+        obs.doubleTargets = bestTargets(found)
+        pp = {m["name"]: int(m.get("pp") or 0) for m in me.raw.get("moves") or []}
+        if found and found[0].value > 0:
+            best = found[0]
+            aim = f" on {best.target.name.lower()}" if best.target is not None else ""
+            after = (f", after {partner.name}'s {partner.raw['chosen_move']}"
+                     if partner is not None and partner.raw.get("chosen_move") else "")
+            kos = f", and should knock out {best.kos}" if best.kos else ""
+            obs.recommendation = (
+                f"CALCULATOR'S PICK: `use {best.move.lower()}{aim}` - about {best.value:.0f} damage lands on foes "
+                f"still standing{after}{kos}. You do not have to take this advice, but you need a reason not to.")
+        elif pp and all(v <= 0 for v in pp.values()):
+            obs.recommendation = (
+                f"CALCULATOR'S PICK: Struggle - every move of {me.name} is out of PP. `use` with any move name "
+                f"picks FIGHT and the game struggles at a random foe; it hurts {me.name} by a quarter of the damage.")
+        else:
+            obs.recommendation = f"CALCULATOR'S PICK: none of {me.name}'s usable moves damages a foe still standing."
+
     def _fillBattle(self, obs: Observation, state: dict):
+        if obs.doubleField:
+            self._fillDouble(obs, state)
+            return
         snap = Snapshot.capture(cast(MGBAClient, _CachedState(state)))
         obs.battleReport = _captureText(print_matchup, self.battle, snap)
         you, foe = snap.you, snap.foe
@@ -1803,7 +1844,7 @@ class PlayerAI:
 
     def _countTry(self, result: str):
         """One more use of the move a `use` result names, on the foe the report showed: _openerPlan's tries."""
-        if (hit := _ATTACKING.match(result or "")) and self._foeKey is not None:
+        if (hit := _ATTACKING.search(result or "")) and self._foeKey is not None:
             key = (self._foeKey, hit.group(1))
             self._openerTries[key] = self._openerTries.get(key, 0) + 1
 
@@ -2021,7 +2062,8 @@ class PlayerAI:
                 # baseline to compare against next turn.
                 battle = obs.state.get("battle") or {}
                 active = battle.get("player_active") or {}
-                hit = _bestMatch(" ".join(args), obs.moveSlots) if args else None
+                words, _aim = splitAim(args)
+                hit = _bestMatch(" ".join(words), obs.moveSlots) if words else None
                 if hit is not None:
                     self._pendingMove = {**(self._pendingMove or {}), battle.get("asking", 0): {
                         "name": hit[0],

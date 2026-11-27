@@ -66,6 +66,7 @@ from battle_ram import (
     seenSpecies,
     sendOutMenu,
     slotOut,
+    targetCursor,
 )
 from commands import (
     COMMANDS,
@@ -75,6 +76,7 @@ from commands import (
     ActionError,
     _isPlaceholder,
 )
+from doubles import TARGET_SELECTED, moveTarget
 from gametime import FPS
 from matching import (
     LOOSE_MATCH,
@@ -87,6 +89,7 @@ from matching import (
     _sharingAWord,
     _tokens,
     friendlyMapName,
+    splitAim,
 )
 from matchup import (
     assess,
@@ -161,6 +164,7 @@ BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 MOVE_LIST_WAIT = 2.0  # cap for an ETHER's move list to open after the Pokemon is picked
 EVOLVE_WAIT = 40.0  # game seconds from the stone's A to the bag again: the item animation, the scene and its pages (a guess)
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
+TARGET_STEPS = 3  # right presses that visit every other battler in a double's target pick
 CHOICE_WAIT = 3.0  # a double's move is taken within this of its last A, the target pick's included (a guess)
 # The commands that go somewhere else than the grass: a weak member trained in the lead is put back before them.
 LEAVES_TRAINING = ("goto", "talk", "examine", "heal", "catch", "collect", "move")
@@ -1500,6 +1504,7 @@ class Actions:
                     "of the damage it does. PP comes back at a Pokemon Center, "
                     "or from an ETHER or ELIXIR item")
         names = ", ".join(m for m, _i in obs.moveSlots)
+        args, aimWords = splitAim(args)
         if not args:
             raise ActionError(f"use needs a move: {names}")
         if all(a.isdigit() for a in args):
@@ -1523,6 +1528,7 @@ class Actions:
         if pp.get(name, 1) <= 0:
             raise ActionError(f"{name} is out of PP - the game will not let you "
                               f"pick it. Still usable: {', '.join(left)}")
+        want, aimNote = self._aim(obs, name, aimWords)
 
         self._chooseAction(ACTION_FIGHT)
         self._resetCursor()          # the move cursor remembers last turn too
@@ -1530,28 +1536,65 @@ class Actions:
         self._menuTap("A")
         battle = obs.state.get("battle") or {}
         if battle.get("double"):
-            return self._doubleChoice(battle, name, slot)
+            return self._doubleChoice(battle, name, slot, want) + aimNote
         return f"attacking with {name} (move slot {slot + 1})"
 
-    def _doubleChoice(self, battle: dict, name: str, slot: int) -> str:
-        """A double takes a move only once its target pick, if one opens, is confirmed, and the first of ours to
-        choose starts no round: the game asks the partner next. Saying "attacking" then kept a stuck one 950 turns."""
+    def _aim(self, obs, name: str, words: list) -> tuple[int | None, str]:
+        """The battler a double's one-target move goes at: the one named, else the calculator's. Refused before any
+        tap when the name fits nobody on the field, or two of the same name, which left and right tell apart."""
+        if not obs.doubleField:
+            return None, ""
+        if moveTarget(name) != TARGET_SELECTED:
+            return None, f" ({name} needs no target, so `on` changes nothing)" if words else ""
+        if not words:
+            return obs.doubleTargets.get(name.upper()), ""
+        asked = int((obs.state.get("battle") or {}).get("asking") or 0)
+        others = [b for b in obs.doubleField if b.alive and b.battler != asked]
+        said = " ".join(words).lower()
+        named = [b for b in others if said in (b.name.lower(), str(b.raw.get("species") or "").lower())]
+        if said in ("left", "right"):
+            named = [b for b in others if not b.ours and b.side == said]
+        elif said in ("ally", "partner"):
+            named = [b for b in others if b.ours]
+        elif not named:
+            hit = _bestMatch(said, [(b.name, b) for b in others] + [(str(b.raw.get("species")), b) for b in others])
+            named = [hit[1]] if hit else []
+        if len(named) != 1:
+            who = ", ".join(f"{b.name} on the {b.side}" + (" (yours)" if b.ours else "") for b in others)
+            why = "fits more than one: say left or right" if named else "fits nobody standing"
+            raise ActionError(f"`on {said}` {why}. On the field: {who}; {NOTHING_USED}")
+        return named[0].battler, ""
+
+    def _doubleChoice(self, battle: dict, name: str, slot: int, want: int | None) -> str:
+        """A double takes a move only once its target pick, if one opens, is on `want` and confirmed. The first of
+        ours to choose starts no round: the game asks the partner next. Saying "attacking" then kept a stuck one 950
+        turns. The pick's cursor is read back after each step, never counted."""
         asked = battle.get("asking", 0)
         who = (battle.get("player_active") or {}).get("nickname") or "your Pokemon"
         expired, confirmed = self._gameDeadline(CHOICE_WAIT), False
         while not choiceTaken(self.client, asked):
             if not confirmed and choosingTarget(self.client, asked):
-                self._menuTap("A")  # the pick opens on a foe
+                for _ in range(TARGET_STEPS):
+                    if want is None or targetCursor(self.client) == want:
+                        break
+                    self._menuTap("RIGHT")
+                if want is not None and targetCursor(self.client) != want:
+                    self._menuTap("B")  # back to the move list: the next command starts clean
+                    raise ActionError(f"the target pick would not reach the one asked for; {NOTHING_USED}")
+                self._menuTap("A")
                 confirmed = True
             elif expired():
                 raise ActionError(f"the game did not take {name} for {who}; the screenshot shows what is up")
             else:
                 time.sleep(MENU_TAP_DELAY)
-        partner = next((b for b in battle.get("battlers") or () if b.get("battler") == 2 - asked), {})
+        field = {int(b.get("battler", -1)): b for b in battle.get("battlers") or ()}
+        aimed = field.get(want if want is not None else -1, {}).get("nickname")
+        on = f" on {aimed}" if aimed and confirmed else ""
+        partner = field.get(2 - asked, {})
         if asked == 0 and not partner.get("absent"):
-            return (f"{who} will use {name} when the turn starts. Now the game asks what "
+            return (f"{who} will use {name}{on} when the turn starts. Now the game asks what "
                     f"{partner.get('nickname') or 'your other Pokemon'} does")
-        return f"attacking with {name} (move slot {slot + 1})"
+        return f"{who} is attacking with {name} (move slot {slot + 1}){on}"  # the history tells the two apart
 
     @staticmethod
     def _movePP(state: dict) -> dict:

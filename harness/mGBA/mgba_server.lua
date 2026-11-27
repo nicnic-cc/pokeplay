@@ -309,6 +309,10 @@ local RAM_ABSENT_BATTLERS       = 0x02023D70  -- bit n: battler n fainted with n
 -- 0 to 2 while its menus are up, 3 and 4 once its choice is taken (pokefirered battle_main.c).
 local RAM_BATTLE_INPUT          = 0x02023E82
 local INPUT_TAKEN               = 3
+local RAM_CHOSEN_MOVES          = 0x02023DC4  -- gChosenMoveByBattler, u16 per battler
+-- gBattleStruct is a pointer; its moveTarget[4] sits at +0x0C (measured: battler 0's default pick read 1)
+local PTR_BATTLE_STRUCT         = 0x02023FE8
+local BATTLE_STRUCT_MOVE_TARGET = 0x0C
 
 -- DMA-protected save block pointers (read these to get the actual base)
 local PTR_SAVEBLOCK1     = 0x03005008  -- Map/party/items/flags
@@ -1148,6 +1152,10 @@ local function handleGameState()
                 mon.battler     = i
                 mon.party_index = emu:read16(RAM_BATTLER_PARTY_INDEXES + i * 2)
                 mon.absent      = ((absent >> i) & 1) == 1
+                if i % 2 == 0 and emu:read8(RAM_BATTLE_INPUT + i) >= INPUT_TAKEN then
+                    mon.chosen_move   = getMoveName(emu:read16(RAM_CHOSEN_MOVES + i * 2))
+                    mon.chosen_target = emu:read8(emu:read32(PTR_BATTLE_STRUCT) + BATTLE_STRUCT_MOVE_TARGET + i)
+                end
                 battlers[i + 1] = mon
             end
             battle.double        = true
