@@ -98,7 +98,7 @@ from dataclasses import dataclass
 from dataclasses import field as dc_field
 from datetime import datetime
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import notes as notebook
 import rommaps
@@ -253,8 +253,8 @@ class Context:
         self.party = self.state.get("party", []) or []
         self.flags = self.state.get("flags", {}) or {}
         self._trainerReady = trainerReady
-        self._setFlags = setFlags if setFlags is not None else self.state.get("set_flags", _noSetFlags)
-        self._vars = setVars if setVars is not None else self.state.get("vars", _noVars)
+        self._setFlags: Any = setFlags if setFlags is not None else self.state.get("set_flags", _noSetFlags)
+        self._vars: Any = setVars if setVars is not None else self.state.get("vars", _noVars)
         self._dexCaught = dexCaught
 
     def _setIds(self) -> set | None:

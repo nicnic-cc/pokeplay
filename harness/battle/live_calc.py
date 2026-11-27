@@ -384,6 +384,7 @@ def print_matchup(session: Session, snap: Snapshot):
     if not snap.ready:
         print("In battle, but the battler structs are not populated yet.")
         return
+    assert snap.you and snap.foe  # what `ready` checks, which pyright cannot see through
 
     you, foe = snap.you, snap.foe
     assert you is not None and foe is not None
@@ -442,6 +443,7 @@ def print_detail(session: Session, snap: Snapshot, index_or_name: str):
     if not snap.ready:
         print("Not in a battle with both battlers loaded.")
         return
+    assert snap.you and snap.foe  # what `ready` checks, which pyright cannot see through
     names = move_names(snap.you_raw)
     rows = build_rows(session, snap.you, snap.foe, names, snap.you_raw)
 
@@ -524,7 +526,7 @@ def check_damage(session: Session, prev: Snapshot, curr: Snapshot) -> list[str]:
         ("YOU", prev.you, curr.you, prev.foe, move_names(prev.foe_raw), prev.foe_raw),
     )
     for label, before, after, attacker, names, raw_mon in pairs:
-        if before is None or after is None:
+        if before is None or after is None or attacker is None:
             continue
         delta = before.current_hp - after.current_hp
         if delta == 0:
@@ -649,6 +651,7 @@ def cmd_calc(session: Session, snap: Snapshot, name: str, incoming: bool):
     if not snap.ready:
         print("Not in a battle with both battlers loaded.")
         return
+    assert snap.you and snap.foe  # what `ready` checks, which pyright cannot see through
     move = session.resolve(name)
     if move is None:
         print(f"Unknown move: {name}")
@@ -663,6 +666,7 @@ def cmd_hp(snap: Snapshot, args: list[str]):
     if len(args) < 2 or not snap.ready:
         print("Usage: hp <you|foe> <value>   (requires an active battle)")
         return
+    assert snap.you and snap.foe  # what `ready` checks, which pyright cannot see through
     target = snap.you if args[0].lower().startswith("y") else snap.foe
     try:
         target.current_hp = max(0, min(target.max_hp, int(args[1])))
@@ -737,7 +741,7 @@ def repl(session: Session, client: MGBAClient):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("mode", nargs="?", choices=("repl", "watch"), default="repl")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=54321)
