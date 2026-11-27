@@ -42,7 +42,7 @@ def _flag(name: str) -> int:
 @pytest.mark.parametrize("setFlags, current", [
     ([], "beat-lorelei"),  # the loss cleared every room flag
     ([_flag("FLAG_DEFEATED_LORELEI")], "beat-bruno"),  # Lorelei beaten again since
-    ([_flag("FLAG_SYS_GAME_CLEAR")], "beat-agatha"),  # past the game, nothing pulls it back
+    ([_flag("FLAG_SYS_GAME_CLEAR")], None),  # past the game, the League is behind you even with its flags cleared
     (None, "beat-agatha"),  # flags unreadable: no undo can be told from that
 ])
 def test_a_loss_puts_the_objective_back_on_the_first_member_not_beaten_again(tmp_path, setFlags, current):

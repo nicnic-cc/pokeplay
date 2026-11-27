@@ -549,6 +549,7 @@
       "trainer": "champion",
       "completion": "the game records that you beat the Champion",
       "done": { "any": [{ "flag": "FLAG_DEFEATED_CHAMP" }, { "map": "1-80-PokemonLeague_HallOfFame" }] },
+      "reopens": true,
       "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
     },
     {
