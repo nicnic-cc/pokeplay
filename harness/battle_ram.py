@@ -311,6 +311,7 @@ def partyMenuLine(menu: dict) -> str:
 BATTLE_SCRIPT_AT = 0x02023D74
 CHANGE_QUESTION = bytes([0x10, 0x1A, 0x01])  # printstring 282
 YESNOBOX, OPEN_PARTY_SCREEN, PARTY_SCREEN_OPTIONAL = 0x67, 0x50, 0x80
+YESNO_WAITS = (YESNOBOX, 0x5A, 0x5B)  # + yesnoboxlearnmove, yesnoboxstoplearningmove: each waits on its own opcode
 
 
 def changeOffer(client, menu: str | None) -> str:
@@ -332,6 +333,15 @@ def changeOffer(client, menu: str | None) -> str:
     return ""
 
 
+def yesNoWaiting(client) -> bool:
+    """The battle script waits on a yes/no box. A page ending in "?" is no proof: a trainer's line can end in one."""
+    try:
+        at = int.from_bytes(client.peek(BATTLE_SCRIPT_AT, 4), "little")
+        return 0x08000000 <= at < 0x0A000000 and client.peek(at, 1)[0] in YESNO_WAITS
+    except (MGBAError, ValueError, IndexError):
+        return False
+
+
 def nextFoe(client) -> str:
     """The Pokemon a trainer is about to send out, from its "<trainer> is about to use <next>." page."""
     pages, _ = battlePages(client)
@@ -340,13 +350,13 @@ def nextFoe(client) -> str:
 
 
 def battleChoice(client) -> dict:
-    """A battle's YES/NO: up once its page asks (ends in "?") and has printed. Its cursor is not sMenu's.
+    """A battle's YES/NO: up once the script waits on its box and the page has printed. Its cursor is not sMenu's.
 
     The page outlives its answer: the party menu that YES opens is drawn over the same question."""
     if battleMenu(client.screen().get("callback2")) != "":
         return {"open": False, "choice": None}
-    pages, shown = battlePages(client)
-    if shown is None or not pages[shown].endswith("?") or client.peek(dialog.PRINTER_IDLE, 1)[0]:
+    _, shown = battlePages(client)
+    if shown is None or not yesNoWaiting(client) or client.peek(dialog.PRINTER_IDLE, 1)[0]:
         return {"open": False, "choice": None}
     cursor = client.peek(BATTLE_YES_NO, 1)[0]
     return {"open": True, "choice": ("yes", "no")[cursor] if cursor < 2 else None}

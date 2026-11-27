@@ -67,6 +67,7 @@ from battle_ram import (
     sendOutMenu,
     slotOut,
     targetCursor,
+    yesNoWaiting,
 )
 from commands import (
     COMMANDS,
@@ -399,9 +400,9 @@ class Actions:
                     break
                 time.sleep(MENU_TAP_DELAY)
             pages, shown = battlePages(self.client)
-            if menu == "" and shown is not None and pages[shown].endswith("?"):
+            if menu == "" and shown is not None and yesNoWaiting(self.client):
                 raise ActionError(f'the battle is asking "{pages[shown]}" - answer that first; {NOTHING_USED}')
-            if menu == "" and shown is not None and self._messageWaits(pages, shown):
+            if menu == "" and shown is not None and self._messageWaits(shown):
                 if not (pages[shown] and self._pagePrinted()) and not moving():
                     continue  # the moment right after a tap, or the page still printing
                 if self.autoPresses >= AUTO_A_PRESSES or not pages[shown]:
@@ -477,12 +478,11 @@ class Actions:
         end = raw.find(BATTLE_TEXT_END)
         return 0 < at <= len(raw) and (0 <= end <= at or raw[at - 1] == PAGE_BREAK)
 
-    @staticmethod
-    def _messageWaits(pages: list[str], shown: int | None) -> bool:
-        """A battle message waits for A: its page is up and asks nothing (a YES/NO question ends in "?").
+    def _messageWaits(self, shown: int | None) -> bool:
+        """A battle message waits for A: its page is up and the script waits on no yes/no box.
 
         Takes the caller's read of battlePages: a second read could find a page the caller's `shown` does not index."""
-        return shown is not None and not pages[shown].endswith("?")
+        return shown is not None and not yesNoWaiting(self.client)
 
     def _requireBattle(self):
         obs = self.observation
@@ -2683,8 +2683,8 @@ class Actions:
                 # a message is in the buffer a moment before the printer starts on it, and the report then sees no page
                 body = raw[:len(raw) if end < 0 else end]
                 if shown is not None and (PAGE_BREAK in body or body.endswith(PAUSE_UNTIL_PRESS)
-                                          or pages[-1].endswith("?")):
-                    if said.endswith("?") or self.autoPresses >= AUTO_A_PRESSES:
+                                          or yesNoWaiting(self.client)):
+                    if yesNoWaiting(self.client) or self.autoPresses >= AUTO_A_PRESSES:
                         break
                     if said and self._pagePrinted():  # empty: the moment right after a tap
                         self._turnPage()
