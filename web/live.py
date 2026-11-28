@@ -192,6 +192,11 @@ def dashState() -> dict:
             enemy = (s.get("battle") or {}).get("enemy_active") or {}
             # The RAM read has no wild/trainer flag; only a trainer brings more than one.
             state["battle"] = {"in_battle": True, "type": "trainer" if s.get("enemy_party_count", 0) > 1 else "battle", "enemy": enemy}
+            battle = s.get("battle") or {}
+            if battle.get("double"):
+                # battlers 1 and 3 are the foes; one that fainted for good is absent
+                state["battle"].update(type="double", foes=[b for b in battle.get("battlers") or ()
+                                                            if b.get("battler") in (1, 3) and not b.get("absent")])
         stateCache = (time.monotonic(), state)
         return state
 
