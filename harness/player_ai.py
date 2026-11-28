@@ -171,6 +171,7 @@ from battle_ram import (
     beyondSafariSteps,
     changeOffer,
     fieldOrderParty,
+    fieldSlots,
     foeConfused,
     foeSeeded,
     hasPokedex,
@@ -188,7 +189,7 @@ from battle_ram import (
     safariCounts,
     seenSpecies,
     sendOutMenu,
-    slotOut,
+    slotOut,  # noqa: F401 - tests import it from player_ai
 )
 from brain import (
     SYSTEM_PROMPT,  # noqa: F401
@@ -850,12 +851,12 @@ class PlayerAI:
         obs.sendOut = inBattle and sendOutMenu(self.client, battleMenu(screen.get("callback2")))
         if obs.sendOut:
             try:
-                out = slotOut(self.client)
+                out = fieldSlots(self.client, state)
             except (MGBAError, ValueError, IndexError):
-                out = -1  # a fainted one out is left off by its HP anyway
+                out = set()  # a fainted one out is left off by its HP anyway
             obs.sendOutAble = tuple(
                 f"{pk.get('nickname') or pk.get('species')} ({pk.get('species')}) {pk['hp']}/{pk.get('max_hp')}"
-                for i, pk in enumerate(state.get("party") or []) if i != out and pk.get("hp", 0) > 0)
+                for i, pk in enumerate(state.get("party") or []) if i not in out and pk.get("hp", 0) > 0)
         # The keyboard screen has its own callback2.
         obs.namingOpen = namingScreenOpen(screen)
         if obs.namingOpen:

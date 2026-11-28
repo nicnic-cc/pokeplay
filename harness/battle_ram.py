@@ -227,6 +227,14 @@ def slotOut(client) -> int:
     return int.from_bytes(client.peek(BATTLER_PARTY_INDEX, 2), "little")
 
 
+def fieldSlots(client, state: dict) -> set:
+    """Our party slots on the field: a double has the partner on battler 2 too, which the game refuses to send in."""
+    battle = state.get("battle") or {}
+    if battle.get("double"):
+        return {b.get("party_index") for b in battle.get("battlers") or () if b.get("battler") in (0, 2)}
+    return {slotOut(client)}
+
+
 def fieldOrderParty(client, state: dict, menu: str | None):
     """Put GAME_STATE's party back in the save's order: the party menu and its summary screen hold
     it in battle order while they are open (pokefirered UpdatePartyToBattleOrder)."""
