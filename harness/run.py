@@ -67,6 +67,8 @@ def parseArgs(argv=None):
     p = argparse.ArgumentParser(description="pokeplay play runner")
     p.add_argument("--model", required=True)
     p.add_argument("--ollama-host", required=True)
+    p.add_argument("--model-timeout", type=float, default=player_ai.Config.modelTimeout,
+                   help="seconds before an unanswered model call ends the run")
     p.add_argument("--delay", type=float, default=1.5)
     p.add_argument("--log", type=Path, default=Path("/data/run.jsonl"))
     p.add_argument("--memories", type=Path, default=Path("/data/memories.json"))
@@ -412,7 +414,8 @@ def main(argv=None) -> int:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), handlerFor(runner))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         runner.thread.start()
-        FeasibilityWorker(runner.inbox, Referee(cfg.model, ollamaHost=cfg.ollamaHost),
+        FeasibilityWorker(runner.inbox, Referee(cfg.model, ollamaHost=cfg.ollamaHost,
+                                                timeout=cfg.modelTimeout),
                           getSituationReport=lambda: player.lastReport).start()
         runner.thread.join()  # upstream's loop returns on /stop, a lost emulator or a refused model call
         server.shutdown()

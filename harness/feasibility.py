@@ -33,7 +33,7 @@ from pathlib import Path
 
 import httpx
 import ollama
-from brain import modelClient
+from brain import MODEL_TIMEOUT, modelClient
 from operator_inbox import OperatorInbox, OperatorRequest, Verdict
 
 HERE = Path(__file__).resolve().parent
@@ -119,9 +119,11 @@ class Referee:
     """One ollama call per request, judging it against the current game report."""
 
     def __init__(self, model: str, ollamaHost: str | None = None,
-                temperature: float = 0.7, numPredict: int = 150):
+                temperature: float = 0.7, numPredict: int = 150,
+                timeout: float = MODEL_TIMEOUT):
         self.model = model
-        self.client = modelClient(ollamaHost)
+        self.timeout = timeout
+        self.client = modelClient(ollamaHost, timeout)
         self.temperature = temperature
         self.numPredict = numPredict
 
@@ -137,7 +139,11 @@ class Referee:
                 options={"temperature": self.temperature,
                         "num_predict": self.numPredict},
             )["message"]
-        except (ollama.ResponseError, httpx.TimeoutException) as exc:
+        except httpx.TimeoutException:
+            print(f"  referee call gave up after {self.timeout}s; letting the request through")
+            return Verdict(accepted=True,
+                          reason=f"(feasibility check timed out after {self.timeout}s, letting it through)")
+        except ollama.ResponseError as exc:
             # A broken referee shouldn't block play. Default to letting the
             # request through rather than have it silently vanish - the
             # reason says why, so it's visible that this was a fallback.

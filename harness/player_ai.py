@@ -83,6 +83,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
 
 import dialog
 import follow
+import httpx
 import notes
 import npcs
 import offmap
@@ -192,6 +193,7 @@ from battle_ram import (
     slotOut,  # noqa: F401 - tests import it from player_ai
 )
 from brain import (
+    MODEL_TIMEOUT,
     SYSTEM_PROMPT,  # noqa: F401
     Brain,
 )
@@ -335,6 +337,7 @@ class Config:
 
     model: str = "gemma4:12b"
     ollamaHost: str | None = None       # None = ollama's own default
+    modelTimeout: float = MODEL_TIMEOUT   # seconds before an unanswered call ends the run
     mgbaHost: str = "127.0.0.1"
     mgbaPort: int = 54321
 
@@ -2156,6 +2159,8 @@ class PlayerAI:
                 except ollama.ResponseError as exc:
                     print(f"Ollama refused the request: {exc}")
                     break
+                except httpx.TimeoutException:
+                    break  # Brain._chat printed the give-up; exit 1 so start.sh restarts the runner
                 time.sleep(self.cfg.turnDelay)
         except KeyboardInterrupt:
             print("\nStopped.")
@@ -2292,7 +2297,8 @@ def runGui(player: PlayerAI, maxTurns: int | None):
                                   daemon=True)
     playThread.start()
 
-    referee = Referee(player.cfg.model, ollamaHost=player.cfg.ollamaHost)
+    referee = Referee(player.cfg.model, ollamaHost=player.cfg.ollamaHost,
+                      timeout=player.cfg.modelTimeout)
     worker = FeasibilityWorker(inbox, referee,
                                getSituationReport=lambda: player.lastReport)
     worker.start()
@@ -2312,6 +2318,7 @@ def buildConfig(args) -> Config:
     cfg = Config(model=args.model, ollamaHost=args.ollama_host,
                  mgbaHost=args.host, mgbaPort=args.port,
                  goal=args.goal or "", logPath=args.log)
+    cfg.modelTimeout = args.model_timeout
     cfg.sendImage = not args.no_image
     cfg.showDestinations = not args.no_places
     cfg.temperature = args.temperature
@@ -2336,6 +2343,8 @@ def main():
     parser.add_argument("--model", default=Config.model)
     parser.add_argument("--ollama-host", default=None,
                         help="e.g. http://192.168.1.20:11434")
+    parser.add_argument("--model-timeout", type=float, default=Config.modelTimeout,
+                        help="seconds before an unanswered model call ends the run")
     parser.add_argument("--host", default=Config.mgbaHost)
     parser.add_argument("--port", type=int, default=Config.mgbaPort)
     parser.add_argument("--goal", default=None,
