@@ -651,6 +651,61 @@
       "hint": "`goto Professor Oak`, then `talk` to him and `press a` through the text.",
       "completion": "your Pokedex is the National Pokedex",
       "done": { "flag": "FLAG_SYS_NATIONAL_DEX" }
+    },
+    {
+      "id": "hear-celios-request",
+      "title": "Talk to Celio on One Island",
+      "detail": "Celio's network machine can now take your National Pokedex, and he has a favor to ask. Sail to One Island and `talk` to Celio in the Pokemon Center: he asks you to find a gemstone on Mt. Ember. With the TRI-PASS you can sail from Vermilion City's harbor: the sailor there asks where to go.",
+      "hint": "`goto Vermilion City`, then `goto One Island Harbor`: the walk talks to the sailor and sails. In One Island, `goto One Island Pokemon Center 1F`, `talk` to Celio and `press a` through the text.",
+      "route": ["Vermilion City", "One Island Harbor", "One Island", "One Island Pokemon Center 1F"],
+      "completion": "Celio has asked you to find a gemstone on Mt. Ember",
+      "done": { "var": { "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F": 4 } }
+    },
+    {
+      "id": "get-hm06",
+      "title": "Get HM06 at the Ember Spa",
+      "detail": "Mt. Ember is the volcano at the north end of One Island. The road to it, Kindle Road, leaves the town to the north, with water to surf across, and passes a hot spring, the Ember Spa. The man who dug the spa gives HM06 to a visitor: `talk` to the people inside until one does.",
+      "hint": "`goto One Island Kindle Road`, then `goto One Island Kindle Road Ember Spa`. `talk` to the people inside and `press a` through the text.",
+      "route": ["One Island", "One Island Kindle Road", "One Island Kindle Road Ember Spa"],
+      "completion": "you have HM06",
+      "done": { "flag": "FLAG_GOT_HM06" }
+    },
+    {
+      "id": "teach-rock-smash",
+      "title": "Teach Rock Smash to one of your Pokemon",
+      "detail": "HM06 holds the move Rock Smash, which breaks cracked rocks. The caves under Mt. Ember are full of them. Teach it to a Pokemon in your party: the TEACH block says who should carry it.",
+      "hint": "`teach rock smash <party number or name>`, as the TEACH block suggests.",
+      "completion": "a Pokemon in your party knows ROCK SMASH",
+      "done": { "knows": "ROCK SMASH" },
+      "skip_if": { "flag": "FLAG_GOT_RUBY" }
+    },
+    {
+      "id": "beat-mt-ember-grunts",
+      "title": "Beat the two Team Rocket grunts on Mt. Ember",
+      "detail": "Two Team Rocket grunts are digging at the mouth of the cave in the mountain's side, and they stand in the way. Walk up Kindle Road to Mt. Ember's slope and `talk` to each: each wants a fight, and once both are beaten they leave. `heal` first if your party is hurt.",
+      "hint": "`goto Mt Ember Exterior`, then `goto` and `talk` to each grunt by the cave. `heal` at the One Island Pokemon Center between fights.",
+      "route": ["One Island Kindle Road", "Mt Ember Exterior"],
+      "completion": "both grunts are beaten",
+      "done": { "all": [{ "flag": "TRAINER_TEAM_ROCKET_GRUNT_43" }, { "flag": "TRAINER_TEAM_ROCKET_GRUNT_44" }] }
+    },
+    {
+      "id": "get-ruby",
+      "title": "Find the RUBY in the Ruby Path under Mt. Ember",
+      "detail": "The cave the grunts guarded is the Ruby Path, and the gemstone Celio wants lies on its lowest floor. Cracked rocks on the way are cleared with Rock Smash, and boulders are pushed with Strength. `talk` to the gem to pick it up.",
+      "hint": "`goto Mt Ember Ruby Path 1F`, then `goto` the next floor down when it shows in the list. `heal` if your party is hurt.",
+      "route": ["Mt Ember Exterior", "Mt Ember Ruby Path 1F", "Mt Ember Ruby Path B 1F", "Mt Ember Ruby Path B 2F",
+                "Mt Ember Ruby Path B 3F", "Mt Ember Ruby Path B 4F", "Mt Ember Ruby Path B 5F"],
+      "completion": "you have the RUBY",
+      "done": { "flag": "FLAG_GOT_RUBY" }
+    },
+    {
+      "id": "give-celio-ruby",
+      "title": "Give the RUBY to Celio",
+      "detail": "Take the RUBY back to Celio in One Island's Pokemon Center and `talk` to him. He puts it in his machine and, in thanks, trades your TRI-PASS for a RAINBOW PASS: the ferry then goes to the farther islands too.",
+      "hint": "`goto One Island Pokemon Center 1F`, `talk` to Celio and answer YES if he asks. `press a` through the text.",
+      "route": ["Mt Ember Exterior", "One Island Kindle Road", "One Island", "One Island Pokemon Center 1F"],
+      "completion": "Celio has given you the RAINBOW PASS",
+      "done": { "var": { "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F": 5 } }
     }
   ]
 }
