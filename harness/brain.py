@@ -18,10 +18,10 @@ if TYPE_CHECKING:
 MODEL_TIMEOUT = 300
 
 
-def modelClient(host: str | None) -> ollama.Client:
-    """An Ollama client that gives up after MODEL_TIMEOUT: ollama's default waits forever for a reply that never
-    comes. In PlayerAI.run the timeout ends the runner and deploy/start.sh restarts it, reloading the model."""
-    return ollama.Client(host=host or None, timeout=httpx.Timeout(MODEL_TIMEOUT, connect=10))
+def modelClient(host: str | None, timeout: float = MODEL_TIMEOUT) -> ollama.Client:
+    """An Ollama client that gives up after `timeout` seconds: ollama's default waits forever for a reply that
+    never comes. In PlayerAI.run the timeout ends the runner and deploy/start.sh restarts it, reloading the model."""
+    return ollama.Client(host=host or None, timeout=httpx.Timeout(timeout, connect=10))
 
 
 SYSTEM_PROMPT = """You are playing Pokemon Leaf Green on a Game Boy Advance.
@@ -94,7 +94,7 @@ class Brain:
 
     def __init__(self, cfg: Config):
         self.cfg = cfg
-        self.client = modelClient(cfg.ollamaHost)
+        self.client = modelClient(cfg.ollamaHost, cfg.modelTimeout)
         self.lastReply = ""
         self.asks = []  # what Ollama said about each ask of this turn's decide, for the run log
         # Cleared the first time the server rejects `think` - not every model
@@ -119,8 +119,8 @@ class Brain:
         a second or two and that one costs a whole turn of the game, and a model
         that has settled on the wrong command tends to settle on it repeatedly.
         """
-        user = {"role": "user",
-                "content": report + "\n\nWhat is your next action?"}
+        user: dict[str, object] = {"role": "user",
+                                   "content": report + "\n\nWhat is your next action?"}
         if imagePath is not None and self.cfg.sendImage and imagePath.exists():
             user["images"] = [str(imagePath)]
 
@@ -145,7 +145,7 @@ class Brain:
                         f"this turn - the game is on a screen that does not "
                         f"accept it, and pressing its buttons anyway would go "
                         f"somewhere you don't want them to. Choose one of: "
-                        f"{', '.join(sorted(legal))}. Answer with only one "
+                        f"{', '.join(sorted(legal or ()))}. Answer with only one "
                         f"line:\nACTION: <command>")
                 messages += [
                     {"role": "assistant", "content": reply},
@@ -166,6 +166,9 @@ class Brain:
 
         try:
             response = self.client.chat(**kwargs)
+        except httpx.TimeoutException as exc:
+            print(f"  model call gave up after {self.cfg.modelTimeout}s: {exc}")
+            raise
         except (ollama.ResponseError, TypeError) as exc:
             if not self._supportsThink or "think" not in str(exc).lower():
                 raise

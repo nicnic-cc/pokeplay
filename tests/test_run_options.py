@@ -26,3 +26,9 @@ def test_runFlagsReachTheConfig(flags, think, numPredict, sendImage):
     args = run.parseArgs(["--model", "m", "--ollama-host", "h", *flags])
     cfg = player_ai.buildConfig(args)
     assert (cfg.think, cfg.numPredict, cfg.sendImage) == (think, numPredict, sendImage)
+
+
+def test_modelTimeoutFlagReachesTheConfig():
+    args = run.parseArgs(["--model", "m", "--ollama-host", "h", "--model-timeout", "7"])
+    cfg = player_ai.buildConfig(args)
+    assert cfg.modelTimeout == 7
