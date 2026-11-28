@@ -1,5 +1,6 @@
 """The walkthrough past Lt. Surge: a party move as a condition (`knows`), and a load mid-game landing on the right
-objective once the save holds the S.S. Ticket and HM01.
+objective once the save holds the S.S. Ticket and HM01. Past the Hall of Fame, a load lands on each post-game step
+once the save holds the one before it, set by POKE: no state has been to the Sevii Islands.
 
 The load tests run against a test box's emulator: deploy/test-box.sh run tests/test_story_objectives.py
 """
@@ -13,7 +14,8 @@ import pytest
 sys.path.insert(0, "/app")
 sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
 import player_ai
-from objectives import Context, describeCondition, flagIds, isSatisfied
+from battle_ram import DEX_OWNED, KANTO_DEX
+from objectives import VARS_AT, VARS_START, Context, describeCondition, flagIds, isSatisfied, varId
 from run import Runner
 from test_screens import SAVE_BLOCK1, load, setFlag
 
@@ -63,13 +65,13 @@ def ai(tmp_path):
     return player_ai.PlayerAI(cfg)
 
 
-def landsOn(ai) -> str:
+def landsOn(ai) -> str | None:
     """The objective a load of the game as it is now catches up to, from a fresh memory."""
     mem = ai.memory
     mem.data.update(trainer_id=ai.client.game_state()["player"]["trainer_id"], objective_index=0)
     mem.save()
     Runner(ai).loaded("test_cerulean_two_badges")
-    return ai.book.at(mem.data["objective_index"]).id
+    return getattr(ai.book.at(mem.data["objective_index"]), "id", None)
 
 
 def test_a_load_with_the_ticket_lands_on_the_way_to_vermilion(ai):
@@ -87,3 +89,52 @@ def test_a_load_with_the_ticket_and_hm01_lands_on_teaching_cut(ai):
     giveItem(ai.client, HM01)
     assert ai.client.game_state()["player"]["badges"] == 2
     assert landsOn(ai) == "teach-cut"
+
+
+def setStory(client, name: str, value: int = 1):
+    """Set a var to value, or a flag, by its decomp name (flag_ids.json)."""
+    if name.startswith("VAR_"):
+        var = varId(name)
+        assert var is not None, name
+        at = struct.unpack("<I", client.peek(SAVE_BLOCK1, 4))[0] + VARS_AT + 2 * (var - VARS_START)
+        client.send(f"POKE|{at:08X}|{struct.pack('<H', value).hex()}")
+    else:
+        flags = flagIds(name)
+        assert flags, name
+        setFlag(client, flags[0])
+
+
+def setDexCaught(client, count: int):
+    """Mark exactly the first count Kanto kinds caught, so a state's own catches cannot push the count past a step."""
+    at = struct.unpack("<I", client.peek(SAVE_BLOCK2, 4))[0] + DEX_OWNED
+    kanto = sum(1 << n for n in range(count)) | int.from_bytes(client.peek(at, 19), "little") & ~((1 << KANTO_DEX) - 1)
+    client.send(f"POKE|{at:08X}|{kanto.to_bytes(19, 'little').hex()}")
+
+
+# Each step's done condition, set on top of the ones before it, and the objective a load lands on after it.
+POSTGAME = [
+    (("dex", 29), "sail-to-one-island"),
+    (("VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F", 1), "hear-lostelle-is-lost"),
+    (("VAR_MAP_SCENE_TWO_ISLAND_JOYFUL_GAME_CORNER", 1), "beat-three-island-bikers"),
+    (("VAR_MAP_SCENE_THREE_ISLAND", 4), "find-lostelle"),
+    (("FLAG_RESCUED_LOSTELLE", 1), "deliver-meteorite"),
+    (("VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F", 2), "return-to-cinnabar"),
+    (("VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F", 3), "catch-30"),
+    (("dex", 30), "catch-40"),
+    (("dex", 40), "catch-50"),
+    (("dex", 50), "catch-60"),
+    (("dex", 60), "get-national-dex"),
+    (("FLAG_SYS_NATIONAL_DEX", 1), None),
+]
+
+
+def test_a_load_past_the_hall_of_fame_lands_on_each_postgame_step(ai):
+    """Every done condition is lasting proof, so a save that did a step before the Hall of Fame lands past it too."""
+    load("bruno_room")
+    setStory(ai.client, "FLAG_SYS_GAME_CLEAR")
+    for (name, value), objective in POSTGAME:
+        if name == "dex":
+            setDexCaught(ai.client, value)
+        else:
+            setStory(ai.client, name, value)
+        assert landsOn(ai) == objective, f"after {name} {value}"
