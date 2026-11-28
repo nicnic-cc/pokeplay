@@ -1,36 +1,21 @@
-"""A battle's YES/NO is up only while the battle script waits on a yes/no box, never because a page ends in "?".
+"""A battle's YES/NO is up only while its cursor is drawn, never because a page ends in "?".
 Seen at run turn 46901: a trainer's "Oh, see? We lost. Happy now?" was read as a question and the next command refused.
-Fake RAM, no emulator: deploy/test-box.sh run tests/test_battle_question.py
+Live on saved states: deploy/test-box.sh run tests/test_battle_question.py
 """
 
 import battle_ram
 import pytest
-
-SCRIPT = 0x08400000
-
-
-class Client:
-    def __init__(self, opcode):
-        self.opcode = opcode
-
-    def peek(self, addr, length=1):
-        if addr == battle_ram.BATTLE_SCRIPT_AT:
-            return SCRIPT.to_bytes(4, "little")
-        if addr == SCRIPT:
-            return bytes([self.opcode])
-        return bytes(length)  # the printer is idle, the cursor on YES
-
-    def screen(self):
-        return {}
+from one_turn import loadState, newPlayer
 
 
-@pytest.mark.parametrize("opcode, open_", [
-    (0x10, False),  # printstring: a trainer's line that only ends in "?"
-    (battle_ram.YESNOBOX, True),
-    (0x5A, True),  # yesnoboxlearnmove: "Make it forget another move?"
-    (0x5B, True),  # yesnoboxstoplearningmove
+@pytest.mark.parametrize("state, open_", [
+    ("battle_use_next_yesno", True),  # "Use next POKéMON?"
+    ("grunt_change_question", True),  # a trainer's "change POKéMON?"
+    ("greg_defeated", False),  # a trainer's defeat line
+    ("battle_action_menu", False),
 ])
-def test_a_page_ending_in_a_question_mark_asks_only_at_a_yes_no_box(monkeypatch, opcode, open_):
-    monkeypatch.setattr(battle_ram, "battleMenu", lambda callback2: "")
-    monkeypatch.setattr(battle_ram, "battlePages", lambda client: (["LIL: Oh, see? We lost. Happy now?"], 0))
-    assert battle_ram.battleChoice(Client(opcode))["open"] is open_
+def test_a_yes_no_is_up_only_with_its_cursor_drawn(state, open_):
+    ai = newPlayer()
+    loadState(ai, state)
+    assert battle_ram.yesNoWaiting(ai.client) is open_
+    assert battle_ram.battleChoice(ai.client)["open"] is open_
