@@ -18,7 +18,16 @@ TRACKING = REPO / "harness/locationTracking"
 sys.path.insert(0, str(REPO / "harness"))
 import rommaps
 import tiles
-from pathfinder import BLOCKED, CUTTABLE, LEDGE_HOP_DIRECTION, STRENGTH_BOULDER, WALKABLE_TYPES, WATER, Pathfinder
+from pathfinder import (
+    BLOCKED,
+    CUTTABLE,
+    LEDGE_HOP_DIRECTION,
+    SMASHABLE_ROCK,
+    STRENGTH_BOULDER,
+    WALKABLE_TYPES,
+    WATER,
+    Pathfinder,
+)
 
 
 @pytest.fixture(scope="module")
@@ -323,6 +332,41 @@ def test_everyCutTreeIsCrossedOnlyWithCut(planner, maps):
         maps.show(planner, set())
 
 
+def test_everySmashableRockIsCrossedOnlyWithRockSmash(planner, maps):
+    """Each of the ROM's 97 smashable rocks is enterable with 'rocksmash' from a floor tile nearby, and no plan
+    without it enters one. Rocks in a row hide on a temp flag until the map loads again. The Ruby Path and Mt.
+    Ember's coast are behind them."""
+    rocks = [(name, obj["tile"], obj["flag"]) for (bank, number), name in maps.names.items()
+             for obj in tiles.mapEvents(maps.rom, bank, number)["objects"] if obj["graphics"] == 96]
+    assert len(rocks) == 97, len(rocks)
+    assert all(0x11 <= flag < 0x20 for *_, flag in rocks), [r for r in rocks if not 0x11 <= r[2] < 0x20]
+    stand, wrong = WALKABLE_TYPES - {0}, []
+    for name, (x, y), flag in rocks:
+        grid = planner.tileData[name]["tiles"]
+        assert grid[y][x] == SMASHABLE_ROCK, (name, (x, y))
+        near = []
+        for radius in (1, 2):  # Kindle Road's middle rock stands between two others
+            near = [(x + dx, y + dy) for dx in range(-radius, radius + 1) for dy in range(-radius, radius + 1)
+                    if abs(dx) + abs(dy) == radius and 0 <= y + dy < len(grid) and 0 <= x + dx < len(grid[0])
+                    and grid[y + dy][x + dx] in stand]
+            if near:
+                break
+        assert near, (name, (x, y))
+        if not any(planner.findPath(name, a, name, (x, y), capabilities={"rocksmash"}) for a in near):
+            wrong.append((name, (x, y), "not crossed with rock smash"))
+        if any((name, x, y) in set(planner.findPath(name, a, name, (x, y)) or ()) for a in near):
+            wrong.append((name, (x, y), "crossed without rock smash"))
+    assert not wrong, wrong[:5]
+    tunnel, start, goal = "1-82-RockTunnel_B1F", (38, 26), (40, 26)
+    assert (tunnel, 39, 26) not in (planner.findPath(tunnel, start, tunnel, goal) or ())
+    assert (tunnel, 39, 26) in planner.findPath(tunnel, start, tunnel, goal, capabilities={"rocksmash"})
+    try:
+        maps.show(planner, {0x16})  # the rock at (39, 26), smashed
+        assert (tunnel, 39, 26) in (planner.findPath(tunnel, start, tunnel, goal) or ())
+    finally:
+        maps.show(planner, set())
+
+
 def test_waterIsCrossedOnlyWithSurf(planner, maps):
     """No step of any plan enters water without 'surf', on any map: every plan's steps come from
     _walkableNeighbors. With it, Pallet Town reaches Cinnabar Island, which only water leads to (Route 21). Water
@@ -537,6 +581,7 @@ def test_everyNeighbourExitIsOfferedByAReachableLanding(planner):
     import io
     from collections import defaultdict
     from types import SimpleNamespace
+    from typing import cast
 
     import player_ai
 
@@ -551,7 +596,7 @@ def test_everyNeighbourExitIsOfferedByAReachableLanding(planner):
         for name in planner.connections:
             for start in sorted(arrivals[name])[:3]:
                 fix = {"mapName": name, "tile": start}
-                for e in player_ai.PlayerAI._exits(agent, fix, {}, []):
+                for e in player_ai.PlayerAI._exits(cast(player_ai.PlayerAI, agent), fix, {}, []):
                     if e["found"]:
                         continue
                     owners = {name} | {c.get("toMap") for c in planner.connections[name]}

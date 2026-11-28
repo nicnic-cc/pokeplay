@@ -73,10 +73,13 @@ OPPOSITE = {'Up': 'Down', 'Down': 'Up', 'Left': 'Right', 'Right': 'Left'}
 # Field capability -> (move a party member must know, badge flag the game checks): pokefirered party_menu.c checks
 # FLAG_BADGE01_GET + its FIELD_MOVE_ id. Only moves the walk performs are here: a plan through a boulder with no
 # one to push it walks into it and stops.
-FIELD_MOVES = {'cut': ('CUT', 0x821), 'surf': ('SURF', 0x824), 'strength': ('STRENGTH', 0x823)}
+FIELD_MOVES = {'cut': ('CUT', 0x821), 'surf': ('SURF', 0x824), 'strength': ('STRENGTH', 0x823),
+               'rocksmash': ('ROCK SMASH', 0x825)}
 CUT_TREE = 95  # OBJ_EVENT_GFX_CUT_TREE
+SMASH_ROCK = 96  # OBJ_EVENT_GFX_ROCK_SMASH_ROCK
 YES_NO = ["YES", "NO"]
 CUT_TIME = 8.0  # game seconds from A at a tree to its removeobject: two pages, YES, "used CUT!", the animation
+SMASH_TIME = 10.0  # game seconds from A at a rock to its removeobject: two pages, YES, the animation, the encounter roll
 PICKUP_TIME = 8.0  # game seconds from A at an item ball to its text gone: "found X", the fanfare, "put X in the POCKET"
 SURF_TIME = 8.0  # game seconds from A at the shore to standing on the water: the question, YES, "used SURF!", the hop
 STRENGTH_ON = 0x805  # FLAG_SYS_USE_STRENGTH: set by A at a boulder and YES, cleared by every warp
@@ -1029,11 +1032,16 @@ class Navigator:
             crowd, shift = set(), (0, 0)
             if ram:
                 shift = (curTile[0] - ram[2], curTile[1] - ram[3])
-                # a tree the walk can cut is planned through like the grid's, not routed round like a person
-                trees = {p.tile for p in npcs.read(self.client, ram) if p.gfx == CUT_TREE} if 'cut' in caps else set()
+                # objects the walk can clear are planned through like the grid's, not routed round like people
+                clearable = set()
+                if 'cut' in caps:
+                    clearable.add(CUT_TREE)
+                if 'rocksmash' in caps:
+                    clearable.add(SMASH_ROCK)
+                passable = {p.tile for p in npcs.read(self.client, ram) if p.gfx in clearable}
                 # nor a ball, which the plan crosses only where a pickup clears it (_itemAhead)
                 balls = {p.tile for p in npcs.read(self.client, ram) if p.gfx == rommaps.ITEM_BALL}
-                crowd = {(x + shift[0], y + shift[1]) for x, y in self.occupied(ram) - trees - balls}
+                crowd = {(x + shift[0], y + shift[1]) for x, y in self.occupied(ram) - passable - balls}
             self.pf.avoid = {curMap: crowd}
             plan = None
             if 'strength' in caps and ram:
@@ -1174,6 +1182,9 @@ class Navigator:
                 # a plan crosses a cut tree only with 'cut' in caps; the grid may say ground for one that grew
                 # back after a map load in this walk, so the object ahead decides
                 if 'cut' in caps and self._cutAhead(plan['directions'][0]):
+                    blocked = 0
+                    continue
+                if 'rocksmash' in caps and self._smashAhead(plan['directions'][0]):
                     blocked = 0
                     continue
                 if ram and self._itemAhead(curMap, curTile, plan['directions'][0], ram):
@@ -1323,6 +1334,31 @@ class Navigator:
                 self._tap('A')  # the cursor opens on YES, and every page here is the tree's
             gametime.sleep(self.client, CONVERSE_SETTLE)
         self._converse()  # "This tree looks like it can be CUT down!" alone: nobody here can
+        return False
+
+    def _smashAhead(self, direction):
+        """Smash the rock one step toward direction (pokefirered EventScript_RockSmash): A, YES, "used ROCK SMASH!",
+        then it goes. A wild fight may follow, so stop before pressing A on that fight's menu."""
+        ram = self._ramPos()
+        rock = ram and npcs.ahead(npcs.read(self.client, ram), ram, direction)
+        if not rock or rock.gfx != SMASH_ROCK:
+            return False
+        self._tap('A')
+        expired = gametime.deadline(self.client, SMASH_TIME)
+        while not expired():
+            if (self._positionState() or {}).get('in_battle'):
+                return True  # the walk's next observe stops on the wild fight
+            if not any(p.localId == rock.localId for p in npcs.read(self.client, ram)):
+                while not expired() and self.controlsLocked() and not (self._positionState() or {}).get('in_battle'):
+                    gametime.sleep(self.client, SETTLE_DELAY)
+                return True
+            menu = self._menu()
+            if menu and menu['lines'] == YES_NO and menu['cursor'] != 0:
+                self._tap('Up')
+            elif self._boxNow():
+                self._tap('A')  # the cursor opens on YES, and every page here is the rock's
+            gametime.sleep(self.client, CONVERSE_SETTLE)
+        self._converse()  # "This rock looks like it could be smashed..." alone: nobody here can
         return False
 
     def _leaveSafari(self, curMap):
