@@ -35,6 +35,7 @@ PNG_END = b"IEND\xaeB`\x82"
 HERE = Path(__file__).resolve().parent
 LOG = Path(os.environ.get("LOG", "/data/run.jsonl"))
 MEMORIES = Path(os.environ.get("MEMORIES", "/data/memories.json"))
+MILESTONES = LOG.with_name("milestones.jsonl")
 STATES = Path(os.environ.get("STATES", "/data/states"))  # same variable and default as harness/mGBA/savestate.lua
 RUNNER = "http://127.0.0.1:8091"
 SAVESTATE = ("127.0.0.1", 54322)
@@ -209,6 +210,27 @@ def dashObjectives() -> list:
             for i, o in enumerate(book) if at <= i < at + 3]
 
 
+def dashMilestones() -> list:
+    """The runner's events plus finished objectives, oldest first, for app.js's MILESTONES panel and counters."""
+    events = []
+    try:
+        entries = MILESTONES.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        entries = []
+    for line in entries:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and event.get("time") and event.get("text"):
+            events.append(event)
+    for done in (memories() or {}).get("completed") or []:
+        events.append({"time": done.get("time") or "", "turn": done.get("turn"),
+                       "kind": "badge" if re.search("badge", done.get("title") or "", re.IGNORECASE) else "objective",
+                       "text": done.get("title") or "", "map": done.get("map") or ""})
+    return sorted(events, key=lambda e: e.get("time") or "")
+
+
 def dashGame() -> dict:
     m = memories() or {}
     return {"id": str(m.get("trainer_id") or ""), "name": f"{(m.get('player') or 'no name yet').strip()} · {m.get('starter') or 'no starter yet'}",
@@ -289,6 +311,8 @@ class Handler(BaseHTTPRequestHandler):
             self.json(200, self.control())
         elif path == "/objectives":
             self.json(200, {"objectives": dashObjectives()})
+        elif path == "/milestones":
+            self.json(200, {"milestones": dashMilestones()})
         elif path == "/games/current":
             self.json(200, {"active": dashGame()})
         elif path == "/games":

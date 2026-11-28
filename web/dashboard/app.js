@@ -29,7 +29,7 @@
     var ws=null, wsLive=false, wsDelay=WS_BASE, wsTimer=null, pollTimer=null;
     var autoScroll=true, turnCount=0, actionCount=0, lastStateJSON='', hasFrame=false;
     var sessionStart=Date.now();
-    var blackouts=0, caught=0, prevPartyAlive=null;
+    var milestonesRead=false;
     var seenMoments={}, gridMode=false, baseURL=loc(), replaying=false;
 
     var $ = function(id){ return document.getElementById(id); };
@@ -132,7 +132,6 @@
             }).join(' & ');
         } else $('battleInfo').classList.add('hidden');
 
-        updateTension(state);
     }
 
     // ---- objectives (dynamic) ----
@@ -265,28 +264,6 @@
         return card;
     }
 
-    // ---- telemetry: blackouts, caught ----
-    function updateTension(state){
-        // blackout detection: whole party fainted while previously alive.
-        // Guard against transient/partial reads: require valid max_hp data and
-        // a prior confirmed alive>0 reading before ever counting a blackout.
-        var party=state.party||[];
-        var validHp = party.length>0 && party.every(function(m){ return (m.max_hp||0)>0; });
-        if(validHp){
-            var alive=party.filter(function(m){ return (m.hp||0)>0; }).length;
-            if(prevPartyAlive!==null && prevPartyAlive>0 && alive===0){
-                blackouts++; $('ctrBlackouts').textContent=blackouts;
-                $('ctrBlackouts').parentNode.classList.add('alert');
-                entry('alert','BLACKOUT','Party wiped out — blackout #'+blackouts+'.');
-                addMoment('Blacked out (#'+blackouts+')','alert');
-            }
-            prevPartyAlive=alive;
-        }
-
-        caught = party.length; // simple proxy; refined by key_moment catches
-        $('ctrCaught').textContent=Math.max(caught, Number($('ctrCaught').textContent)||0);
-    }
-
     // ---- milestones ----
     function addMoment(desc, category, atTurn, quiet){  // pokeplay: atTurn, the turn it happened; quiet, read back at page load, so not news
         if(!desc) return;
@@ -305,7 +282,6 @@
         tl.insertBefore(li, tl.firstChild);
         var kind = category==='badge'?'moment':category==='alert'?'alert':'moment';
         if(!quiet) entry(kind, category==='alert'?'ALERT':'MILESTONE', desc);
-        if(category==='catch'){ caught=Math.max(caught,1)+0; }
         if(category==='badge'){ flashBadges(); }
     }
     function flashBadges(){
@@ -374,9 +350,27 @@
         }
     }
 
-    // pokeplay: the field log is the run log (/turns), and the milestones are the objectives done (/memories).
-    var seenTurns={}, momentsRead=false, logTime=null;
+    // pokeplay: the field log is the run log (/turns); turns repeat after a load, so key them by time too.
+    var seenTurns={}, logTime=null;
     function thought(reply){ var m=/^[\s>*\-]*think\s*[:\-]\s*(.+)$/im.exec(reply||''); return m?m[1].trim():(reply||'').trim(); }
+    function renderCounters(events){
+        var blackouts=0, caught=0;
+        events.forEach(function(e){
+            if(e.kind==='blackout') blackouts++;
+            else if(e.kind==='catch') caught++;
+        });
+        $('ctrBlackouts').textContent=blackouts;
+        $('ctrCaught').textContent=caught;
+        $('ctrBlackouts').parentNode.classList.toggle('alert', blackouts>0);
+    }
+    function pollMilestones(){
+        fetch(baseURL+'/milestones',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){
+            var events=(d&&d.milestones)||[];
+            events.forEach(function(e){ addMoment(e.text, e.kind==='blackout'?'alert':e.kind, e.turn, !milestonesRead); });
+            renderCounters(events);
+            milestonesRead=true;
+        }).catch(function(){});
+    }
     function pollTurns(){
         fetch(baseURL+'/turns',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(turns){
             turns.forEach(function(t){
@@ -392,10 +386,7 @@
                 logTime=null;
             });
         }).catch(function(){});
-        fetch(baseURL+'/memories',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(m){
-            ((m&&m.completed)||[]).forEach(function(c){ addMoment(c.title, /badge/i.test(c.title)?'badge':'milestone', c.turn, !momentsRead); });
-            momentsRead=true;
-        }).catch(function(){});
+        pollMilestones();
         fetch(baseURL+'/objectives').then(function(r){return r.json();}).then(function(d){ renderObjectives((d&&d.objectives)||[]); }).catch(function(){});
         fetch(baseURL+'/control').then(function(r){return r.json();}).then(function(d){ renderControl((d&&d.state)||'stopped'); }).catch(function(){});
         fetch(baseURL+'/games/current').then(function(r){return r.json();}).then(function(d){ renderGame((d&&d.active)||null); }).catch(function(){});
