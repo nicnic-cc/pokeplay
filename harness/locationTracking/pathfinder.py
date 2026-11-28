@@ -59,6 +59,7 @@ STRENGTH_BOULDER = 11
 SMASHABLE_ROCK = 12
 ITEM = 13
 PERSISTENT_OBJECT = 14
+WATERFALL = 15
 
 # Which tile types can be walked on normally
 WALKABLE_TYPES = {WALKABLE, TALL_GRASS, DOOR, WARP, UNKNOWN}
@@ -68,6 +69,7 @@ WALKABLE_TYPES = {WALKABLE, TALL_GRASS, DOOR, WARP, UNKNOWN}
 CONDITIONAL_OBSTACLES = {
     CUTTABLE: "cut",
     WATER: "surf",
+    WATERFALL: "surf",  # climbing needs Waterfall too, checked by direction in _stepTo
     STRENGTH_BOULDER: "strength",
     SMASHABLE_ROCK: "rocksmash",
 }
@@ -686,6 +688,9 @@ class Pathfinder:
         tileType = tiles[nr][nc]
         # picked up, a ball leaves its ground: the step is that ground's, at the pickup's cost (TILE_COSTS)
         kind = balls.get((nc, nr), tileType) if tileType == ITEM else tileType
+        # A surfer can drop down a waterfall without Waterfall, but climbing one needs the move (field_control_avatar.c).
+        if kind == WATERFALL and dName == "Up" and "waterfall" not in (capabilities or ()):
+            return None
         if kind in LEDGE_HOP_DIRECTION:
             # A ledge is not walkable terrain you may approach from any
             # side - it is enterable only from the direction it hops, which
@@ -714,6 +719,9 @@ class Pathfinder:
         forced, spinning, seen = grid[5], False, set()
         while True:
             what = forced.get(tile)
+            if (grid[0][tile[1]][tile[0]] == WATERFALL and dName == "Up"
+                    and "waterfall" in (capabilities or ())):
+                what = "Up"  # the field effect climbs the whole run, not one tile at a time
             if what in DIRECTIONS:
                 dName, spinning = what, True
             elif what == 'stop' or not (what == 'ice' or spinning):
@@ -829,6 +837,7 @@ class Pathfinder:
             return self._directPath(start, min(goals))
 
         grid = self._mapGrid(mapName)
+        assert grid is not None  # tileInfo above is the same map
         _tiles, tw, th, _passable, _blocked, _forced, _balls = grid
 
         startCol, startRow = start

@@ -439,18 +439,18 @@ def _fastWater(rom: bytes, bank: int, number: int, changes: frozenset) -> frozen
 
 
 SPINS = {0x54: "Right", 0x55: "Left", 0x56: "Up", 0x57: "Down"}  # a spin arrow's behaviour: the way it spins
-ICE, STOP_SPIN = 0x23, 0x58
+ICE, STOP_SPIN, WATERFALL_FLOW = 0x23, 0x58, 0x13  # a waterfall carries a surfer south (field_player_avatar.c)
 
 
 def forcedTiles(rom: bytes, bank: int, number: int) -> dict:
-    """(x, y) -> a spin arrow's way, "ice" or "stop" for each open tile that moves the player by itself or ends that
-    (pokefirered sForcedMovementFuncs, TryUpdatePlayerSpinDirection). Per map and its changed tiles."""
+    """(x, y) -> a spin arrow's way, a waterfall's "Down", "ice" or "stop" for each open tile that moves the player
+    by itself or ends that (pokefirered sForcedMovementFuncs). Per map and its changed tiles."""
     return _forced(rom, bank, number, changed(bank, number))
 
 
 @_romCache
 def _forced(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
-    words = {**SPINS, ICE: "ice", STOP_SPIN: "stop"}
+    words = {**SPINS, ICE: "ice", STOP_SPIN: "stop", WATERFALL_FLOW: "Down"}
     return {tile: words[behaviour] for tile, (collision, behaviour) in _layoutWith(rom, bank, number, changes).items()
             if behaviour in words and not collision}
 

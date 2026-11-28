@@ -740,7 +740,7 @@
       "id": "open-dotted-hole-door",
       "title": "Open the door in Ruin Valley on Six Island",
       "detail": "Six Island's Ruin Valley lies past the town's Water Path. A scientist there could not get into the cave behind a door marked with dots, the Dotted Hole. Read the dots on the door: they say what to do. Do it standing in front of the door.",
-      "hint": "`goto Six Island Harbor`, then `goto Six Island Ruin Valley`. The dots can be read with `examine` once the door is on screen.",
+      "hint": "`goto Six Island Harbor`, then `goto Six Island Ruin Valley`. The dots can be read with `examine` once the door is on screen. Face the door and use the move from your party with `apply <move> here`.",
       "route": ["Four Island Harbor", "Six Island Harbor", "Six Island", "Six Island Water Path", "Six Island Ruin Valley"],
       "completion": "the door of the Dotted Hole is open",
       "done": { "flag": "FLAG_USED_CUT_ON_RUIN_VALLEY_BRAILLE" }

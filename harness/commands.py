@@ -90,6 +90,10 @@ COMMANDS = (
             "who knows four moves needs `forget <move>`, e.g. `teach cut 1 forget growl`. An HM move cannot be "
             "forgotten later, and a TM is used up.",
             context="overworld"),
+    Command("apply", "apply <move name> here",
+            "Use a field move your party knows on the spot you are facing, e.g. `apply cut here`. "
+            "It does not walk or pick a person or thing.",
+            context="overworld"),
     Command("use", "use <move name>",
             "Attack with one of your moves. Name the move, e.g. `use ember`.",
             aliases=("attack", "fight", "move_use"), context="battle"),
