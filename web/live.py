@@ -185,6 +185,7 @@ def dashState() -> dict:
         party = [dict(m, types=[t for t in dict.fromkeys((m.get("type1"), m.get("type2"))) if t]) for m in s.get("party", [])]
         state = {
             "player": {"position": {"x": p.get("x"), "y": p.get("y")}, "money": p.get("money"), "badge_count": p.get("badges", 0),
+                       "badges": p.get("badge_names") or [],
                        "play_time": f"{int.from_bytes(played[:2], 'little')}:{played[2]:02}:{played[3]:02}"},
             "map": {"map_name": mapName(p.get("map_bank"), p.get("map_number"))},
             "party": party,
