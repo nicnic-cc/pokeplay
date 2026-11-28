@@ -288,7 +288,8 @@ OPENS = [("pewter", ["START"] + ["DOWN"] * downs, name) for downs, name in
          [(1, "the OPTION screen"), (3, "the POKéDEX"), (4, "the party menu"), (5, "the bag"),
           (6, "the TRAINER CARD")]] + [
     ("pewter", ["START"] + ["DOWN"] * 4 + ["A", "A"], "a Pokemon's summary"),
-    ("pc_storage_box", ["B", "B", "DOWN"], "the PC's POKéMON Storage box")]
+    ("pc_storage_box", ["B", "B", "DOWN"], "the PC's POKéMON Storage box"),
+    ("mart_shop_menu", [], "the mart's BUY list")]
 
 
 @pytest.mark.parametrize("state, taps, screen", OPENS, ids=[o[2] for o in OPENS])

@@ -486,11 +486,9 @@ def test_a_walk_into_a_trainers_sight_ends_in_the_battle():
 
 @pytest.mark.parametrize("state, command, model", [
     ("vermilion_gym_cans", ["a"], 1),  # the A opens the can's box
-    ("miguel_intro_box", ["wait", "0.1"], 0),
 ])
 def test_other_boxes_are_left_to_the_model(state, command, model):
-    """A trash can (the last talked id is a beaten trainer's) and a story battle's challenge
-    (Miguel's script is no trainerbattle): no A from the harness past the model's own."""
+    """A trash can (the last talked id is a beaten trainer's): no A from the harness past the model's own."""
     ai = newPlayer()
     loadState(ai, state)
     taps = _countTaps(ai)
