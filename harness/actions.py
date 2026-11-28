@@ -52,6 +52,7 @@ from battle_ram import (
     changeOffer,
     choiceTaken,
     choosingTarget,
+    fieldSlots,
     itemUseLine,
     medicineNeed,
     medicineTargets,
@@ -1617,14 +1618,14 @@ class Actions:
 
         party = obs.state.get("party") or []
         # The slot, not a field match: two party members can be identical (RATTATA Lv5 twice).
-        out = slotOut(self.client)
+        out = fieldSlots(self.client, obs.state)
 
         # The report prints "NOODLE (ZUBAT)", and two party members can share a
         # nickname: the whole label is listed so that an exact copy of it wins,
         # and the one already out or fainted goes last so a tie on the nickname
         # alone picks someone who can actually be sent out.
         table = []
-        for i, pk in sorted(enumerate(party), key=lambda e: e[0] == out or e[1].get("hp", 0) <= 0):
+        for i, pk in sorted(enumerate(party), key=lambda e: e[0] in out or e[1].get("hp", 0) <= 0):
             nick, species = pk.get("nickname") or pk.get("species", "?"), pk.get("species", "?")
             table.append((f"{nick} ({species})", i))
             table.append((nick, i))
@@ -1636,7 +1637,7 @@ class Actions:
         name, index = hit
         if party[index].get("hp", 0) <= 0:
             raise ActionError(f"{name} has fainted and can't be sent out")
-        if index == out:
+        if index in out:
             raise ActionError(f"{name} is already out - name another party member")
 
         try:
@@ -1669,6 +1670,9 @@ class Actions:
         self._menuTap("A")
         self._gameSleep(BAG_MENU_DELAY)
         self._menuTap("A")
+        battle = obs.state.get("battle") or {}
+        if battle.get("double") and not forced and not battle.get("asking"):
+            return self._doubleSwitchChosen(battle, name)
         # The report taken right after showed the old Pokemon mid-animation and
         # read as a hung switch, so wait for the new one to be out.
         wanted, now = party[index], {}
@@ -1682,13 +1686,27 @@ class Actions:
                 continue
             now = (state.get("battle") or {}).get("player_active") or {}
             with contextlib.suppress(MGBAError, ValueError, IndexError):
-                landed = slotOut(self.client) == index
+                landed = index in fieldSlots(self.client, state)
             if landed:
                 label = f"{wanted.get('nickname') or wanted.get('species', '?')} ({wanted.get('species', '?')})"
                 return f"switched: {label} (party slot {index + 1}) is out now"
             if not state.get("in_battle"):
                 return f"the battle ended before {name} was sent out"
         return self._switchMissed(now.get("nickname") or now.get("species") or "nobody")
+
+    def _doubleSwitchChosen(self, battle: dict, name: str) -> str:
+        """The left one's switch in a double runs no round until the partner chooses too, so waiting for it to land
+        would report a miss."""
+        expired = self._gameDeadline(CHOICE_WAIT)
+        while not choiceTaken(self.client, 0):
+            if expired():
+                return self._switchMissed((battle.get("player_active") or {}).get("nickname") or "nobody")
+            time.sleep(MENU_TAP_DELAY)
+        field = {b.get("battler"): b for b in battle.get("battlers") or ()}
+        who = (field.get(0) or {}).get("nickname") or "your Pokemon"
+        partner = field.get(2) or {}
+        return (f"{who} will go back for {name} when the turn starts. Now the game asks what "
+                f"{partner.get('nickname') or 'your other Pokemon'} does")
 
     def _switchMissed(self, out: str) -> str:
         """The result of a switch that did not land, with the menu or message left on screen."""
