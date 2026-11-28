@@ -564,8 +564,9 @@
     {
       "id": "sail-to-one-island",
       "title": "Sail with Bill to One Island",
-      "detail": "The story goes on past the Hall of Fame. Bill waits on Cinnabar Island to take you to One Island, south of Kanto, where his friend Celio works. Fly or sail to Cinnabar Island, then `talk` to Bill in the Pokemon Center and answer YES. He sails with you and walks you to One Island's Pokemon Center, where you meet Celio.",
-      "hint": "`goto Cinnabar Island Pokemon Center 1F`, then `talk` to Bill and `yes`. Then `press a` through the text until it ends.",
+      "detail": "The story goes on past the Hall of Fame. Bill waits on Cinnabar Island to take you to One Island, south of Kanto, where his friend Celio works. Cinnabar Island is in the sea south of Pallet Town: surf south down Route 21, and the walk gets on the water at the shore by itself. Then `talk` to Bill in the Pokemon Center and answer YES. He sails with you and walks you to One Island's Pokemon Center, where you meet Celio.",
+      "hint": "`heal` first, since SURF needs PP. From Pallet Town, `goto Route 21 North`, then `goto Route 21 South`, then `goto Cinnabar Island Pokemon Center 1F`. `talk` to Bill and `yes`. Then `press a` through the text until it ends.",
+      "route": ["Viridian City", "Route 1", "Pallet Town", "Route 21 North", "Route 21 South", "Cinnabar Island"],
       "completion": "Bill has introduced you to Celio on One Island",
       "done": { "var": { "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F": 1 } }
     },
