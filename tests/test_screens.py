@@ -579,6 +579,27 @@ def test_a_walk_smashes_a_rock_on_its_path(ai):
     assert ai.client.flags(0x16, 0x16)["set"]  # the rock at (39, 26): removeobject ran
 
 
+def test_a_field_move_climbs_a_waterfall(ai):
+    """Facing up on the water below Icefall Cave's falls, A, YES and the game carries the surfer above the run.
+    Water encounters cut a goto short before the climb, so this checks the walk's handler on the saved spot."""
+    load("waterfall_facing")
+    ai.observe()
+    assert "waterfall" in ai.nav.inferCapabilities(ai.client.game_state())
+    assert ai.nav._waterfallAhead("Up")
+    pos = ai.client.position()
+    assert (pos["map_bank"], pos["map_number"], pos["x"], pos["y"]) == (1, 110, 16, 13), pos
+
+
+def test_apply_uses_a_field_move_on_the_spot(ai):
+    """With CUT known and the scientist gone, apply cut here at Ruin Valley opens the braille door. The local state
+    is made by POKEing the save's location and the scientist's hide flag; load skips when it is absent."""
+    load("ruin_valley_cut")
+    obs = ai.observe()
+    assert "apply" in obs.legalVerbs()
+    assert ai.actions.execute("apply", ["cut", "here"]) == "used CUT here"
+    assert ai.client.flags(0x2E3, 0x2E3)["set"]  # FLAG_USED_CUT_ON_RUIN_VALLEY_BRAILLE
+
+
 def test_a_battles_yes_no_is_read_from_ram(ai):
     """"Use next POKéMON?" waits on YES/NO: its cursor is gBattleCommunication's, not sMenu's."""
     load("battle_use_next_yesno")

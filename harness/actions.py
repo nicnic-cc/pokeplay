@@ -165,6 +165,7 @@ BAG_SPENT_POLL = 0.25
 BAG_MENU_DELAY = 0.5  # USE / CANCEL opens after the item text redraws
 MOVE_LIST_WAIT = 2.0  # cap for an ETHER's move list to open after the Pokemon is picked
 EVOLVE_WAIT = 40.0  # game seconds from the stone's A to the bag again: the item animation, the scene and its pages (a guess)
+APPLY_WAIT = 12.0  # game seconds from a field move's pick to the map again: the effect and its pages (a guess)
 STRUGGLE_TEXT = 1.0  # "<name> has no moves left!" prints before it takes A
 TARGET_STEPS = 3  # right presses that visit every other battler in a double's target pick
 CHOICE_WAIT = 3.0  # a double's move is taken within this of its last A, the target pick's included (a guess)
@@ -1317,6 +1318,46 @@ class Actions:
                     f"check the screenshot")
         gone = f", forgetting {known[forget]}" if forget is not None else ""
         return f"taught {move['name']} from {itemName} to {entry['label']}{gone}"
+
+    def apply(self, args: list) -> str:
+        """Use a field move a party member knows on the spot being faced. The game decides whether it works there."""
+        self._requireNoDialog()
+        if len(args) < 2 or args[-1].lower() != "here":
+            raise ActionError("apply needs a move and 'here', e.g. `apply cut here`")
+        client = self.client
+        if client is None:
+            raise ActionError("the emulator is missing")
+        party = client.game_state().get("party") or []
+        known = [(i, m.get("name")) for i, mon in enumerate(party) for m in mon.get("moves") or [] if m.get("name")]
+        hit = _bestMatch(" ".join(args[:-1]), [(name, (i, name)) for i, name in known], cutoff=0.85)
+        if hit is None:
+            raise ActionError(f"no party member knows {' '.join(args[:-1])!r}")
+        slot, move = hit[1]
+        menu = self._readMenu()
+        if menu is None:
+            self._menuTap("START")
+        elif "POKéMON" not in menu["lines"]:
+            raise ActionError(f"a menu is open: {menus.describe(menu)}. `press b` to close it first")
+        if not teaching._pickLine(self, "POKéMON") or not teaching._await(self, PARTY_SCREEN):
+            teaching._close(self)
+            raise ActionError("the START menu did not open the party")
+        cursor = lambda: client.peek(teaching.PARTY_SLOT, 1)[0]
+        if not teaching._aim(self, cursor, slot):
+            teaching._close(self)
+            raise ActionError(f"could not get the party cursor onto number {slot + 1}")
+        self._menuTap("A")
+        if not teaching._pickLine(self, move):
+            teaching._close(self)
+            raise ActionError(f"the party menu has no {move} line: the game did not offer that field move here")
+        expired = self._gameDeadline(APPLY_WAIT)
+        while not expired():
+            if self._settledScreen() in FIELD_SCREENS and not self._boxUp():
+                break
+            if self._boxUp():
+                self.client.tap("A", 4)
+            gametime.sleep(self.client, 0.3)
+        teaching._close(self)
+        return f"used {move} here"
 
     def _shopTask(self) -> tuple | None:
         """(func, count, item id) of the BUY screen's task, or None while none runs (its func changes stage by stage)."""

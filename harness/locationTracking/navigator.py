@@ -74,7 +74,7 @@ OPPOSITE = {'Up': 'Down', 'Down': 'Up', 'Left': 'Right', 'Right': 'Left'}
 # FLAG_BADGE01_GET + its FIELD_MOVE_ id. Only moves the walk performs are here: a plan through a boulder with no
 # one to push it walks into it and stops.
 FIELD_MOVES = {'cut': ('CUT', 0x821), 'surf': ('SURF', 0x824), 'strength': ('STRENGTH', 0x823),
-               'rocksmash': ('ROCK SMASH', 0x825)}
+               'rocksmash': ('ROCK SMASH', 0x825), 'waterfall': ('WATERFALL', 0x826)}
 CUT_TREE = 95  # OBJ_EVENT_GFX_CUT_TREE
 SMASH_ROCK = 96  # OBJ_EVENT_GFX_ROCK_SMASH_ROCK
 YES_NO = ["YES", "NO"]
@@ -82,6 +82,7 @@ CUT_TIME = 8.0  # game seconds from A at a tree to its removeobject: two pages, 
 SMASH_TIME = 10.0  # game seconds from A at a rock to its removeobject: two pages, YES, the animation, the encounter roll
 PICKUP_TIME = 8.0  # game seconds from A at an item ball to its text gone: "found X", the fanfare, "put X in the POCKET"
 SURF_TIME = 8.0  # game seconds from A at the shore to standing on the water: the question, YES, "used SURF!", the hop
+WATERFALL_TIME = 15.0  # game seconds from A at the falls to the tile above the run: question, YES, the climb
 STRENGTH_ON = 0x805  # FLAG_SYS_USE_STRENGTH: set by A at a boulder and YES, cleared by every warp
 STRENGTH_TIME = 8.0  # game seconds from A at a boulder to Strength on: the question, YES, the cry
 PUSH_TIME = 3.0  # game seconds for a pushed boulder to move, and a floor switch's script to let go after
@@ -1187,6 +1188,9 @@ class Navigator:
                 if 'rocksmash' in caps and self._smashAhead(plan['directions'][0]):
                     blocked = 0
                     continue
+                if 'waterfall' in caps and self._waterfallAhead(plan['directions'][0]):
+                    blocked = 0
+                    continue
                 if ram and self._itemAhead(curMap, curTile, plan['directions'][0], ram):
                     blocked = 0
                     continue
@@ -1424,6 +1428,30 @@ class Navigator:
                 self._tap('Up')
             elif self._boxNow():
                 self._tap('A')  # the cursor opens on YES, and every page here is Surf's
+            gametime.sleep(self.client, CONVERSE_SETTLE)
+        self._converse()
+        return False
+
+    def _waterfallAhead(self, direction):
+        """Climb the waterfall one step toward direction (pokefirered EventScript_Waterfall): only while surfing
+        north, A, YES, and the game carries the player up the whole run. True once they stand above it."""
+        if direction != 'Up':
+            return False
+        ram = self._ramPos()
+        if not ram or tiles.kindAhead(ram, direction) != tiles.WATERFALL:
+            return False
+        self._tap('A')
+        expired = gametime.deadline(self.client, WATERFALL_TIME)
+        while not expired():
+            pos = self._ramPos()
+            if (pos and pos[3] < ram[3] and not self.controlsLocked()
+                    and tiles.kindAhead(pos, 'Down') == tiles.WATERFALL):
+                return True
+            menu = self._menu()
+            if menu and menu['lines'] == YES_NO and menu['cursor'] != 0:
+                self._tap('Up')
+            elif self._boxNow():
+                self._tap('A')  # the cursor opens on YES, and every page here is the falls'
             gametime.sleep(self.client, CONVERSE_SETTLE)
         self._converse()
         return False

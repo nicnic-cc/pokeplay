@@ -15,9 +15,10 @@ sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking")]
 import rommaps
 import tiles
 from pathfinder import BLOCKED, WALKABLE, WALKABLE_TYPES, WATER, Pathfinder
+from pathfinder import WATERFALL as PLANNER_WATERFALL
 
 # pokefirered src/metatile_behavior.c sBehaviorSurfable, as MB_ values: pond, fast, deep, waterfall, ocean, unused,
-# cycling road water, and the four currents. The waterfall is climbed with its own move, so the planner blocks it.
+# cycling road water, and the four currents. The planner climbs a waterfall only with Waterfall, never with Surf.
 WATERFALL = 0x13
 SURFABLE = {0x10, 0x11, 0x12, WATERFALL, 0x15, 0x1A, 0x1B, 0x50, 0x51, 0x52, 0x53}
 CURRENTS = range(0x50, 0x54)
@@ -60,7 +61,7 @@ def test_everySurfableBehaviourIsWaterOnEveryMap(maps):
             if behaviour not in SURFABLE or collision:
                 continue  # a solid water tile is a sea's border, which the game refuses even surfing
             if behaviour == WATERFALL:
-                ok = grid[y][x] == BLOCKED
+                ok = grid[y][x] == PLANNER_WATERFALL
             elif (x, y) in objects:
                 painted += 1
                 ok = grid[y][x] not in WALKABLE_TYPES
@@ -70,6 +71,38 @@ def test_everySurfableBehaviourIsWaterOnEveryMap(maps):
                 wrong.append((name, x, y, hex(behaviour), grid[y][x]))
     assert painted, "no object stands on water anywhere: the object branch checks nothing"
     assert not wrong, f"{len(wrong)} surfable tiles are not planned as water, first: {wrong[:3]}"
+
+
+def test_everyWaterfallIsClimbedOnlyWithWaterfall(planner, maps):
+    """Every non-solid waterfall is a waterfall tile in the planner. A surfer south of one can step onto it going
+    north only with Waterfall; Surf alone never climbs it. Icefall Cave Back stays out of reach until then."""
+    wrong, approaches = [], 0
+    for (bank, number), name in maps.names.items():
+        layout, grid = tiles._layout(maps.rom, bank, number), planner._mapGrid(name)
+        refused = {tuple(step) for step in grid[4]}
+        for (x, y), (collision, behaviour) in layout.items():
+            if behaviour & 0x1FF != WATERFALL:
+                continue
+            expected = BLOCKED if collision else PLANNER_WATERFALL
+            if grid[0][y][x] != expected:
+                wrong.append((name, (x, y), "wrong tile type", grid[0][y][x]))
+            if collision:
+                continue
+            below = (x, y + 1)
+            if (below not in layout or layout[below][0]
+                    or grid[0][below[1]][below[0]] not in (WATER, PLANNER_WATERFALL)
+                    or (*below, "Up") in refused):
+                continue  # no surfer can stand south of it and start up
+            approaches += 1
+            if planner._stepTo(grid, below, "Up", {"surf"}) is not None:
+                wrong.append((name, (x, y), "climbed with Surf alone"))
+            if planner._stepTo(grid, below, "Up", {"surf", "waterfall"}) is None:
+                wrong.append((name, (x, y), "not climbed with Waterfall"))
+    assert approaches > 50, approaches
+    assert not wrong, wrong[:5]
+    start, goal = ("3-15-FourIsland", (38, 13)), ("1-113-FourIsland_IcefallCave_Back", (12, 23))
+    assert not planner.findPath(*start, *goal, capabilities={"surf"})
+    assert planner.findPath(*start, *goal, capabilities={"surf", "waterfall"})
 
 
 @pytest.mark.parametrize("behaviour", sorted(SURFABLE))
