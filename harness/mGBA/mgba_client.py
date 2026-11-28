@@ -73,6 +73,9 @@ GEN3_DECODE.update({
     0x1B: "é",  # as in POKéMON
     0x2D: "&", 0x2E: "+", 0x35: "=", 0x36: ";", 0x5B: "%", 0x5C: "(", 0x5D: ")", 0x85: "<", 0x86: ">",
 })
+# 0x01-0x2B from pokefirered's charmap.txt: a space marks a code it leaves unused
+GEN3_ACCENTED = "ÀÁÂÇÈÉÊËÌ ÎÏÒÓÔŒÙÚÛÑßàá çèéêëì îïòóôœùúûñºª"
+GEN3_DECODE.update((0x01 + _i, _ch) for _i, _ch in enumerate(GEN3_ACCENTED) if _ch != " ")
 
 # Control codes — present in dialog text, never in names
 GEN3_TERMINATOR = 0xFF    # end of string

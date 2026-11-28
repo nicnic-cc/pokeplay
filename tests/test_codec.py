@@ -4,7 +4,9 @@ nothing, and FINDTEXT finds ROM text.
 Runs against a test box's emulator: deploy/test-box.sh run tests/test_codec.py
 """
 
+import json
 import sys
+from pathlib import Path
 
 sys.path.insert(0, "/app/mGBA")
 from mgba_client import MGBAClient, gen3_decode, gen3_decode_text, gen3_encode
@@ -33,3 +35,18 @@ def test_findtext_finds_rom_text_with_an_m():
     with MGBAClient() as client:
         assert client.find(ROM, 0x400000, bytes.fromhex("c7c9c7")), "no MOM in the ROM to search for"
         assert client.find_text("MOM", ROM, 0x400000)
+
+
+def test_the_server_and_the_client_decode_every_code_alike():
+    """The text table lives in mgba_server.lua and mgba_client.py: the accented letters decoded as "?" in both."""
+    addr = int(json.loads(Path("/app/mGBA/addresses.json").read_text())["gStringVar4"], 16)
+    every = bytes(range(0xFA)) + b"\xff"  # 0xFA-0xFE are layout codes, the readers' own branches
+    assert "?" not in gen3_decode_text(bytes([0x01, 0x09, 0x0B, 0x17, 0x19, 0x1E, 0x20, 0x2B, 0xFF]))
+    with MGBAClient() as client:
+        client.set_addr("gStringVar4", addr)
+        saved = client.peek(addr, len(every))
+        client.send(f"POKE|{addr:08X}|{every.hex()}")
+        try:
+            assert client.dialog()["text"] == gen3_decode_text(every)
+        finally:
+            client.send(f"POKE|{addr:08X}|{saved.hex()}")

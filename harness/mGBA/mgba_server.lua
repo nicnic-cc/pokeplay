@@ -146,6 +146,12 @@ GEN3_CHARS[0x1B] = "é"   -- as in POKéMON; two bytes in UTF-8, so never an enc
 GEN3_CHARS[0x2D] = "&"   GEN3_CHARS[0x2E] = "+"   GEN3_CHARS[0x35] = "="   GEN3_CHARS[0x36] = ";"
 GEN3_CHARS[0x5B] = "%"   GEN3_CHARS[0x5C] = "("   GEN3_CHARS[0x5D] = ")"
 GEN3_CHARS[0x85] = "<"   GEN3_CHARS[0x86] = ">"
+-- 0x01-0x2B from pokefirered's charmap.txt, "" where it leaves a code unused. Two bytes each in UTF-8, so never encode targets
+local ACCENTED = { "À", "Á", "Â", "Ç", "È", "É", "Ê", "Ë", "Ì", "", "Î", "Ï", "Ò", "Ó", "Ô", "Œ", "Ù", "Ú", "Û", "Ñ", "ß",
+    "à", "á", "", "ç", "è", "é", "ê", "ë", "ì", "", "î", "ï", "ò", "ó", "ô", "œ", "ù", "ú", "û", "ñ", "º", "ª" }
+for i, ch in ipairs(ACCENTED) do
+    if ch ~= "" then GEN3_CHARS[i] = ch end
+end
 
 -- Control codes, which only appear in dialog strings (never in names).
 -- Names terminate at 0xFF and contain nothing else; message text is full of
