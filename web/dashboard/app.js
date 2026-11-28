@@ -237,7 +237,7 @@
     function renderBadges(count, list){
         var row=$('badgesRow'); row.innerHTML='';
         for(var i=0;i<8;i++){
-            var has = (typeof count==='number'&&i<count) || (list&&list.indexOf(BADGE_NAMES[i])!==-1);
+            var has = (list&&list.length) ? list.indexOf(BADGE_NAMES[i])!==-1 : (typeof count==='number'&&i<count);
             var b=document.createElement('div');
             b.className='badge'+(has?' earned':''); b.title=BADGE_NAMES[i]+(has?' ✓':'');
             b.textContent=BADGE_INIT[i];

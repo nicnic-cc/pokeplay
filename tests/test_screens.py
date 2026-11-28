@@ -151,6 +151,28 @@ def test_save_then_load_returns_to_same_position(ai):
     assert ai.client.game_state()["player"] == before
 
 
+@pytest.mark.parametrize(("state", "count", "names"), [
+    ("cerulean_two_badges", 2, ["Boulder", "Cascade"]),
+    ("fuchsia_after_koga", 5, ["Boulder", "Cascade", "Thunder", "Rainbow", "Soul"]),
+])
+def test_game_state_names_the_badges_earned(ai, state, count, names):
+    """GAME_STATE keeps the count for objectives and names the flags for the dashboard."""
+    load(state)
+    player = ai.client.game_state()["player"]
+    assert player["badges"] == count
+    assert player["badge_names"] == names
+
+
+def test_dash_state_carries_badge_names(ai):
+    sys.path.insert(0, "/repo/web")
+    import live
+    live.stateCache = (0, {})
+    load("cerulean_two_badges")
+    player = live.dashState()["player"]
+    assert player["badge_count"] == 2
+    assert player["badges"] == ["Boulder", "Cascade"]
+
+
 def test_box_text_decodes_e_acute(ai):
     """Box text read POK?MON: 0x1B (é) was missing from the server's character table."""
     word = bytes.fromhex("cac9c51bc7c9c8")  # POKéMON as the ROM stores it

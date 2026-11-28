@@ -36,7 +36,7 @@
 -- movement verification; use GAME_STATE when you actually want the game state.
 --
 -- GAME_STATE returns JSON with:
---   player: { name, trainer_id, money, badges, map_bank, map_number, x, y }
+--   player: { name, trainer_id, money, badges (count), badge_names (earned names), map_bank, map_number, x, y }
 --   party_count: number of Pokemon in party
 --   party: [ { species, nickname, level, hp, max_hp, stats, moves, nature,
 --              ability, type1, type2, held_item, status, evs, ivs, ... } ]
@@ -348,8 +348,9 @@ local SB2_TRAINER_ID     = 0x000A  -- 2 bytes (visible ID)
 local SB2_SECRET_ID      = 0x000C  -- 2 bytes
 local SB2_SECURITY_KEY   = 0x0F20  -- 4 bytes (XOR key for money/item qty)
 
--- Badge flags are 0x820 through 0x827
+-- Badge flags are 0x820 through 0x827, in the order the trainer card lists them.
 local BADGE_FLAG_START   = 0x0820
+local BADGE_NAMES = {"Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth"}
 
 -- Story flags share that bitfield, one bit per flag id. Beating a trainer sets
 -- TRAINER_FLAGS_START + that trainer's id, and for an optional fight that bit
@@ -888,6 +889,14 @@ local function readFlag(sb1, flagId)
     return ((byte >> (flagId & 7)) & 1) == 1
 end
 
+local function readBadgeNames(sb1)
+    local names = {}
+    for i, name in ipairs(BADGE_NAMES) do
+        if readFlag(sb1, BADGE_FLAG_START + i - 1) then names[#names + 1] = name end
+    end
+    return names
+end
+
 --- Every named flag as name -> boolean, for GAME_STATE.
 local function readNamedFlags(sb1)
     local flags = {}
@@ -1113,6 +1122,7 @@ local function handleGameState()
     local rawMoney   = emu:read32(sb1 + SB1_MONEY)
     local money      = rawMoney ~ secKey
     local badges     = readBadgeCount(sb1)
+    local badgeNames = readBadgeNames(sb1)
     local mapBank    = emu:read8(sb1 + SB1_MAP_BANK)
     local mapNum     = emu:read8(sb1 + SB1_MAP_NUMBER)
     local playerX    = emu:read16(sb1 + SB1_PLAYER_X)
@@ -1182,6 +1192,7 @@ local function handleGameState()
             trainer_id = trainerId,
             money      = money,
             badges     = badges,
+            badge_names = badgeNames,
             map_bank   = mapBank,
             map_number = mapNum,
             x          = playerX,
