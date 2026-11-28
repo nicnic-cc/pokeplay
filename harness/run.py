@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import milestones
 import offmap
 import player_ai
 from feasibility import FeasibilityWorker, Referee
@@ -100,6 +101,8 @@ class Runner(player_ai.Watcher):
         self.held = False  # a test or the page's save/load has the emulator: /resume is refused until it lets go
         self.holdResumes = False  # /release resumes: the runner was playing at /hold and nobody paused since
         self.notice = None
+        log = player.cfg.logPath
+        self.milestones = milestones.MilestoneLog(log.with_name("milestones.jsonl") if log else None)
         player.watcher = self
         self.thread = threading.Thread(target=player.run, daemon=True)
 
@@ -122,6 +125,7 @@ class Runner(player_ai.Watcher):
             obs.note = f"{self.notice} {obs.note}".strip()
             self.notice = None
         self.autosave(obs)
+        self.milestones.observe(obs, self.player.client)
 
     def autosave(self, obs):
         """Save every autosaveEvery turns and on the first turn of a trainer battle; never fail the turn over it."""
@@ -192,6 +196,7 @@ class Runner(player_ai.Watcher):
             done.append(self.cutLog(savedAt))
             done.append(self.cutNotes(savedAt, keepNotes))
             done.append(self.cutLosses(savedAt))
+            done.append(self.milestones.cut(savedAt))
         synced = self.rebuildProgress()  # after the turn counter: sync stamps completed objectives with it
         try:
             p.memory.save()
