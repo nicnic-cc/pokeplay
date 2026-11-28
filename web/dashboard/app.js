@@ -126,8 +126,10 @@
         var bt=state.battle;
         if(bt&&bt.in_battle){
             $('battleInfo').classList.remove('hidden');
-            var en=bt.enemy||{};
-            $('battleContent').textContent=(bt.type||'wild')+' · vs '+(en.species||'???')+' Lv.'+(en.level||'?');
+            var foes=(bt.foes&&bt.foes.length)?bt.foes:[bt.enemy||{}];
+            $('battleContent').textContent=(bt.type||'wild')+' · vs '+foes.map(function(en){
+                return (en.species||'???')+' Lv.'+(en.level||'?');
+            }).join(' & ');
         } else $('battleInfo').classList.add('hidden');
 
         updateTension(state);
