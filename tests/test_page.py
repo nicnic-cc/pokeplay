@@ -84,16 +84,19 @@ def test_clear_drops_the_request():
     assert code == 200 and status["request"] is None
 
 
-def test_request_drops_after_its_turns():
+def test_request_drops_after_its_turns(tmp_path):
     sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
     from types import SimpleNamespace
 
     from run import Runner
     player = SimpleNamespace(step=lambda: None, observe=lambda: SimpleNamespace(note="", liveRequest=""),
-                             run=lambda: None, turn=0)
+                             run=lambda: None, turn=0,
+                             cfg=SimpleNamespace(logPath=tmp_path / "run.jsonl"))
     runner = Runner(player, requestTurns=2)
     runner.inbox.submit("Look around the room")
-    runner.inbox.accept(runner.inbox.takePending())
+    pending = runner.inbox.takePending()
+    assert pending is not None
+    runner.inbox.accept(pending)
     shown = []
     for _ in range(4):
         runner.observing()
