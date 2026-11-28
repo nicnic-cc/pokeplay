@@ -525,8 +525,7 @@ def blockedBy(ram: tuple, direction: str, rom: bytes | None = None) -> str | Non
     name, kind = KINDS.get(behaviour, ("", PLAIN))
     refused = refusedSteps(rom, ram[0], ram[1]).get((x, y, direction))
     if (jump := LEDGES.get(behaviour)) and jump != direction:
-        return (f"hit a one-way ledge: it can only be jumped going {jump}, never climbed going {direction}. "
-                f"Walk along it to where it ends")
+        return f"hit a one-way ledge: it can only be jumped going {jump}, never climbed going {direction}"
     if refused == "barrier":
         return f"hit a barrier: this edge can't be crossed going {direction}"
     if kind == WATER:
