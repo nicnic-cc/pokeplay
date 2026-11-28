@@ -560,6 +560,96 @@
       "completion": "you are in the Hall of Fame",
       "done": { "any": [{ "map": "1-80-PokemonLeague_HallOfFame" }, { "flag": "FLAG_SYS_GAME_CLEAR" }] },
       "skip_if": { "flag": "FLAG_SYS_GAME_CLEAR" }
+    },
+    {
+      "id": "sail-to-one-island",
+      "title": "Sail with Bill to One Island",
+      "detail": "The story goes on past the Hall of Fame. Bill waits on Cinnabar Island to take you to One Island, south of Kanto, where his friend Celio works. Fly or sail to Cinnabar Island, then `talk` to Bill in the Pokemon Center and answer YES. He sails with you and walks you to One Island's Pokemon Center, where you meet Celio.",
+      "hint": "`goto Cinnabar Island Pokemon Center 1F`, then `talk` to Bill and `yes`. Then `press a` through the text until it ends.",
+      "completion": "Bill has introduced you to Celio on One Island",
+      "done": { "var": { "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F": 1 } }
+    },
+    {
+      "id": "hear-lostelle-is-lost",
+      "title": "Go to the Joyful Game Corner on Two Island",
+      "detail": "Celio gave you a TRI-PASS for the ferry between One, Two and Three Island, and Bill gave you a METEORITE to bring to the owner of the Joyful Game Corner on Two Island. The ferry leaves from One Island's harbor: the sailor there asks where to go. On Two Island, walk into the Joyful Game Corner.",
+      "hint": "`goto One Island Harbor`, `talk` to the sailor and `pick TWO ISLAND`. On Two Island, `goto Two Island Joyful Game Corner`.",
+      "completion": "the Game Corner owner has asked you to find his daughter",
+      "done": { "var": { "VAR_MAP_SCENE_TWO_ISLAND_JOYFUL_GAME_CORNER": 1 } }
+    },
+    {
+      "id": "beat-three-island-bikers",
+      "title": "Drive the bikers off Three Island",
+      "detail": "The owner's daughter Lostelle went to Three Island and has not come back, and a gang of bikers has taken over the town there. Sail to Three Island from Two Island's harbor and walk north into the town. When a biker asks if you want to make something of it, answer YES: you fight three of them and then their leader, Paxton. Once Paxton is beaten the gang leaves.",
+      "hint": "`goto Two Island Harbor`, `talk` to the sailor and `pick THREE ISLAND`. Then `goto Three Island` and walk north to the bikers. `heal` at the Three Island Pokemon Center between fights if you need to.",
+      "route": ["Three Island Port", "Three Island"],
+      "completion": "the bikers have left Three Island",
+      "done": { "var": { "VAR_MAP_SCENE_THREE_ISLAND": 4 } }
+    },
+    {
+      "id": "find-lostelle",
+      "title": "Find Lostelle in Berry Forest",
+      "detail": "Lostelle went to pick berries in Berry Forest, across Bond Bridge west of Three Island town. Cross the bridge, go into the forest and find her. `talk` to her: a wild Pokemon attacks, and once the battle is over she thanks you and you both go home to Two Island.",
+      "hint": "`goto Three Island Bond Bridge`, then `goto Three Island Berry Forest`. Inside, walk new ground until you see a girl on the screen.",
+      "route": ["Three Island", "Three Island Bond Bridge", "Three Island Berry Forest"],
+      "completion": "you have rescued Lostelle",
+      "done": { "flag": "FLAG_RESCUED_LOSTELLE" }
+    },
+    {
+      "id": "deliver-meteorite",
+      "title": "Give the METEORITE to Lostelle's father",
+      "detail": "You are back in the Joyful Game Corner on Two Island with Lostelle. `talk` to her father, the owner, and he takes the METEORITE Bill sent him.",
+      "hint": "If you left, `goto Two Island Joyful Game Corner`. Then `talk` to the owner and `press a` through the text.",
+      "completion": "Lostelle's father has the METEORITE",
+      "done": { "var": { "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F": 2 } }
+    },
+    {
+      "id": "return-to-cinnabar",
+      "title": "Meet Bill at One Island's Pokemon Center",
+      "detail": "Bill and Celio have finished their work. Sail back to One Island from Two Island's harbor and walk into the Pokemon Center: Bill meets you there and sails home with you to Cinnabar Island. With the TRI-PASS you can sail back to the islands from Vermilion City's harbor.",
+      "hint": "`goto Two Island Harbor`, `talk` to the sailor and `pick ONE ISLAND`. Then `goto One Island Pokemon Center 1F` and `press a` through the text.",
+      "completion": "Bill has sailed back to Cinnabar Island with you",
+      "done": { "var": { "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F": 3 } }
+    },
+    {
+      "id": "catch-30",
+      "title": "Catch Pokemon until your Pokedex counts 30 caught",
+      "detail": "Professor Oak can only upgrade your Pokedex once it counts 60 kinds caught. Catch kinds you do not own yet: different maps have different wild Pokemon, and grass, caves, water and fishing each have their own. An aide of Professor Oak waits upstairs in the Route 11 gate, east of Vermilion City, and gives an ITEMFINDER to a trainer who has caught 30 kinds.",
+      "hint": "`catch <species>` walks to where a kind you have seen lives. `train` on a new map meets new kinds. Throw a ball once its HP is low.",
+      "completion": "your Pokedex counts 30 kinds caught",
+      "done": { "dex_caught": 30 }
+    },
+    {
+      "id": "catch-40",
+      "title": "Catch Pokemon until your Pokedex counts 40 caught",
+      "detail": "Professor Oak can only upgrade your Pokedex once it counts 60 kinds caught. Catch kinds you do not own yet: different maps have different wild Pokemon, and grass, caves, water and fishing each have their own. An aide of Professor Oak waits upstairs in the Route 16 gate, west of Celadon City, and gives an AMULET COIN to a trainer who has caught 40 kinds.",
+      "hint": "`catch <species>` walks to where a kind you have seen lives. `train` on a new map meets new kinds. Throw a ball once its HP is low.",
+      "completion": "your Pokedex counts 40 kinds caught",
+      "done": { "dex_caught": 40 }
+    },
+    {
+      "id": "catch-50",
+      "title": "Catch Pokemon until your Pokedex counts 50 caught",
+      "detail": "Professor Oak can only upgrade your Pokedex once it counts 60 kinds caught. Catch kinds you do not own yet: different maps have different wild Pokemon, and grass, caves, water and fishing each have their own. An aide of Professor Oak waits upstairs in the Route 15 gate, west of Fuchsia City, and gives an EXP. SHARE to a trainer who has caught 50 kinds.",
+      "hint": "`catch <species>` walks to where a kind you have seen lives. `train` on a new map meets new kinds. Throw a ball once its HP is low.",
+      "completion": "your Pokedex counts 50 kinds caught",
+      "done": { "dex_caught": 50 }
+    },
+    {
+      "id": "catch-60",
+      "title": "Catch Pokemon until your Pokedex counts 60 caught",
+      "detail": "Professor Oak can only upgrade your Pokedex once it counts 60 kinds caught. Catch kinds you do not own yet: different maps have different wild Pokemon, and grass, caves, water and fishing each have their own.",
+      "hint": "`catch <species>` walks to where a kind you have seen lives. `train` on a new map meets new kinds. Throw a ball once its HP is low.",
+      "completion": "your Pokedex counts 60 kinds caught",
+      "done": { "dex_caught": 60 }
+    },
+    {
+      "id": "get-national-dex",
+      "title": "Show Professor Oak your Pokedex",
+      "detail": "Your Pokedex counts 60 kinds caught and you have been to One Island. Go to Professor Oak's lab in Pallet Town and `talk` to him: he rates your Pokedex and upgrades it to the National Pokedex, which Celio needs for his work.",
+      "hint": "`goto Professor Oak`, then `talk` to him and `press a` through the text.",
+      "completion": "your Pokedex is the National Pokedex",
+      "done": { "flag": "FLAG_SYS_NATIONAL_DEX" }
     }
   ]
 }

@@ -29,10 +29,11 @@ from trainer_dump import MOVE_NAMES
 
 TRAINERS_FILE = REPO / "harness/battle/trainers.json"
 MAP_NAMES_FILE = REPO / "harness/mapnames.json"
-OBJECTIVE_KEYS = {"id", "title", "detail", "hint", "completion", "done", "skip_if", "trainer", "foes", "places", "route"}
+OBJECTIVE_KEYS = {"id", "title", "detail", "hint", "completion", "done", "skip_if", "trainer", "foes", "places", "route",
+                  "reopens"}
 PLACES_KEYS = {"hide", "reason"}
 DETAIL_PART_KEYS = {"text", "until", "after"}
-NUMBER_KEYS = {"badges", "party", "level", "money"}
+NUMBER_KEYS = {"badges", "party", "level", "money", "dex_caught"}
 NAME_KEYS = {"has", "lacks", "species", "knows", "flag"}
 NESTED_KEYS = {"all", "any", "not"}
 CONDITION_KEYS = NUMBER_KEYS | NAME_KEYS | NESTED_KEYS | {"map", "ready_for", "var"}
