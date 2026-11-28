@@ -15,7 +15,7 @@ sys.path.insert(0, "/app")
 sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
 import player_ai
 from run import Runner
-from test_screens import load
+from test_screens import BOX_STATES, load, stateCommand
 
 
 @pytest.fixture
@@ -126,3 +126,24 @@ def test_autosave_skips_the_game_before_the_map(ai, tmp_path, monkeypatch, state
     load(state)
     Runner(ai, autosaveEvery=1, states=tmp_path).autosave(ai.observe())
     assert bool(calls) == saves, calls
+
+
+def test_save_renames_the_temp_onto_the_final_state():
+    """A killed box leaves a temp file, never a cut .ss0 for the boot load or the page's state list."""
+    load("bedroom")
+    name = "test_safe_save"
+    final = BOX_STATES / f"{name}.ss0"
+    temp = BOX_STATES / f"{name}.ss0.tmp"
+    final.unlink(missing_ok=True)
+    temp.unlink(missing_ok=True)
+
+    started = datetime.now()
+    assert stateCommand(f"SAVE {name}") == "OK"
+    finished = datetime.now()
+
+    assert final.exists()
+    assert not temp.exists()
+    assert sorted(BOX_STATES.glob(f"{name}*")) == [final]
+    savedAt = datetime.fromtimestamp(final.stat().st_mtime)
+    assert started <= savedAt <= finished
+    assert stateCommand(f"LOAD {name}") == "OK"

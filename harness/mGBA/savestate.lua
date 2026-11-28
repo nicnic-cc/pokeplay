@@ -1,6 +1,6 @@
 -- Save states over TCP, next to upstream's mgba_server.lua (its own port, so upstream stays untouched).
 -- Commands, one per line: SAVE <name>, LOAD <name>. Reply: OK or ERR|<why>.
--- Files go to $STATES (default /data/states) as <name>.ss0.
+-- Files go to $STATES (default /data/states) as <name>.ss0; SAVE writes <name>.ss0.tmp and renames it so a killed box leaves no cut state.
 
 local PORT = 54322
 local DIR = os.getenv("STATES") or "/data/states"
@@ -15,12 +15,27 @@ local function pathFor(name)
     return DIR .. "/" .. name .. ".ss0"
 end
 
+local function saveTo(path)
+    -- The suffix keeps a half-written file out of every *.ss0 list, including the boot load.
+    local tmp = path .. ".tmp"
+    if not emu:saveStateFile(tmp) then
+        os.remove(tmp)
+        return "ERR|could not write " .. path
+    end
+    local ok, err = os.rename(tmp, path)
+    if not ok then
+        os.remove(tmp)
+        return "ERR|could not rename " .. tmp .. ": " .. tostring(err)
+    end
+    return "OK"
+end
+
 local function handle(line)
     local cmd, name = line:match("^(%u+)%s+(.+)$")
     local path = pathFor(name)
     if not path then return "ERR|usage: SAVE <name> or LOAD <name>, name of letters, digits, _ or -" end
     if cmd == "SAVE" then
-        return emu:saveStateFile(path) and "OK" or "ERR|could not write " .. path
+        return saveTo(path)
     elseif cmd == "LOAD" then
         return emu:loadStateFile(path) and "OK" or "ERR|could not load " .. path
     end
