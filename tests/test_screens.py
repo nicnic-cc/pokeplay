@@ -555,6 +555,30 @@ def test_a_walk_surfs_across_water(ai):
         assert (pos["map_bank"], pos["map_number"], pos["x"], pos["y"]) == (3, 5, *tile), pos
 
 
+def test_a_walk_smashes_a_rock_on_its_path(ai):
+    """With ROCK SMASH known and the Marsh Badge, a walk goes through a rock in Rock Tunnel B1F: A, YES, and the
+    object goes. Set by POKE: no state has Rock Smash. A wild fight can follow the smash, so flee and walk on."""
+    load("surf_no_learner")
+    teach(ai.client, 249)  # MOVE_ROCK_SMASH
+    setFlag(ai.client, 0x825)  # FLAG_BADGE06_GET
+    ai.observe()
+    assert "rocksmash" in ai.nav.inferCapabilities(ai.client.game_state())
+    result = {}
+    for _ in range(6):
+        result = ai.nav.goToTile("1-82-RockTunnel_B1F", (40, 26), maxSteps=40)
+        if result.get("reason") != "in battle":
+            break
+        while ai.client.in_battle():
+            ai.actions.observation = ai.observe()
+            if "run" in ai.actions.observation.legalVerbs():
+                ai.actions.execute("run", [])
+            else:
+                ai.client.tap("A")
+                gametime.sleep(ai.client, 0.5)
+    assert result["status"] == "arrived", result
+    assert ai.client.flags(0x16, 0x16)["set"]  # the rock at (39, 26): removeobject ran
+
+
 def test_a_battles_yes_no_is_read_from_ram(ai):
     """"Use next POKéMON?" waits on YES/NO: its cursor is gBattleCommunication's, not sMenu's."""
     load("battle_use_next_yesno")
