@@ -45,7 +45,7 @@ def test_everyCrossingPressesIntoItsWarp(maps):
         warpTiles = {w["tile"] for w in tiles.mapEvents(maps.rom, bank, number)["warps"]}
         rom = tiles.romBlocks(maps.rom, bank, number)
         for conn in maps.connections[name]:
-            if conn["type"] == "edge":
+            if conn["type"] in ("edge", "ferry"):  # a ferry presses into its sailor, not a warp
                 continue
             dx, dy = tiles.STEP[conn["press"]]
             x, y = conn["fromTile"]

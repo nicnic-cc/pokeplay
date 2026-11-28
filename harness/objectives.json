@@ -651,6 +651,135 @@
       "hint": "`goto Professor Oak`, then `talk` to him and `press a` through the text.",
       "completion": "your Pokedex is the National Pokedex",
       "done": { "flag": "FLAG_SYS_NATIONAL_DEX" }
+    },
+    {
+      "id": "hear-celios-request",
+      "title": "Talk to Celio on One Island",
+      "detail": "Celio's network machine can now take your National Pokedex, and he has a favor to ask. Sail to One Island and `talk` to Celio in the Pokemon Center: he asks you to find a gemstone on Mt. Ember. With the TRI-PASS you can sail from Vermilion City's harbor: the sailor there asks where to go.",
+      "hint": "`goto Vermilion City`, then `goto One Island Harbor`: the walk talks to the sailor and sails. In One Island, `goto One Island Pokemon Center 1F`, `talk` to Celio and `press a` through the text.",
+      "route": ["Vermilion City", "One Island Harbor", "One Island", "One Island Pokemon Center 1F"],
+      "completion": "Celio has asked you to find a gemstone on Mt. Ember",
+      "done": { "var": { "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F": 4 } }
+    },
+    {
+      "id": "get-hm06",
+      "title": "Get HM06 at the Ember Spa",
+      "detail": "Mt. Ember is the volcano at the north end of One Island. The road to it, Kindle Road, leaves the town to the north, with water to surf across, and passes a hot spring, the Ember Spa. The man who dug the spa gives HM06 to a visitor: `talk` to the people inside until one does.",
+      "hint": "`goto One Island Kindle Road`, then `goto One Island Kindle Road Ember Spa`. `talk` to the people inside and `press a` through the text.",
+      "route": ["One Island", "One Island Kindle Road", "One Island Kindle Road Ember Spa"],
+      "completion": "you have HM06",
+      "done": { "flag": "FLAG_GOT_HM06" }
+    },
+    {
+      "id": "teach-rock-smash",
+      "title": "Teach Rock Smash to one of your Pokemon",
+      "detail": "HM06 holds the move Rock Smash, which breaks cracked rocks. The caves under Mt. Ember are full of them. Teach it to a Pokemon in your party: the TEACH block says who should carry it.",
+      "hint": "`teach rock smash <party number or name>`, as the TEACH block suggests.",
+      "completion": "a Pokemon in your party knows ROCK SMASH",
+      "done": { "knows": "ROCK SMASH" },
+      "skip_if": { "flag": "FLAG_GOT_RUBY" }
+    },
+    {
+      "id": "beat-mt-ember-grunts",
+      "title": "Beat the two Team Rocket grunts on Mt. Ember",
+      "detail": "Two Team Rocket grunts are digging at the mouth of the cave in the mountain's side, and they stand in the way. Walk up Kindle Road to Mt. Ember's slope and `talk` to each: each wants a fight, and once both are beaten they leave. `heal` first if your party is hurt.",
+      "hint": "`goto Mt Ember Exterior`, then `goto` and `talk` to each grunt by the cave. `heal` at the One Island Pokemon Center between fights.",
+      "route": ["One Island Kindle Road", "Mt Ember Exterior"],
+      "completion": "both grunts are beaten",
+      "done": { "all": [{ "flag": "TRAINER_TEAM_ROCKET_GRUNT_43" }, { "flag": "TRAINER_TEAM_ROCKET_GRUNT_44" }] }
+    },
+    {
+      "id": "get-ruby",
+      "title": "Find the RUBY in the Ruby Path under Mt. Ember",
+      "detail": "The cave the grunts guarded is the Ruby Path, and the gemstone Celio wants lies on its lowest floor. Cracked rocks on the way are cleared with Rock Smash, and boulders are pushed with Strength. `talk` to the gem to pick it up.",
+      "hint": "`goto Mt Ember Ruby Path 1F`, then `goto` the next floor down when it shows in the list. `heal` if your party is hurt.",
+      "route": ["Mt Ember Exterior", "Mt Ember Ruby Path 1F", "Mt Ember Ruby Path B 1F", "Mt Ember Ruby Path B 2F",
+                "Mt Ember Ruby Path B 3F", "Mt Ember Ruby Path B 4F", "Mt Ember Ruby Path B 5F"],
+      "completion": "you have the RUBY",
+      "done": { "flag": "FLAG_GOT_RUBY" }
+    },
+    {
+      "id": "give-celio-ruby",
+      "title": "Give the RUBY to Celio",
+      "detail": "Take the RUBY back to Celio in One Island's Pokemon Center and `talk` to him. He puts it in his machine and, in thanks, trades your TRI-PASS for a RAINBOW PASS: the ferry then goes to the farther islands too.",
+      "hint": "`goto One Island Pokemon Center 1F`, `talk` to Celio and answer YES if he asks. `press a` through the text.",
+      "route": ["Mt Ember Exterior", "One Island Kindle Road", "One Island", "One Island Pokemon Center 1F"],
+      "completion": "Celio has given you the RAINBOW PASS",
+      "done": { "var": { "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F": 5 } }
+    },
+    {
+      "id": "get-hm07",
+      "title": "Find HM07 in the Icefall Cave on Four Island",
+      "detail": "With the RAINBOW PASS the ferry takes you to all seven islands, and Celio's work goes on there. Four Island has a cave, the Icefall Cave. An item ball on its first floor holds HM07.",
+      "hint": "`goto One Island Harbor`, then `goto Four Island`: the walk talks to the sailor and sails. `goto Four Island Icefall Cave 1F`, then `collect HM07` when its ball is on screen.",
+      "route": ["One Island Harbor", "Four Island Harbor", "Four Island", "Four Island Icefall Cave Entrance",
+                "Four Island Icefall Cave 1F"],
+      "completion": "you are carrying HM07",
+      "done": { "has": "HM07" },
+      "skip_if": { "flag": "FLAG_HIDE_FOUR_ISLAND_ICEFALL_CAVE_1F_HM07" }
+    },
+    {
+      "id": "teach-waterfall",
+      "title": "Teach Waterfall to one of your Pokemon",
+      "detail": "HM07 holds the move Waterfall, which lets a Pokemon you are surfing on climb a waterfall. Teach it to a Pokemon in your party: the TEACH block says who should carry it.",
+      "hint": "`teach waterfall <party number or name>`, as the TEACH block suggests.",
+      "completion": "a Pokemon in your party knows WATERFALL",
+      "done": { "knows": "WATERFALL" },
+      "skip_if": { "var": { "VAR_MAP_SCENE_ICEFALL_CAVE_BACK": 1 } }
+    },
+    {
+      "id": "help-lorelei",
+      "title": "Go to the back room of the Icefall Cave",
+      "detail": "The Icefall Cave has a back room beyond its first floor. Team Rocket is there, and Lorelei of the Elite Four has come to drive them out. She asks for your help and a grunt battles you. Once he is beaten the Rockets leave. `heal` first if your party is hurt.",
+      "hint": "`goto Four Island Icefall Cave Back` from the cave's first floor. `press a` through the text and the battle.",
+      "route": ["Four Island Icefall Cave 1F", "Four Island Icefall Cave Back"],
+      "completion": "the Rockets have left the Icefall Cave",
+      "done": { "var": { "VAR_MAP_SCENE_ICEFALL_CAVE_BACK": 1 } }
+    },
+    {
+      "id": "open-dotted-hole-door",
+      "title": "Open the door in Ruin Valley on Six Island",
+      "detail": "Six Island's Ruin Valley lies past the town's Water Path. A scientist there could not get into the cave behind a door marked with dots, the Dotted Hole. Read the dots on the door: they say what to do. Do it standing in front of the door.",
+      "hint": "`goto Six Island Harbor`, then `goto Six Island Ruin Valley`. The dots can be read with `examine` once the door is on screen.",
+      "route": ["Four Island Harbor", "Six Island Harbor", "Six Island", "Six Island Water Path", "Six Island Ruin Valley"],
+      "completion": "the door of the Dotted Hole is open",
+      "done": { "flag": "FLAG_USED_CUT_ON_RUIN_VALLEY_BRAILLE" }
+    },
+    {
+      "id": "get-sapphire",
+      "title": "Find the SAPPHIRE in the Dotted Hole",
+      "detail": "The Dotted Hole is a cave of rooms under Ruin Valley. Braille in each room says which way leads down, and a wrong hole drops you back to the first room. The SAPPHIRE lies in a room at the bottom. Whoever has been following you takes it as soon as you touch it, and says a password before he leaves.",
+      "hint": "`goto Six Island Dotted Hole 1F`, then read each room's braille with `examine` and walk the way it says. In the last room, `talk` to the SAPPHIRE.",
+      "completion": "a thief has taken the SAPPHIRE and told you a password",
+      "done": { "flag": "FLAG_LEARNED_YES_NAH_CHANSEY" }
+    },
+    {
+      "id": "open-rocket-warehouse",
+      "title": "Open the Rocket Warehouse door on Five Island",
+      "detail": "The thief means to sell the SAPPHIRE to Team Rocket, and he told you one of the passwords to their warehouse. The warehouse is in Five Island Meadow, next to Five Island's town. Rocket grunts stand in the meadow and battle you. `examine` the warehouse door: the game enters the passwords you know.",
+      "hint": "`goto Six Island Harbor`, then `goto Five Island Meadow`. `examine` the warehouse door once it is on screen. `heal` between fights.",
+      "route": ["Six Island Harbor", "Five Island Harbor", "Five Island", "Five Island Meadow"],
+      "completion": "the warehouse door is open",
+      "done": { "flag": "FLAG_UNLOCKED_ROCKET_WAREHOUSE" }
+    },
+    {
+      "id": "beat-gideon",
+      "title": "Take the SAPPHIRE back from Gideon in the Rocket Warehouse",
+      "detail": "Inside the warehouse grunts, an admin and the scientist Gideon, who holds the SAPPHIRE, stand in the way. Arrow tiles on the floor carry you along. Beat Gideon and he gives the SAPPHIRE back. `heal` first, since there are many fights.",
+      "hint": "`goto Five Island Rocket Warehouse`, then `goto` and `talk` to each trainer in turn. Gideon is the last.",
+      "route": ["Five Island Meadow", "Five Island Rocket Warehouse"],
+      "completion": "you have the SAPPHIRE again",
+      "done": { "flag": "FLAG_RECOVERED_SAPPHIRE" }
+    },
+    {
+      "id": "give-celio-sapphire",
+      "title": "Give the SAPPHIRE to Celio",
+      "detail": "Take the SAPPHIRE to Celio in One Island's Pokemon Center and `talk` to him. He puts it in his machine, and the machine links with Hoenn.",
+      "hint": "`goto One Island Pokemon Center 1F`, `talk` to Celio and `press a` through the text.",
+      "route": ["Five Island Meadow", "Five Island", "Five Island Harbor", "One Island Harbor", "One Island",
+                "One Island Pokemon Center 1F"],
+      "completion": "Celio has linked his machine with Hoenn",
+      "done": { "flag": "FLAG_SYS_CAN_LINK_WITH_RS" }
     }
   ]
 }

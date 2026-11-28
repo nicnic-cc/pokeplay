@@ -104,6 +104,8 @@ FIELD_LOCK = 0x03000F9C
 DYNAMIC_WARP = 0x14  # SaveBlock1.dynamicWarp (pokefirered global.h): map group, map number, ...: where a lift's doors lead
 LIFT_MENU = 2.0  # game seconds for a lift's floor menu to come up after A on its panel
 LIFT_RIDE = 8.0  # and for the ride it starts to end
+FERRY_RIDE = 60.0  # game seconds from a sailor's first A to the harbor's map: its lists, the boarding text, the crossing
+FERRY_PAGE = 0.5  # after an A on a list's line, for it to close before the next list is read
 MENU_TAP_FRAMES, MENU_TAP_DELAY = 4, 0.15  # as player_ai's: a same-key tap sent inside a hold is lost
 # in_battle turns on only after the encounter's swirl, which follows the step that started it; the field lock is
 # on from that step (pokefirered DoStandardWildBattle), so a walk that failed with it on waits this long for one
@@ -466,18 +468,20 @@ class Navigator:
             pos = now
 
     def _liftAhead(self, plan, curMap):
-        """The lift connection the plan leaves ``curMap`` by, or None."""
+        """The lift or ferry connection the plan leaves ``curMap`` by, or None."""
         path = plan.get('path') or []
         for here, there in itertools.pairwise(path):
             if there[0] != here[0]:
                 return None if here[0] != curMap else next(
-                    (c for c in self.pf.connections.get(curMap, []) if c.get('type') == 'lift' and c['toMap'] == there[0]
-                     and tuple(c['fromTile']) == here[1:] and tuple(c['toTile']) == there[1:]), None)
+                    (c for c in self.pf.connections.get(curMap, []) if c.get('type') in ('lift', 'ferry')
+                     and c['toMap'] == there[0] and tuple(c['fromTile']) == here[1:] and tuple(c['toTile']) == there[1:]),
+                    None)
         return None
 
     def _liftSet(self, lift):
-        """Whether the lift's doors lead to its floor now: the save's dynamic warp is that map."""
-        if self.client is None:
+        """Whether the lift's doors lead to its floor now: the save's dynamic warp is that map. A ferry has no
+        doors: its sailor takes the player there."""
+        if self.client is None or lift['type'] == 'ferry':
             return False
         saveBlock = int.from_bytes(self.client.peek(SAVE_BLOCK1_PTR, 4), 'little')
         return tuple(self.client.peek(saveBlock + DYNAMIC_WARP, 2)) == rommaps.need().maps[lift['toMap']]
@@ -518,6 +522,44 @@ class Navigator:
         while self.controlsLocked() and not expired():
             gametime.sleep(self.client, MENU_TAP_DELAY)
         return self._liftSet(lift)
+
+    def _sail(self, ferry):
+        """Talk to the sailor faced and pick the harbor on the lists it puts up; True once the map is the harbor's.
+        A line that names no harbor, and is not the last (EXIT), is OTHER's: it goes on to the next list. A is
+        pressed only on a list's line, a text waiting for it, and once the harbor is picked the boarding text,
+        since a press while a list comes up would pick its first line."""
+        aim = _words(ferry['toMap'].split('-', 2)[2])
+        there = rommaps.need().maps[ferry['toMap']]
+        harbors = [_words(name.split('-', 2)[2]) for name in rommaps.need().names.values()
+                   if name.split('-', 2)[2] in rommaps.SEAGALLOP_MAPS]
+        if menus.read(self.client) is None and not self._boxNow():
+            self._tap('A')
+        expired = gametime.deadline(self.client, FERRY_RIDE)
+        picked = False
+        while not expired():
+            if (self._ramPos() or (None,) * 2)[:2] == there:
+                return True
+            menu = menus.read(self.client)
+            if menu is None:
+                if dialog.boxState(self.client) == "waiting" or picked and self._boxNow():
+                    self._tap('A')
+                gametime.sleep(self.client, MENU_TAP_DELAY)
+                continue
+            words = [_words(line) for line in menu['lines']]
+            names = [w for w in words if w and any(h.startswith(w) for h in harbors)]
+            line = next((i for i, w in enumerate(words) if w and aim.startswith(w)),
+                        next((i for i, w in enumerate(words[:-1]) if w not in names), None))
+            if line is None:
+                return False
+            for _ in range(len(words) + 1):
+                if menu is None or menu['cursor'] == line:
+                    break
+                self._menuTap('DOWN' if line > menu['cursor'] else 'UP')
+                menu = menus.read(self.client)
+            self._menuTap('A')
+            picked = bool(words[line]) and aim.startswith(words[line])
+            gametime.sleep(self.client, FERRY_PAGE)
+        return (self._ramPos() or (None,) * 2)[:2] == there
 
     def _awaitChange(self, before, seconds):
         """Poll the RAM position until it changes, or we run out of patience.
@@ -1038,7 +1080,11 @@ class Navigator:
                     if not self._face(plan['interact']['face']):
                         continue
                     steps += 1
-                    if not self._ride(lift, curMap):
+                    if lift['type'] == 'ferry':
+                        if not self._sail(lift):
+                            return self._result("stuck", description, steps,
+                                                f"the sailor on {curMap} did not sail it to {lift['toMap']}")
+                    elif not self._ride(lift, curMap):
                         return self._result("stuck", description, steps,
                                             f"the lift's panel on {curMap} did not send it to {lift['toMap']}")
                     continue
@@ -1554,6 +1600,11 @@ HELP = """Commands:
 
 DIR_ALIASES = {'u': 'Up', 'up': 'Up', 'd': 'Down', 'down': 'Down',
                'l': 'Left', 'left': 'Left', 'r': 'Right', 'right': 'Right'}
+
+
+def _words(text: str) -> str:
+    """The letters of a menu line or a map name, lowercase: "ONE ISLAND" and "OneIsland_Harbor" start alike."""
+    return "".join(c for c in text.lower() if c.isalpha())
 
 
 def _printFix(nav, fix, state, gameState=None):

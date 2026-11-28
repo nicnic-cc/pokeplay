@@ -6,6 +6,7 @@ import functools
 import json
 import operator
 import os
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -639,6 +640,81 @@ def lifts(rom: bytes, bank: int, number: int) -> list:
     return sorted(out.values())
 
 
+# pokefirered include/constants/seagallop.h, in id order: the ids a sailor's script sets in VAR_0x8004 and VAR_0x8006
+SEAGALLOP_MAPS = ("VermilionCity", "OneIsland_Harbor", "TwoIsland_Harbor", "ThreeIsland_Harbor", "FourIsland_Harbor",
+                  "FiveIsland_Harbor", "SixIsland_Harbor", "SevenIsland_Harbor", "CinnabarIsland", "NavelRock_Harbor",
+                  "BirthIsland_Harbor")
+FERRY_FROM, FERRY_TO = 0x8004, 0x8006
+TICKET_SHIPS = (9, 10)  # Navel Rock and Birth Island: an event ticket's item opens them, which no flag says (out)
+
+
+def sailings(rom: bytes, names: dict) -> dict:
+    """seagallop id -> ((bank, number), (x, y)) of where the ferry lands, read from the game's sSeag table
+    (src/seagallop.c: group, number, x, y for each id), found by the maps it lists in id order."""
+    byName = {name.split("-", 2)[2]: at for at, name in names.items()}
+    ids = [byName[name] for name in SEAGALLOP_MAPS]
+    found = re.search(b"".join(re.escape(bytes(at)) + b".." for at in ids), rom, re.DOTALL)
+    if found is None:
+        return {}
+    return {i: (at, (rom[found.start() + 4 * i + 2], rom[found.start() + 4 * i + 3])) for i, at in enumerate(ids)}
+
+
+def ferries(rom: bytes, bank: int, number: int, home: set) -> list:
+    """(sailor's tile, seagallop id it sails to, when) for each harbor a person on this map sails to. A sailor's
+    script sets where it starts in VAR_0x8004 (one of home, the ids of this map's harbors: other scripts use the
+    var too) and, under each menu line it offers, where it goes in VAR_0x8006 (pokefirered
+    data/scripts/seagallop.inc). when holds the flags and saved vars on the way (holds()): the Rainbow Pass's
+    scene var decides which menu a sailor puts up."""
+    base = tiles.ROM_BASE
+    u16 = lambda at: int.from_bytes(rom[at - base:at - base + 2], "little")
+    u32 = lambda at: int.from_bytes(rom[at - base:at - base + 4], "little")
+    isPtr = lambda at: base <= at < base + len(rom)
+    out: dict[tuple, None] = {}
+    for obj in tiles.mapEvents(rom, bank, number)["objects"]:
+        # a path: pc, its whens, and where the ferry starts (None before the script says)
+        queue: list[tuple[int, tuple, int | None]] = [(obj["script"], (), None)] if obj["script"] else []
+        seen, steps = set(), 0
+        while queue and steps < _MAX_TRIGGER_STEPS:
+            pc, when, origin = queue.pop()
+            test = None
+            while isPtr(pc) and (pc, when, origin) not in seen and steps < _MAX_TRIGGER_STEPS:
+                seen.add((pc, when, origin))
+                steps += 1
+                op = rom[pc - base]
+                if op == SET_VAR and u16(pc + 1) == FERRY_FROM:
+                    origin = u16(pc + 3)
+                elif (op == SET_VAR and u16(pc + 1) == FERRY_TO and origin in home and u16(pc + 3) != origin
+                      and u16(pc + 3) not in TICKET_SHIPS):
+                    out[obj["tile"], u16(pc + 3), when] = None
+                if op in _END:
+                    break
+                if op in (_CALL, _GOTO):
+                    queue.append((u32(pc + 1), when, origin))
+                    if op == _GOTO:
+                        break
+                    pc += 5
+                elif op in (_GOTO_IF, _CALL_IF):
+                    cond, target, after = rom[pc - base + 1], u32(pc + 2), pc + 6
+                    taken = stays = when
+                    if test and test[0] == "flag" and cond in (0, 1):
+                        taken = when + ((test[1], cond == 1),)
+                        stays = when + ((test[1], cond != 1),) if op == _GOTO_IF else when  # a call_if comes back
+                    elif test and test[0] == "var" and cond in NEGATION:
+                        taken = when + ((test[1], cond, test[2]),)
+                        stays = when + ((test[1], NEGATION[cond], test[2]),) if op == _GOTO_IF else when
+                    queue.append((target, taken, origin))
+                    pc, when = after, stays
+                elif op in SCRIPT_LEN:
+                    a, b = u16(pc + 1), u16(pc + 3)
+                    test = ("flag", a) if op == CHECK_FLAG else ("var", a, b) if op == COMPARE_VAR and a in SAVED_VARS else None
+                    pc += SCRIPT_LEN[op]
+                    continue
+                else:
+                    break
+                test = None
+    return list(out)
+
+
 def defaultNames(rom: bytes) -> dict:
     """(bank, number) -> planner name like "3-19-Route1", from pokefirered's data/maps/map_groups.json."""
     groups = json.loads((Path(__file__).with_name("mapnames.json")).read_text())
@@ -676,14 +752,17 @@ class RomMaps:
         self.switchTiles = set()  # (map, x, y) a floor switch opens: planned through with Strength while shut
         self.clerks = defaultdict(list)  # map -> [(local id, place tile, martLists())] of each clerk: see marts()
         self.maps = {name: (b, n) for (b, n), name in self.names.items()}
+        self.sailings = sailings(self.rom, self.names)  # seagallop id -> (map, tile) the ferry lands on
         self.tileData = {name: self._map(b, n, name) for (b, n), name in self.names.items()}
         self.connections = {name: self._connections(b, n) for (b, n), name in self.names.items()}
         self.lifts = [c for conns in self.connections.values() for c in conns if c["type"] == "lift"]
-        self.landings |= {(c["toMap"], *c["toTile"]) for c in self.lifts}
+        self.ferries = [c for conns in self.connections.values() for c in conns if c["type"] == "ferry"]
+        self.landings |= {(c["toMap"], *c["toTile"]) for c in self.lifts + self.ferries}
         self.lastFlag = max(f for f, *_ in self.flagged + self.still
                             + [c for when, *_ in self.guards + self.moves + self.scripted for c in when if len(c) == 2]
                             + [c for whens, *_ in self.triggers for when in whens for c in when if len(c) == 2]
                             + [c for lift in self.lifts for c in lift["when"]]
+                            + [c for ferry in self.ferries for c in ferry["when"] if len(c) == 2]
                             + [c for clerks in self.clerks.values() for *_, lists in clerks for when, _ in lists
                                for c in when if len(c) == 2])
 
@@ -1053,6 +1132,8 @@ class RomMaps:
         for lift in self.lifts:  # a floor its panel refuses until a flag (the lift key) is not on the way
             came = id(lift) in inside and dynamic == self.maps[lift["toMap"]]
             lift["shut"] = not (came or holds(lift["when"], hidden, vars))
+        for ferry in self.ferries:  # the menu a sailor puts up follows the scene vars
+            ferry["shut"] = not holds(ferry["when"], hidden, vars)
         planner._romShown = shown
         planner._reachCache.clear()  # reach was flooded on the old grids
 
@@ -1140,6 +1221,13 @@ class RomMaps:
         return (name, *tile) in self.warpTiles and any(
             b == DOOR or b in STEP_ON for b in self._warpBehaviours(*self.maps[name], tile))
 
+    @staticmethod
+    def _beside(grid, at):
+        """Each walkable tile next to at: where a person stands to talk to what is on it."""
+        return [(at[0] + dx, at[1] + dy) for dx, dy in TOWARD
+                if 0 <= at[1] + dy < len(grid) and 0 <= at[0] + dx < len(grid[0])
+                and grid[at[1] + dy][at[0] + dx] in pf.WALKABLE_TYPES]
+
     def _connections(self, bank, number) -> list:
         """Warps and edges as upstream's connections. fromTile is where the walk ends; "press" is the
         direction that then crosses (the navigator otherwise guesses it, see Navigator._enterWarp)."""
@@ -1157,6 +1245,8 @@ class RomMaps:
                 out.append({"type": "edge", "direction": direction, "toMap": self.names[to], "width": width,
                             "fromTile": list(ours), "toTile": list(theirs)})
         rides = lifts(self.rom, bank, number)
+        home = {i for i, (at, _) in self.sailings.items() if at == (bank, number)}
+        sails = ferries(self.rom, bank, number, home) if home else []
         for warp in tiles.mapEvents(self.rom, bank, number)["warps"]:
             (x, y), (toBank, toNumber) = warp["tile"], warp["toMap"]
             if toNumber == DYNAMIC:
@@ -1183,6 +1273,10 @@ class RomMaps:
                         if scripted:
                             self.warpCrossings[name, (x, y)] += [(behaviour, c) for c in built]
                         out += built
+        for sailor, dest, when in sails:
+            to, landing = self.sailings[dest]
+            out += [{"type": "ferry", "fromTile": [fx, fy], "toMap": self.names[to], "toTile": list(landing),
+                     "panels": [list(sailor)], "when": when} for fx, fy in self._beside(grid, sailor)]
         return out
 
 
