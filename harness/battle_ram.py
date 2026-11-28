@@ -311,7 +311,10 @@ def partyMenuLine(menu: dict) -> str:
 BATTLE_SCRIPT_AT = 0x02023D74
 CHANGE_QUESTION = bytes([0x10, 0x1A, 0x01])  # printstring 282
 YESNOBOX, OPEN_PARTY_SCREEN, PARTY_SCREEN_OPTIONAL = 0x67, 0x50, 0x80
-YESNO_WAITS = (YESNOBOX, 0x5A, 0x5B)  # + yesnoboxlearnmove, yesnoboxstoplearningmove: each waits on its own opcode
+# sGpuBgConfigs2 (pokefirered bg.c: 16-byte entries, `tilemap` at +4), LeafGreen v1.1: the ROM loads this literal 35 times.
+# BattleCreateYesNoCursorAt draws its cursor as tiles 1 over 2 in BG0's column 0x18, row 9 on YES and 11 on NO,
+# for every battle-engine YES/NO and the evolution scene's alike, and the answer clears it.
+BG_CONFIGS, YESNO_COLUMN, YESNO_ROWS, CURSOR_TILES = 0x030008E8, 0x18, (9, 11), (1, 2)
 
 
 def changeOffer(client, menu: str | None) -> str:
@@ -334,10 +337,18 @@ def changeOffer(client, menu: str | None) -> str:
 
 
 def yesNoWaiting(client) -> bool:
-    """The battle script waits on a yes/no box. A page ending in "?" is no proof: a trainer's line can end in one."""
+    """A battle-style YES/NO box has its cursor drawn. A page ending in "?" is no proof: a trainer's line can end in one.
+
+    Read only where such a box is drawn (a battle, the evolution scene): another screen owns BG0 otherwise."""
     try:
-        at = int.from_bytes(client.peek(BATTLE_SCRIPT_AT, 4), "little")
-        return 0x08000000 <= at < 0x0A000000 and client.peek(at, 1)[0] in YESNO_WAITS
+        tilemap = int.from_bytes(client.peek(BG_CONFIGS + 4, 4), "little")
+        if not 0x02000000 <= tilemap < 0x02040000:
+            return False
+        for row in YESNO_ROWS:
+            cells = client.peek(tilemap + (row * 32 + YESNO_COLUMN) * 2, 66)
+            if (cells[0] | cells[1] << 8) & 0x3FF == CURSOR_TILES[0] and (cells[64] | cells[65] << 8) & 0x3FF == CURSOR_TILES[1]:
+                return True
+        return False
     except (MGBAError, ValueError, IndexError):
         return False
 

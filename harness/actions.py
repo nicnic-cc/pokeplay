@@ -1997,18 +1997,17 @@ class Actions:
 
     def _evolveWith(self, client: MGBAClient, name: str, entry: dict, was: dict, target: int) -> str:
         """A on the party slot, then A through the evolution's pages until the bag is back. A move the evolved one
-        tries to learn asks in the battle text, which still holds the last battle's words: only a changed page
-        ending in "?" is a question, and it is left to the model."""
-        stale = battleText(client)
+        tries to learn asks with a battle-style YES/NO, left to the model. The bag and party screens own BG0, so the
+        cursor is read only past them. A move lost all the same is named: the evolution scene's box is unmeasured."""
         self._menuTap("A")
         expired = self._gameDeadline(EVOLVE_WAIT)
         asked = ""
         while not expired():
-            if client.screen().get("callback2") == teaching.BAG:
+            screen = client.screen().get("callback2")
+            if screen == teaching.BAG:
                 break
-            text = battleText(client)
-            if text != stale and text.endswith("?"):
-                asked = text
+            if screen != PARTY_SCREEN and yesNoWaiting(client):
+                asked = battleText(client)
                 break
             mark = self._inputMark()
             if not (mark and mark["fade"]):
@@ -2022,8 +2021,11 @@ class Actions:
             return (f"picked {name} for {teaching.label(was)}, but it is still a {was.get('species')}. "
                     f"{left} {name} left. Check the screenshot: a menu may still be open.")
         said = f" The game now asks: \"{asked}\" Answer it with `yes` or `no`." if asked else ""
+        moves = {m.get("name") for m in now.get("moves") or []}
+        lost = [m.get("name") for m in was.get("moves") or [] if m.get("name") not in moves]
+        forgot = f" It forgot {', '.join(lost)}." if lost else ""
         return (f"used {name} on {teaching.label(was)} (party slot {target + 1}): it evolved into "
-                f"{now.get('species')}. {left} {name} left.{said}")
+                f"{now.get('species')}.{forgot} {left} {name} left.{said}")
 
     def _lastState(self) -> dict:
         """The last report's GAME_STATE, for names by id: the bag's items do not change under a press."""
