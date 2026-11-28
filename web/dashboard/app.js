@@ -52,6 +52,26 @@
         $('statusText').textContent=text||(live?'live':'offline');
     }
 
+    // ---- stuck meter ----
+    function renderStuck(status){
+        var stuck=(status&&status.stuck)||{};
+        var alert=Number(stuck.alert)||3;
+        var repeat=Number(stuck.repeat)||0;
+        var swings=Number(stuck.oscillation)||0;
+        var swingMax=2*alert;
+        $('stuckRepeat').textContent=repeat+'/'+alert;
+        $('stuckOscillation').textContent=swings+'/'+swingMax;
+        $('stuckRepeatFill').style.width=Math.min(100,100*repeat/alert)+'%';
+        $('stuckOscillationFill').style.width=Math.min(100,100*swings/swingMax)+'%';
+        var hot=(repeat>=alert||swings>=alert);
+        $('stuckRepeatFill').classList.toggle('alert',hot);
+        $('stuckOscillationFill').classList.toggle('alert',hot);
+    }
+    function pollStatus(){
+        fetch(baseURL+'/status',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
+        .then(renderStuck).catch(function(){});
+    }
+
     // ---- stream (the protagonist) ----
     function entry(kind, label, body){
         var box=$('logContainer');
@@ -390,6 +410,7 @@
         fetch(baseURL+'/objectives').then(function(r){return r.json();}).then(function(d){ renderObjectives((d&&d.objectives)||[]); }).catch(function(){});
         fetch(baseURL+'/control').then(function(r){return r.json();}).then(function(d){ renderControl((d&&d.state)||'stopped'); }).catch(function(){});
         fetch(baseURL+'/games/current').then(function(r){return r.json();}).then(function(d){ renderGame((d&&d.active)||null); }).catch(function(){});
+        pollStatus();
     }
 
     // ---- toggles / init ----
