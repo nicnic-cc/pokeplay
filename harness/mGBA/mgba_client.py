@@ -265,7 +265,7 @@ class MGBAClient:
         byte_length = int(header.split("|")[1])
         png_data = remainder
         while len(png_data) < byte_length:
-            chunk = self.sock.recv(min(65536, byte_length - len(png_data)))
+            chunk = self._require_sock().recv(min(65536, byte_length - len(png_data)))
             if not chunk:
                 raise ConnectionError("Server closed connection during transfer")
             png_data += chunk
@@ -528,7 +528,7 @@ def _print_pokemon(pk: dict, index: int | None = None, indent: str = "  ",
                   f"SpDEF:{ivs['sp_def']}  SPD:{ivs['speed']}")
 
 
-def _print_battle_mon(label: str, mon: dict):
+def _print_battle_mon(label: str, mon: dict | None):
     """Print a live battler from gBattleMons, including stat stages."""
     if not mon:
         print(f"  {label}: (none)")
