@@ -63,6 +63,26 @@ def newestState(states: Path):
     return max(found)[1] if found else None
 
 
+def stuckCounts(player) -> dict:
+    """Trailing repeat loop and back-and-forth loop beside the warning threshold."""
+    history = list(getattr(player, "history", ()) or ())
+    threshold = getattr(getattr(player, "cfg", None), "repeatAlert", 3)
+
+    same = 0
+    if history:
+        last = (history[-1].get("action"), history[-1].get("result"))
+        for entry in reversed(history):
+            if (entry.get("action"), entry.get("result")) != last:
+                break
+            same += 1
+
+    recent = [entry for entry in history if not entry.get("inBattle")][-(2 * threshold):]
+    swings = sum(recent[i].get("action") != recent[i - 1].get("action") for i in range(1, len(recent)))
+    oscillation = len(recent) if len(recent) >= 4 and len({e.get("action") for e in recent}) == 2 \
+        and swings >= threshold else 0
+    return {"repeat": same, "oscillation": oscillation, "alert": threshold}
+
+
 def parseArgs(argv=None):
     p = argparse.ArgumentParser(description="pokeplay play runner")
     p.add_argument("--model", required=True)
@@ -283,7 +303,8 @@ class Runner(player_ai.Watcher):
                 "doing": self.doing, "busy_for": round(time.monotonic() - self.turnStart, 1) if self.busy else None,
                 "turn": self.player.turn, "request": req.text if req else None,
                 "verdict": verdict.__dict__ if verdict else None, "notice": self.notice,
-                "request_turns_left": self.requestTurns - shown if req else None}
+                "request_turns_left": self.requestTurns - shown if req else None,
+                "stuck": stuckCounts(self.player)}
 
 
 def after(item, savedAt: datetime):
