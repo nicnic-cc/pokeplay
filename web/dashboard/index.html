@@ -22,8 +22,8 @@
         </div>
         <nav class="run-meta">
             <div class="controls" id="controls">
-                <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot">▶ START</button>
-                <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot">❚❚ PAUSE</button>
+                <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot"><span class="btn-icon">▶</span> START</button>
+                <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot"><span class="btn-icon">❚❚</span> PAUSE</button>
                 <button class="ctrl-btn hand" id="btnHand" title="Show hand controls">HAND</button>
                 <button class="ctrl-btn memory" id="btnMemory" title="Show notes and done objectives">MEMORY</button>
                 <button class="ctrl-btn request" id="btnRequest" title="Give the model a goal">REQUEST</button>
@@ -71,6 +71,10 @@
             <div class="stage">
                 <div class="stage-head">
                     <span class="stage-title">LIVE VIEW</span>
+                    <div class="stage-toggles">
+                        <button class="tog active" id="togGame" data-mode="game">SCREEN</button>
+                        <button class="tog" id="togGrid" data-mode="grid">GRID MAP</button>
+                    </div>
                     <span id="stagePlace">—</span>
                 </div>
                 <div class="screen-fit">
@@ -79,11 +83,6 @@
                         <img id="gridMap" class="screen hidden" alt="grid map">
                         <div class="screen-wait" id="screenOverlay"><span>awaiting signal…</span></div>
                     </div>
-                </div>
-                <div class="screen-toggle">
-                    <button class="tog active" id="togGame" data-mode="game">SCREEN</button>
-                    <button class="tog" id="togGrid" data-mode="grid">GRID MAP</button>
-                    <span class="frame-meta" id="frameCount"></span>
                 </div>
             </div>
 

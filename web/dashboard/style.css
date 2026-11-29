@@ -84,10 +84,12 @@ body::before {
 .run-meta { display: flex; align-items: stretch; gap: 0; }
 .controls { display: flex; align-items: center; gap: 6px; padding-right: 16px; margin-right: 4px; border-right: 1px solid var(--hair); }
 .ctrl-btn {
+    display: inline-flex; align-items: center; gap: 6px;
     font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .08em;
     padding: 5px 9px; border-radius: var(--r); cursor: pointer;
     background: var(--ink-3); color: var(--paper-dim); border: 1px solid var(--hair);
 }
+.btn-icon { font-size: 10px; line-height: 1; }
 .ctrl-btn.start:hover { border-color: var(--dmg-bright); color: var(--dmg-bright); }
 .ctrl-btn.pause:hover { border-color: var(--brass); color: var(--brass); }
 .ctrl-btn.active.start { background: var(--dmg-mid); color: var(--paper); border-color: var(--dmg-bright); }
@@ -255,11 +257,12 @@ body::before {
 .col-stage { padding: 12px; gap: 10px; overflow-y: auto; position: relative; }
 .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .stage-head {
-    width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-    padding: 0 2px 6px; border-bottom: 1px solid var(--hair);
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    padding: 0 2px 8px; border-bottom: 1px solid var(--hair);
 }
 .stage-title { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .18em; color: var(--dmg-bright); }
-.stage-head span:last-child { font-family: var(--mono); font-size: 11px; color: var(--paper-faint); }
+.stage-toggles { display: flex; gap: 4px; padding-left: 10px; border-left: 1px solid var(--hair); }
+#stagePlace { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--paper-faint); text-align: right; }
 /* The screen takes the biggest 3:2 box the column has room for, so the column never scrolls. */
 .screen-fit { flex: 1; min-height: 0; width: 100%; container-type: size; display: flex; align-items: center; justify-content: center; }
 .screen-shell {
@@ -279,17 +282,12 @@ body::before {
     font-size: 12px; letter-spacing: .14em;
 }
 .screen-wait.hidden { display: none; }
-.screen-toggle { display: flex; align-items: center; gap: 6px; width: 100%; }
 .tog {
     font-family: var(--mono); font-size: 11px; letter-spacing: .12em;
     background: var(--ink-3); color: var(--paper-dim); border: 1px solid var(--hair);
     padding: 4px 10px; border-radius: var(--r); cursor: pointer;
 }
 .tog.active { background: var(--dmg-mid); color: var(--paper); border-color: var(--dmg-lit); }
-.frame-meta {
-    margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--paper-faint);
-    font-variant-numeric: tabular-nums;
-}
 
 /* readout */
 .readout {
