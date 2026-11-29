@@ -768,9 +768,8 @@
             var text=document.createElement('span'); text.className='mem-text'; text.textContent=note.text||'';
             li.appendChild(text);
             var line=document.createElement('div'); line.className='note-meta-line';
-            var when=String(note.time||'').slice(11,19);
             var age=document.createElement('span'); age.className='note-when';
-            age.textContent=noteAge(note)+(when?', '+when:'');
+            age.textContent=noteAge(note);
             var actions=document.createElement('div'); actions.className='note-actions';
             actions.appendChild(noteAction('Edit', function(){ noteEditingId=id; setNoteMsg('',false); renderNotes(notesShown); }));
             actions.appendChild(noteAction('Drop', function(){ noteWrite('drop',{id:id},loadNotes); }));

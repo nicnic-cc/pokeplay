@@ -365,8 +365,9 @@ body::before {
     padding-left: 6px; border-left: 1px solid var(--brass); margin: 2px 0 4px; word-break: break-word;
 }
 .note-preview:empty { display: none; }
-.notes-sections { display: flex; flex-direction: column; }
-.notes-sections .memory-list { max-height: 150px; }
+.notes-sections { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; }
+.notes-sections .memory-list { max-height: none; overflow: visible; }
+.notes-section .mem-item:last-child { border-bottom: 0; }
 .notes-section-head { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; color: var(--paper-faint); padding: 4px 0 2px; }
 .notes-section.held .notes-section-head { border-top: 1px solid var(--brass); color: var(--brass); margin-top: 4px; padding-top: 6px; }
 .note-meta-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
