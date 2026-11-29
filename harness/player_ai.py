@@ -591,6 +591,45 @@ def loopAlert(history: list, cfg, oscillation: str = "") -> str:
             or sameRefusal(history, cfg.answerWindow, cfg.answerRepeats))
 
 
+_WALK_WORDS = {"up": "north", "down": "south", "left": "west", "right": "east"}
+_HEADING_WORDS = {"north", "south", "east", "west", "northeast", "northwest", "southeast", "southwest"}
+
+
+def _walkHeading(word: str) -> str:
+    """A walk word as a PLACES heading, or '' when it names no direction."""
+    word = word.lower()
+    return _WALK_WORDS.get(word, word if word in _HEADING_WORDS else "")
+
+
+def _commandHeading(action: str) -> str:
+    """The direction a move or open-ground goto walks, or '' for any other command."""
+    match = re.match(r"goto (?:open ground )?([a-z]+)", action, re.IGNORECASE)
+    if action.startswith("move "):
+        return _walkHeading(action.split()[1])
+    return _walkHeading(match.group(1)) if match else ""
+
+
+def loopDirections(history: list, cfg, oscillation: str = "") -> set[str]:
+    """Headings the current loop warns about; '' means no heading can be told apart from it."""
+    if not loopAlert(history, cfg, oscillation):
+        return set()
+    recent = history[-cfg.repeatAlert:]
+    if len(recent) >= cfg.repeatAlert and all(
+            e["action"] == recent[0]["action"] and e["result"] == recent[0]["result"] for e in recent):
+        head = _commandHeading(recent[0]["action"])
+        return {head} if head else {""}
+    if oscillation:
+        steps = [e for e in history if not e.get("inBattle")][-(2 * cfg.repeatAlert):]
+        headings = {_commandHeading(e["action"]) for e in steps}
+        return {""} if "" in headings else headings
+    if sameAnswer(history, cfg.answerWindow, cfg.answerRepeats):
+        return {""}
+    refused = [(e["action"], e["refused"]) for e in history[-cfg.answerWindow:] if e.get("refused")]
+    step, _count, _by = _mostRepeated(refused)
+    head = _walkHeading(str(step[2])) if step else ""
+    return {head} if head else {""}
+
+
 # The game's own line at a trainer battle's end (LeafGreen v1.1), kept whole in the result by the battle quote.
 _LOST = re.compile(r'"Player lost against ([^"]+?)!"')
 _WON = re.compile(r'"Player defeated ([^"]+?)!"')
@@ -1298,12 +1337,13 @@ class PlayerAI:
         """One line in found, before _keepOwnExits, for the ground the screen shows and the player has not walked
         (matching._openGround): added after, it pushed Route 3's last exit off the list. It names a direction and
         nothing about the objective, as PLACES never points at it."""
-        if loopAlert(self.history, self.cfg, self._oscillationAlert()):
-            return  # a loop warning contradicts this invitation, so withhold it until the history changes
+        oscillation = self._oscillationAlert()
+        alert = loopAlert(self.history, self.cfg, oscillation)
+        avoid = loopDirections(self.history, self.cfg, oscillation) if alert else set()
         pf, name, tile = self.nav.pf, fix["mapName"], tuple(fix["tile"])
         caps = self.nav.inferCapabilities(state)
         warps = {(x, y) for n, x, y in self.maps.warpTiles if n == name}  # a step onto one would leave the ground
-        end = _openGround(pf, name, tile, caps, self.nav.walked[self.maps.maps[name]] | warps)
+        end = _openGround(pf, name, tile, caps, self.nav.walked[self.maps.maps[name]] | warps, avoid)
         if end is None:
             return
         plan = pf.planToTile(name, tile, name, end, capabilities=caps, warpStack=self.nav.warpStack)
