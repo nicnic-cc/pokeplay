@@ -73,7 +73,7 @@ def test_a_rewritten_note_does_not_carry_a_place_the_save_never_saw(tmp_path):
     mem.note("the gate sticks in the rain", turn=40)  # upstream refresh: new turn, same time, our stamp: place B
     runner = SimpleNamespace(player=SimpleNamespace(memory=mem))
 
-    Runner.cutNotes(runner, savedAt, False)  # type: ignore[arg-type]
+    Runner.cutNotes(runner, savedAt)  # type: ignore[arg-type]
 
     for n in mem.data["notes"]:
         assert n.get("map") != "Rope Pier" and n.get("goal") != PIER.title, n
