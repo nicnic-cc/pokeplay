@@ -194,11 +194,11 @@ body::before {
 
 /* One card per turn, so the field log reads as turns rather than one river of entries. */
 .turn-card {
-    margin: 6px 8px; border: 1px solid var(--hair); border-left: 2px solid var(--dmg-mid);
+    margin: 6px 8px; border: 1px solid var(--hair);
     background: rgba(139,172,15,.025);
 }
 .turn-card.alt { background: rgba(232,228,214,.018); }
-.turn-card.pending { border-left-color: var(--gold); border-style: dashed; }
+.turn-card.pending { border-style: dashed; }
 .turn-head {
     display: grid; grid-template-columns: auto auto 1fr;
     grid-template-areas: "no time btn" "place place place";
@@ -216,7 +216,7 @@ body::before {
     padding: 2px 6px; border-radius: 2px; cursor: pointer;
 }
 .report-btn:hover { border-color: var(--dmg-bright); color: var(--dmg-bright); }
-.turn-body .entry { padding: 4px 8px 4px 6px; grid-template-columns: 56px 1fr; }
+.turn-body .entry { padding: 4px 8px 4px 6px; grid-template-columns: 56px 1fr; border-left: 0; }
 .pending-body { padding: 8px; color: var(--paper-dim); font-family: var(--mono); font-size: 11px; white-space: pre-line; }
 
 /* Full report: its own scroll surface over the game stage, never inline in a card. */
