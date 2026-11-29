@@ -42,14 +42,15 @@ def handler():
 
 def test_the_page_is_the_dashboard_at_root():
     h = handler()
-    for path in ("/", "/?x=1", "/app.js?v=pp2", "/style.css?v=pp2"):
+    for path in ("/", "/?x=1", "/app.js?v=pp2", "/style.css?v=pp2", "/favicon.svg?v=pp3"):
         h.path = path
         h.do_GET()
-    assert [s[0] for s in h.sent] == [200] * 4
+    assert [s[0] for s in h.sent] == [200] * 5
     assert b"pokeplay" in h.sent[0][2] and b"Field Log" in h.sent[0][2]
     assert h.sent[1][2] == (live.HERE / "dashboard" / "index.html").read_bytes()
     assert h.sent[2][2] == (live.HERE / "dashboard" / "app.js").read_bytes()
     assert h.sent[3][2] == (live.HERE / "dashboard" / "style.css").read_bytes()
+    assert h.sent[4][2] == live.FAVICON
 
 
 def test_save_still_reaches_the_emulator_when_the_runner_is_down(monkeypatch):

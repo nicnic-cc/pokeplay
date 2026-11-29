@@ -48,6 +48,11 @@ TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll 
 
 HARNESS = HERE.parent / "harness"
 PAGE_FILES = {"index.html": "text/html; charset=utf-8", "style.css": "text/css", "app.js": "text/javascript"}
+# A file URL gives browsers a fresh favicon entry after the page moves to /.
+FAVICON = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
+           b'<rect width="16" height="16" fill="#142d14"/>'
+           b'<rect x="3" y="3" width="10" height="10" fill="#8bac0f"/>'
+           b'<rect x="6" y="6" width="4" height="4" fill="#142d14"/></svg>')
 MAP_NAMES = json.loads((HARNESS / "mapnames.json").read_text())
 OBJECTIVES = HARNESS / "objectives.json"
 SAVEBLOCK2 = 0x0300500C  # gSaveBlock2Ptr, as in mgba_server.lua; play time is a u16 of hours then minutes and seconds at +0x0E
@@ -281,6 +286,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, "application/json", json.dumps(memories()).encode())
         elif path == "/status":
             self.forward("GET", "/status")
+        elif path == "/favicon.svg":
+            self.send(200, "image/svg+xml", FAVICON)
         elif self.path.startswith("/frame.png"):
             self.send(200, "image/png", nextFrame())
         elif path == "/state":
