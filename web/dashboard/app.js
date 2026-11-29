@@ -357,6 +357,7 @@
     // pokeplay: frames one after another; live.py holds each /frame.png until a new frame exists.
     // fetch() after "load", not img.src: image loads keep the page "loading" and Chrome's tab spinner on.
     // A canvas, not an img: Safari can paint an img blank while its new src loads, and the screen flickered.
+    // The canvas is the frame's own size: scaling in drawImage blurred the art, so CSS does the scaling.
     function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
     async function streamScreen(){
         var canvas=$('gameScreen'), ctx=canvas.getContext('2d');
@@ -366,7 +367,7 @@
                 var blob=await (await fetch(baseURL+'/frame.png',{cache:'no-store'})).blob();
                 if(gridMode) continue;
                 var bitmap=await createImageBitmap(blob);
-                ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+                ctx.drawImage(bitmap, 0, 0); bitmap.close();
                 if(!hasFrame){ hasFrame=true; $('screenOverlay').classList.add('hidden'); }
             }catch(e){ await sleep(1000); }
         }
