@@ -64,9 +64,11 @@ def newestState(states: Path):
 
 
 def stuckCounts(player) -> dict:
-    """Trailing repeat loop and back-and-forth loop beside the warning threshold."""
+    """Trailing repeat loop and back-and-forth loop beside the warning threshold. Zero in battle."""
     history = list(getattr(player, "history", ()) or ())
     threshold = getattr(getattr(player, "cfg", None), "repeatAlert", 3)
+    if getattr(player, "inBattle", False):
+        return {"repeat": 0, "oscillation": 0, "alert": threshold}
 
     same = 0
     if history:

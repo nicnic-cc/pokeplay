@@ -784,6 +784,8 @@ class PlayerAI:
         # judge a request against real game state without touching the mGBA
         # socket from its own thread (that socket belongs to this one).
         self.lastReport = ""
+        # The last observation's battle flag, so /status can hide stuck counts mid-fight.
+        self.inBattle = False
 
     def close(self):
         self.nav.close()
@@ -838,6 +840,7 @@ class PlayerAI:
             pass   # SCREEN needs a GBA game loaded; not worth failing a turn over
 
         inBattle = bool(state.get("in_battle"))
+        self.inBattle = inBattle
         if inBattle:
             try:
                 fieldOrderParty(self.client, state, battleMenu(screen.get("callback2")))
@@ -1561,7 +1564,9 @@ class PlayerAI:
         return bool(cached and cached[0]["verdict"] == "ready")
 
     def _repeatAlert(self, obs) -> str:
-        """Call out a loop, since the model can't feel itself repeating."""
+        """Call out a loop out of battle, since the model can't feel itself repeating."""
+        if obs.inBattle:
+            return ""
         recent = self.history[-self.cfg.repeatAlert:]
         if len(recent) < self.cfg.repeatAlert:
             return ""
