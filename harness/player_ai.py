@@ -1285,6 +1285,8 @@ class PlayerAI:
         """One line in found, before _keepOwnExits, for the ground the screen shows and the player has not walked
         (matching._openGround): added after, it pushed Route 3's last exit off the list. It names a direction and
         nothing about the objective, as PLACES never points at it."""
+        if self._oscillationAlert():
+            return  # a two-walk loop keeps its far end on the list, so the model walks it again
         pf, name, tile = self.nav.pf, fix["mapName"], tuple(fix["tile"])
         caps = self.nav.inferCapabilities(state)
         warps = {(x, y) for n, x, y in self.maps.warpTiles if n == name}  # a step onto one would leave the ground
