@@ -57,8 +57,11 @@ def test_control_a_report_with_no_blank_tiles_draws_every_row(monkeypatch):
 
 def test_the_after_action_grid_wins_over_the_report_block(monkeypatch):
     monkeypatch.setattr(live, "lastTurns", lambda: [
-        {"turn": 8, "map": "Route 2", "grid": report([list("..@")]), "report": report([list("##@")])}])
-    assert cells(live.gridSvg().decode()) == {0: 3}
+        {"turn": 8, "map": "Route 2", "grid": {"text": report([list("..@")]), "map": "Route 3"},
+         "report": report([list("##@")])}])
+    svg = live.gridSvg().decode()
+    assert cells(svg) == {0: 3}
+    assert "turn 8 · Route 3" in svg
 
 
 def test_the_snapshot_is_taken_after_the_command(monkeypatch):
@@ -76,9 +79,9 @@ def test_the_snapshot_is_taken_after_the_command(monkeypatch):
     monkeypatch.setattr(player_ai.npcs, "isThing", lambda person: False)
     ai = cast(Any, object.__new__(player_ai.PlayerAI))
     ai.nav = SimpleNamespace(client=client, pf=object(), _ramPos=lambda state: (0, 1, 3, 4))
-    ai.maps = SimpleNamespace(rom=b"rom", show=lambda *args: shown.append(args))
+    ai.maps = SimpleNamespace(rom=b"rom", names={(0, 1): "Route 2"}, show=lambda *args: shown.append(args))
     ai._save = (set(), {})
 
-    assert ai.postTurnGrid() == report([list("#@")])
+    assert ai.postTurnGrid() == {"text": report([list("#@")]), "map": "Route 2"}
     assert seen == {"ram": (0, 1, 3, 4), "people": {(4, 4)}, "things": set()}
     assert shown[0][3] == liveMap

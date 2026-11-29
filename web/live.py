@@ -246,7 +246,9 @@ def dashGame() -> dict:
 def gridSvg() -> bytes:
     """The newest turn's after-action screen map as an image, falling back to the report block in older logs."""
     for t in reversed(lastTurns()):
-        lines = (t.get("grid") or t.get("report") or "").split("\n")
+        grid = t.get("grid") or {}
+        text = (grid.get("text") if isinstance(grid, dict) else grid) or t.get("report") or ""
+        lines = text.split("\n")
         if any(line.startswith("THE SCREEN AS TEXT") for line in lines):
             start = next(i for i, line in enumerate(lines) if line.startswith("THE SCREEN AS TEXT")) + 1
             # A blank (off-map) tile is itself a space and a row's end is stripped, so a split on " " loses tiles
@@ -256,7 +258,8 @@ def gridSvg() -> bytes:
                 if (line and len(line) % 2 == 0) or any(c != " " for c in line[1::2]):
                     break
                 rows.append(list(line[::2]))
-            caption = f"turn {t.get('turn')} · {t.get('map', '')}"
+            name = grid.get("map") if isinstance(grid, dict) else None
+            caption = f"turn {t.get('turn')} · {name or t.get('map', '')}"
             break
     else:
         rows, caption = [], "no screen map in the last turns (a text box or a battle was up)"

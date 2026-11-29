@@ -2114,24 +2114,26 @@ class PlayerAI:
                           re.IGNORECASE | re.MULTILINE)
         return match.group(1).strip().strip("*") if match else ""
 
-    def postTurnGrid(self) -> str:
-        """The screen map after the command, for the dashboard grid; empty when the screen is not the map."""
+    def postTurnGrid(self) -> dict:
+        """The screen map and map name after the command, for the dashboard grid; empty outside the map."""
+        empty = {"text": "", "map": None}
         try:
             client = self.nav.client
             state = client.game_state()
             if state.get("in_battle"):
-                return ""
+                return empty
             ram = self.nav._ramPos(state)
             if not ram:
-                return ""
+                return empty
             saveBlock = int.from_bytes(client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
             live = tiles.readLive(client, saveBlock, self.maps.rom)
             self.maps.show(self.nav.pf, *self._save, live, tuple(client.peek(saveBlock + DYNAMIC_WARP, 2)))
             people = npcs.read(client, ram)
-            return tiles.screenMap(ram, {p.tile for p in people if not npcs.isThing(p)},
-                                   things={p.tile for p in people if npcs.isThing(p)})
+            return {"text": tiles.screenMap(ram, {p.tile for p in people if not npcs.isThing(p)},
+                                            things={p.tile for p in people if npcs.isThing(p)}),
+                    "map": self.maps.names.get((ram[0], ram[1]))}
         except (MGBAError, ConnectionError, OSError, ValueError, struct.error):
-            return ""
+            return empty
 
     def _log(self, obs, report, reply, entry):
         if not self.cfg.logPath:
