@@ -23,11 +23,34 @@ def ownLock(monkeypatch, tmp_path):
     monkeypatch.setattr(conftest, "LOCK", str(tmp_path / "emu.lock"))
 
 
+class OfflineHandler(live.Handler):
+    """No request: record what the handler sends."""
+
+    def __init__(self):
+        self.sent = []
+
+    def json(self, code, body):
+        self.sent.append((code, body))
+
+    def send(self, code, kind, body):
+        self.sent.append((code, kind, body))
+
+
 def handler():
-    h = live.Handler.__new__(live.Handler)  # no request: only save/still run
-    h.sent = []
-    h.json = lambda code, body: h.sent.append((code, body))
-    return h
+    return OfflineHandler()
+
+
+def test_the_page_is_the_dashboard_at_root():
+    h = handler()
+    for path in ("/", "/?x=1", "/app.js?v=pp2", "/style.css?v=pp2", "/favicon.svg?v=pp3"):
+        h.path = path
+        h.do_GET()
+    assert [s[0] for s in h.sent] == [200] * 5
+    assert b"pokeplay" in h.sent[0][2] and b"Field Log" in h.sent[0][2]
+    assert h.sent[1][2] == (live.HERE / "dashboard" / "index.html").read_bytes()
+    assert h.sent[2][2] == (live.HERE / "dashboard" / "app.js").read_bytes()
+    assert h.sent[3][2] == (live.HERE / "dashboard" / "style.css").read_bytes()
+    assert h.sent[4][2] == live.FAVICON
 
 
 def test_save_still_reaches_the_emulator_when_the_runner_is_down(monkeypatch):
