@@ -591,7 +591,7 @@
       "id": "find-lostelle",
       "title": "Find Lostelle in Berry Forest",
       "detail": "Lostelle went to pick berries in Berry Forest, across Bond Bridge west of Three Island town. Cross the bridge, go into the forest and find her. `talk` to her: a wild Pokemon attacks, and once the battle is over she thanks you and you both go home to Two Island.",
-      "hint": "`goto Three Island Bond Bridge`, then `goto Three Island Berry Forest`. Inside, search the whole forest, not just the nearest open ground: it has separate corridors. An `open ground` line names only ground you can see, so use `move` to cross to another corridor. Keep going until a girl is on the screen.",
+      "hint": "`goto Three Island Bond Bridge`, then `goto Three Island Berry Forest`. Inside, search the whole forest, not just the nearest open ground: it has separate corridors. An `open ground` line names only ground you can see, so `goto` that line and search on from there. Keep going until a girl is on the screen.",
       "route": ["Three Island", "Three Island Bond Bridge", "Three Island Berry Forest"],
       "completion": "you have rescued Lostelle",
       "done": { "flag": "FLAG_RESCUED_LOSTELLE" }
