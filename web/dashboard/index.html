@@ -192,6 +192,11 @@
                     <button class="mem-tab" id="tabDone" type="button">OBJECTIVES DONE<span id="doneCount">0</span></button>
                 </div>
                 <div class="memory-view" id="viewNotes">
+                    <form class="note-add" id="noteAddForm">
+                        <input class="request-input" id="noteText" type="text" placeholder="write a note" maxlength="200" autocomplete="off" aria-label="Note text">
+                        <button class="ghost-btn" id="btnNoteAdd" type="submit">ADD</button>
+                    </form>
+                    <div class="request-msg" id="noteMsg"></div>
                     <ul class="memory-list" id="notesList"><li class="mem-empty">not loaded yet</li></ul>
                 </div>
                 <div class="memory-view hidden" id="viewDone">

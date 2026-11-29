@@ -783,7 +783,15 @@ class Memory:
             data["fresh"] = True
         seen = set()  # a memories.json written before complete() refused a repeat
         data["completed"] = [e for e in data["completed"] if not (e.get("id") in seen or seen.add(e.get("id")))]
-        return cls(path=path, data=data)
+        memory = cls(path=path, data=data)
+        notes = memory.data.get("notes") or []
+        if isinstance(notes, list) and any(isinstance(n, dict) and not n.get("id") for n in notes):
+            for n in notes:
+                if isinstance(n, dict) and not n.get("id"):
+                    n["id"] = notebook.newId()
+            if path.exists():  # persist the ids so the next load keeps them
+                memory.save()
+        return memory
 
     # ---- accessors --------------------------------------------------------
 
@@ -860,7 +868,8 @@ class Memory:
             "time": datetime.now().isoformat(timespec="seconds"),
         })
 
-    def note(self, text: str, turn: int = 0) -> str:
+    def note(self, text: str, turn: int = 0, by: str = "") -> str:
+        """`by` marks a note written for the person; the report never shows it."""
         text = " ".join(str(text).split())
         if not text:
             return ""
@@ -869,15 +878,47 @@ class Memory:
         for existing in notes:
             if _squash(existing.get("text", "")) == _squash(text):
                 existing["turn"] = turn
+                existing.setdefault("id", notebook.newId())
+                if by:
+                    existing["by"] = by
                 break
         else:
-            notes.append({"turn": turn, "text": text,
-                          "time": datetime.now().isoformat(timespec="seconds")})
+            entry = {"id": notebook.newId(), "turn": turn, "text": text,
+                     "time": datetime.now().isoformat(timespec="seconds")}
+            if by:
+                entry["by"] = by
+            notes.append(entry)
             del notes[:-MAX_NOTES]
         if self.place:
             notebook.stamp(notes, text, self.place)
         self.save()
         return text
+
+    def edit(self, noteId: str, text: str) -> str:
+        """Rewrite one note in place, so its time, turn and place stay what they were."""
+        text = " ".join(str(text).split())
+        if not text:
+            raise ValueError("a note needs text")
+        notes = self.data.setdefault("notes", [])
+        target = next((n for n in notes if n.get("id") == noteId), None)
+        if target is None:
+            raise ValueError(f'no note with id "{noteId}"')
+        if any(n is not target and _squash(n.get("text", "")) == _squash(text) for n in notes):
+            raise ValueError(f'another note already says "{text}"')
+        target["text"] = text
+        del notes[:-MAX_NOTES]
+        self.save()
+        return text
+
+    def dropId(self, noteId: str) -> bool:
+        """Drop one note by id: unlike unnote, it can never catch a neighbour."""
+        notes = self.data.get("notes") or []
+        keep = [n for n in notes if n.get("id") != noteId]
+        if len(keep) == len(notes):
+            return False
+        self.data["notes"] = keep
+        self.save()
+        return True
 
     def forget(self, needle: str) -> int:
         """Drop notes matching `needle` ('all' clears them). Returns how many."""

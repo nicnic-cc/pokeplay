@@ -358,6 +358,12 @@ body::before {
 .mem-text { font-size: 11px; color: var(--paper); line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
 .mem-meta { font-family: var(--mono); font-size: 10px; color: var(--paper-faint); }
 .mem-empty { font-family: var(--mono); font-size: 11px; color: var(--paper-faint); padding: 4px 0; }
+.note-add { display: flex; gap: 6px; margin-bottom: 4px; }
+.note-add .ghost-btn { flex: none; }
+.note-controls { display: flex; gap: 4px; align-items: center; }
+.note-controls .ghost-btn { padding: 2px 6px; font-size: 10px; }
+.note-edit-input { flex: 1; min-width: 0; }
+.note-row .mem-meta { color: var(--brass); }
 .request-row { display: flex; gap: 6px; }
 .request-input {
     flex: 1; min-width: 0; padding: 5px 7px; border-radius: var(--r);

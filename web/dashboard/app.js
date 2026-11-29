@@ -38,6 +38,7 @@
     var CARD_CAP=80, LOOSE_CAP=80;
     var handOpen=false, pressing=false, handTab='pad', lastPaused=null;
     var memoryOpen=false, memoryTab='notes', memoryTimer=null, MEMORY_POLL_MS=5000, MEMORY_CAP=100;
+    var notesShown=[], noteEditingId=null;
     var requestOpen=false, requestSending=false;
     var modalAction=null;
     var HAND_LABEL={up:'▲',down:'▼',left:'◀',right:'▶',a:'A',b:'B',start:'START',select:'SELECT'};
@@ -639,6 +640,7 @@
         if(open&&handOpen) setHand(false);
         if(open&&requestOpen) setRequest(false);
         memoryOpen=open;
+        if(!open){ noteEditingId=null; setNoteMsg('', false); }
         $('memoryPanel').classList.toggle('hidden', !open);
         $('btnMemory').classList.toggle('active', open);
         if(memoryTimer){ clearInterval(memoryTimer); memoryTimer=null; }
@@ -673,9 +675,7 @@
         items.forEach(function(item){ ul.appendChild(memoryItem(item, isNote)); });
     }
     function renderMemories(mem){
-        $('noteCount').textContent=((mem&&mem.notes)||[]).length;
         $('doneCount').textContent=((mem&&mem.completed)||[]).length;
-        renderMemoryList('notesList', mem&&mem.notes, true);
         renderMemoryList('doneList', mem&&mem.completed, false);
     }
     function loadMemories(){
@@ -683,9 +683,77 @@
         .then(function(mem){ if(memoryOpen) renderMemories(mem); })
         .catch(function(){
             if(!memoryOpen) return;
-            $('noteCount').textContent='0'; $('doneCount').textContent='0';
-            memoryEmpty('notesList', 'no memories file yet'); memoryEmpty('doneList', 'no memories file yet');
+            $('doneCount').textContent='0';
+            memoryEmpty('doneList', 'no memories file yet');
         });
+        loadNotes();
+    }
+    function setNoteMsg(text, isError){
+        var m=$('noteMsg');
+        m.textContent=text||'';
+        m.classList.toggle('err', !!isError);
+    }
+    function renderNotes(list){
+        notesShown=list||[];
+        var ul=$('notesList'); ul.innerHTML='';
+        $('noteCount').textContent=notesShown.length;
+        var items=notesShown.slice().reverse().slice(0,MEMORY_CAP);
+        if(!items.length){ memoryEmpty('notesList', 'None yet.'); return; }
+        items.forEach(function(note){ ul.appendChild(noteItem(note)); });
+    }
+    function noteItem(note){
+        var li=document.createElement('li'); li.className='mem-item note-row';
+        var id=note.id;
+        if(noteEditingId===id){
+            var row=document.createElement('div'); row.className='note-controls';
+            var input=document.createElement('input');
+            input.className='request-input note-edit-input'; input.type='text'; input.value=note.text||'';
+            input.maxLength=200; input.setAttribute('aria-label','Edit note');
+            var save=document.createElement('button'); save.className='ghost-btn'; save.type='button'; save.textContent='SAVE';
+            var cancel=document.createElement('button'); cancel.className='ghost-btn'; cancel.type='button'; cancel.textContent='CANCEL';
+            row.appendChild(input); row.appendChild(save); row.appendChild(cancel); li.appendChild(row);
+            save.addEventListener('click', function(){
+                noteWrite('edit',{id:id,text:input.value},function(){ noteEditingId=null; loadNotes(); });
+            });
+            cancel.addEventListener('click', function(){ noteEditingId=null; renderNotes(notesShown); });
+            input.addEventListener('keydown', function(e){
+                if(e.key==='Enter'){ e.preventDefault(); save.click(); }
+                if(e.key==='Escape'){ e.preventDefault(); cancel.click(); }
+            });
+            input.focus();
+        } else {
+            var text=document.createElement('span'); text.className='mem-text'; text.textContent=note.text||'';
+            li.appendChild(text);
+            var controls=document.createElement('div'); controls.className='note-controls';
+            var edit=document.createElement('button'); edit.className='ghost-btn'; edit.type='button'; edit.textContent='EDIT';
+            var drop=document.createElement('button'); drop.className='ghost-btn'; drop.type='button'; drop.textContent='DROP';
+            controls.appendChild(edit); controls.appendChild(drop); li.appendChild(controls);
+            edit.addEventListener('click', function(){ noteEditingId=id; setNoteMsg('',false); renderNotes(notesShown); });
+            drop.addEventListener('click', function(){ noteWrite('drop',{id:id},loadNotes); });
+        }
+        var meta=document.createElement('span'); meta.className='mem-meta';
+        var when=String(note.time||'').slice(11,19);
+        meta.textContent='turn '+(note.turn!=null?note.turn:'—')+(when?', '+when:'')+
+            ' · '+(note.visible?'in report':'outside report');
+        li.appendChild(meta);
+        return li;
+    }
+    function loadNotes(){
+        fetch(baseURL+'/notes',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
+        .then(function(d){ if(memoryOpen && !noteEditingId) renderNotes((d&&d.notes)||[]); })
+        .catch(function(){ if(memoryOpen && !noteEditingId) memoryEmpty('notesList','no notes yet'); });
+    }
+    function noteWrite(path, body, done){
+        fetch(baseURL+'/notes/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+        .then(function(r){ return r.json().then(function(d){
+            if(!r.ok||d.error) throw new Error(d.error||('HTTP '+r.status));
+            return d;
+        }); })
+        .then(function(d){
+            setNoteMsg(d.state==='queued'?'Queued; will apply between turns.':'',false);
+            done(d);
+        })
+        .catch(function(e){ setNoteMsg(e.message||'Note write failed',true); });
     }
 
     // ---- request panel ----
@@ -786,6 +854,12 @@
         $('requestText').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); sendRequest(); } });
         $('tabNotes').addEventListener('click', function(){ setMemoryTab('notes'); });
         $('tabDone').addEventListener('click', function(){ setMemoryTab('done'); });
+        $('noteAddForm').addEventListener('submit', function(e){
+            e.preventDefault();
+            var input=$('noteText'), text=input.value.trim();
+            if(!text){ setNoteMsg('Write a note first.',true); return; }
+            noteWrite('add',{text:text},function(){ input.value=''; loadNotes(); });
+        });
         $('tabPad').addEventListener('click', function(){ setHandTab('pad'); });
         $('tabPresses').addEventListener('click', function(){ setHandTab('presses'); });
         renderHandPresses();
