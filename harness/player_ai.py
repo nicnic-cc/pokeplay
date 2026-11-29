@@ -578,6 +578,19 @@ def _mostRepeated(pairs: list) -> tuple:
     return outcome, count, "the same command" if commands == 1 else f"{commands} different commands"
 
 
+def loopAlert(history: list, cfg, oscillation: str = "") -> str:
+    """The overworld loop facts both the report and the open-ground guard read, in one place."""
+    recent = history[-cfg.repeatAlert:]
+    if len(recent) >= cfg.repeatAlert and all(
+            e["action"] == recent[0]["action"] and e["result"] == recent[0]["result"] for e in recent):
+        return (f"you have done `{recent[0]['action']}` {len(recent)} times in a "
+                f"row and nothing changed. Do something different - a "
+                f"different direction, a different command, or `note` what "
+                f"is blocking you.")
+    return (oscillation or sameAnswer(history, cfg.answerWindow, cfg.answerRepeats)
+            or sameRefusal(history, cfg.answerWindow, cfg.answerRepeats))
+
+
 # The game's own line at a trainer battle's end (LeafGreen v1.1), kept whole in the result by the battle quote.
 _LOST = re.compile(r'"Player lost against ([^"]+?)!"')
 _WON = re.compile(r'"Player defeated ([^"]+?)!"')
@@ -1285,8 +1298,8 @@ class PlayerAI:
         """One line in found, before _keepOwnExits, for the ground the screen shows and the player has not walked
         (matching._openGround): added after, it pushed Route 3's last exit off the list. It names a direction and
         nothing about the objective, as PLACES never points at it."""
-        if self._oscillationAlert():
-            return  # a two-walk loop keeps its far end on the list, so the model walks it again
+        if loopAlert(self.history, self.cfg, self._oscillationAlert()):
+            return  # a loop warning contradicts this invitation, so withhold it until the history changes
         pf, name, tile = self.nav.pf, fix["mapName"], tuple(fix["tile"])
         caps = self.nav.inferCapabilities(state)
         warps = {(x, y) for n, x, y in self.maps.warpTiles if n == name}  # a step onto one would leave the ground
@@ -1569,18 +1582,7 @@ class PlayerAI:
         """Call out a loop out of battle, since the model can't feel itself repeating."""
         if obs.inBattle:
             return ""
-        recent = self.history[-self.cfg.repeatAlert:]
-        if len(recent) < self.cfg.repeatAlert:
-            return ""
-        first = recent[0]
-        if all(e["action"] == first["action"] and e["result"] == first["result"]
-               for e in recent):
-            return (f"you have done `{first['action']}` {len(recent)} times in a "
-                    f"row and nothing changed. Do something different - a "
-                    f"different direction, a different command, or `note` what "
-                    f"is blocking you.")
-        if alert := (self._oscillationAlert() or sameAnswer(self.history, self.cfg.answerWindow, self.cfg.answerRepeats)
-                     or sameRefusal(self.history, self.cfg.answerWindow, self.cfg.answerRepeats)):
+        if alert := loopAlert(self.history, self.cfg, self._oscillationAlert()):
             return f"{alert} {waysOff(obs.destinations)}".strip()
         return ""
 

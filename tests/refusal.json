@@ -1,0 +1,182 @@
+[
+  {
+    "action": "move left 6",
+    "result": "walked 6 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (44, 29).",
+    "inBattle": false
+  },
+  {
+    "action": "move right 8",
+    "result": "walked 6 of 8 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move right 7",
+    "result": "walked 0 of 7 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move left 6",
+    "result": "walked 6 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (44, 29).",
+    "inBattle": false
+  },
+  {
+    "action": "move right 8",
+    "result": "walked 6 of 8 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move left 6",
+    "result": "walked 6 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (44, 29).",
+    "inBattle": false
+  },
+  {
+    "action": "move right 8",
+    "result": "walked 6 of 8 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move left 6",
+    "result": "walked 6 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (44, 29).",
+    "inBattle": false
+  },
+  {
+    "action": "move right 8",
+    "result": "walked 6 of 8 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move left 7",
+    "result": "walked 7 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (43, 29).",
+    "inBattle": false
+  },
+  {
+    "action": "move right 9",
+    "result": "walked 7 of 9 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move left 6",
+    "result": "walked 6 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (44, 29).",
+    "inBattle": false
+  },
+  {
+    "action": "move right 8",
+    "result": "walked 6 of 8 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move left 6",
+    "result": "walked 6 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (44, 29).",
+    "inBattle": false
+  },
+  {
+    "action": "move right 8",
+    "result": "walked 6 of 8 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move left 6",
+    "result": "walked 6 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (44, 29).",
+    "inBattle": false
+  },
+  {
+    "action": "move right 8",
+    "result": "walked 6 of 8 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move left 7",
+    "result": "walked 7 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (43, 29).",
+    "inBattle": false
+  },
+  {
+    "action": "move right 9",
+    "result": "walked 7 of 9 tile(s) Right, then hit something solid. Open from here: up 4, down 2, left 7. Now on 1-109-ThreeIsland_BerryForest at tile (50, 29).",
+    "inBattle": false,
+    "refused": [
+      "1-109-ThreeIsland_BerryForest",
+      [
+        50,
+        29
+      ],
+      "right"
+    ]
+  },
+  {
+    "action": "move left 6",
+    "result": "walked 6 tile(s) Left. Now on 1-109-ThreeIsland_BerryForest at tile (44, 29).",
+    "inBattle": false
+  }
+]

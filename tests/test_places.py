@@ -7,6 +7,7 @@ Reads only the ROM: deploy/test-box.sh run tests/test_places.py
 
 import contextlib
 import io
+import json
 import re
 import sys
 from collections import defaultdict
@@ -24,6 +25,10 @@ import player_ai
 import rommaps
 from pathfinder import RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
 from tiles import SEEN_DOWN, SEEN_UP, SEEN_X
+
+REFUSAL = [{**e, "refused": (e["refused"][0], tuple(e["refused"][1]), e["refused"][2])}
+           if "refused" in e else e
+           for e in json.loads((Path(__file__).parent / "refusal.json").read_text())]
 
 
 @pytest.fixture(scope="module")
@@ -402,6 +407,14 @@ def test_openGroundLineIsWithheldWhileTwoWalksUndoEachOther(planner):
     assert [e["name"] for e in alerted] == ["Three Island Bond Bridge"]
     varied = _groundFound(planner, [{**e, "action": "examine sign"} if i == 3 else e
                                     for i, e in enumerate(_walkHistory())])
+    assert any(e["category"] == "ground" for e in varied)
+
+
+def test_openGroundLineIsWithheldWhileOneStepIsRefused(planner):
+    """Berry Forest turn 49320: a step right was refused 11 times while PLACES still offered west ground."""
+    alerted = _groundFound(planner, REFUSAL)
+    assert [e["name"] for e in alerted] == ["Three Island Bond Bridge"]
+    varied = _groundFound(planner, [{**e, "action": f"examine sign {i}"} for i, e in enumerate(_walkHistory())])
     assert any(e["category"] == "ground" for e in varied)
 
 
