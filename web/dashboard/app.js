@@ -1,16 +1,11 @@
 /* =================================================================
-   HERMES PLAYS POKÉMON — Field Log client
-   Vanilla JS, no framework. Binds to the pokemon-agent server's
-   REST /state + WebSocket /ws contract:
-     - WS event {type:"action", actions:[...], state_after:{...}}
-     - WS event {type:"screenshot", data:{image:b64}}
-     - WS event {type:"state_update", state:{...}}
-     - WS event {type:"reasoning"|"decision"|"key_moment"|"alert", ...}
-       (pushed by the agent via POST /event)
+   POKEPLAY — Field Log client
+   Vanilla JS, no framework. web/live.py serves the page and its data.
+   The log polls /turns with an ISO time cursor and reads each full report
+   from /report when opened. /state and /status drive the readout and the
+   turn in flight. The game screen loops on /frame.png.
    Copied from NousResearch/pokemon-agent at f8a03e4 (MIT, see LICENSE),
-   now pokeplay's own. web/live.py answers its REST routes from pokeplay's
-   data. It has no /ws, so the field log polls /turns and the screen
-   loops on /frame.png.
+   now pokeplay's own.
    ================================================================= */
 (function () {
     'use strict';
@@ -30,27 +25,27 @@
         });
         return (0.2126*c[0]+0.7152*c[1]+0.0722*c[2])>0.18?'#14130f':'#ffffff';
     }
-    var POLL_MS = 2500, WS_BASE = 1000, WS_MAX = 20000;
+    var POLL_MS = 2500;
 
     // --- state ---
-    var ws=null, wsLive=false, wsDelay=WS_BASE, wsTimer=null, pollTimer=null;
+    var pollTimer=null;
     var autoScroll=true, turnCount=0, actionCount=0, lastStateJSON='', hasFrame=false;
     var sessionStart=Date.now();
     var milestonesRead=false;
-    var seenMoments={}, gridMode=false, baseURL=loc(), replaying=false;
+    var seenMoments={}, gridMode=false, baseURL=loc();
     var reports=Object.create(null), cardCount=0, currentCard=null, pendingCard=null, pendingTurn=null;
     var turnCursor=null;
     var CARD_CAP=80, LOOSE_CAP=80;
     var handOpen=false, pressing=false, handTab='pad', lastPaused=null;
     var memoryOpen=false, memoryTab='notes', memoryTimer=null, MEMORY_POLL_MS=5000, MEMORY_CAP=100;
     var requestOpen=false, requestSending=false;
-    var HAND_LABEL={up:'▲',down:'▼',left:'◀',right:'▶',a:'A',b:'B',start:'START',select:'SELECT'};
+    var modalAction=null;
+    var HAND_LABEL={up:'▲',down:'▼',left:'◀',right:'▶',a:'A',b:'B',start:'Start',select:'Select'};
     var HAND_KEYS=['up','down','left','right','a','b','start','select'], HAND_PRESS_CAP=30;
     var handCounts={up:0,down:0,left:0,right:0,a:0,b:0,start:0,select:0}, handTotal=0, handFailed=0, handLines=[];
 
     var $ = function(id){ return document.getElementById(id); };
     function loc(){ return window.location.protocol+'//'+window.location.host; }
-    function wsurl(){ return (location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/ws'; }
     function pad(n){ return n<10?'0'+n:''+n; }
     function clock(){ var d=new Date(); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }
 
@@ -139,7 +134,7 @@
         card.dataset.turn=key; card.dataset.turnNo=t.turn; card.dataset.time=t.time||'';
         card.dataset.hasReport=t.has_report?'1':'';
         var head=document.createElement('div'); head.className='turn-head';
-        var no=document.createElement('span'); no.className='turn-no'; no.textContent='TURN '+t.turn;
+        var no=document.createElement('span'); no.className='turn-no'; no.textContent='Turn '+t.turn;
         var when=document.createElement('span'); when.className='turn-time'; when.textContent=String(t.time||'').slice(11,19)||clock();
         var place=document.createElement('span'); place.className='turn-place'; place.textContent=turnPlace(t); place.title=place.textContent;
         var btn=document.createElement('button'); btn.type='button'; btn.className='report-btn'; btn.textContent='REPORT';
@@ -166,7 +161,7 @@
             pendingCard=newCard('pending');
             pendingCard.dataset.turn='pending'; pendingCard.dataset.turnNo=turn;
             var head=document.createElement('div'); head.className='turn-head';
-            var no=document.createElement('span'); no.className='turn-no'; no.textContent='TURN '+turn;
+            var no=document.createElement('span'); no.className='turn-no'; no.textContent='Turn '+turn;
             var live=document.createElement('span'); live.className='turn-live'; live.textContent='IN FLIGHT';
             head.appendChild(no); head.appendChild(live);
             var body=document.createElement('div'); body.className='turn-body pending-body';
@@ -184,7 +179,7 @@
     }
 
     function openReport(key){
-        var parts=key.split('@'), label='TURN '+parts[0];
+        var parts=key.split('@'), label='Turn '+parts[0];
         $('reportTurn').textContent=label;
         $('reportBody').textContent='Loading report…';
         $('reportCopy').disabled=true;
@@ -215,7 +210,7 @@
         }
         if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(fallback);
         else fallback();
-        var btn=$('reportCopy'); btn.textContent='COPIED'; setTimeout(function(){ btn.textContent='COPY'; },900);
+        var btn=$('reportCopy'); btn.textContent='Copied'; setTimeout(function(){ btn.textContent='Copy'; },900);
     }
 
     function renderEvent(msg){
@@ -224,25 +219,24 @@
         switch(type){
             case 'action': {
                 var acts=msg.actions||d.actions||[];
-                var txt=Array.isArray(acts)&&acts.length?acts.join(' · '):(d.action||'(idle)');
-                entry('act','ACT', txt);
+                var txt=Array.isArray(acts)&&acts.length?acts.join(', '):(d.action||'(idle)');
+                entry('act','Act', txt);
                 turnCount++; actionCount+=Array.isArray(acts)?acts.length:1;
                 $('metaTurn').textContent=turnCount; $('ctrActions').textContent=actionCount;
                 break;
             }
             case 'reasoning': case 'thought': case 'think':
-                entry('think','THINK', d.text||msg.text||''); break;
+                entry('think','Think', d.text||msg.text||''); break;
             case 'see':
-                entry('see','SEE', d.text||msg.text||''); break;
+                entry('see','See', d.text||msg.text||''); break;
             case 'decision':
-                entry('decide','DECIDE', d.text||msg.text||''); break;
+                entry('decide','Decide', d.text||msg.text||''); break;
             case 'key_moment': case 'moment':
                 addMoment(d.description||msg.description||'', d.category||'milestone', d.turn, false, d.time); break;
             case 'alert':
-                entry('alert','ALERT', d.message||d.text||msg.message||''); break;
+                entry('alert','Alert', d.message||d.text||msg.message||''); break;
             case 'battle':
-                entry('alert','BATTLE', 'vs '+(d.opponent||'???')+(d.result?' — '+d.result:'')); break;
-            case 'state_update': case 'screenshot': break; /* silent */
+                entry('alert','Battle', 'vs '+(d.opponent||'???')+(d.result?' — '+d.result:'')); break;
             default:
                 if(d.message||d.text||msg.message) entry('sys','', d.message||d.text||msg.message);
         }
@@ -262,6 +256,7 @@
         if(!state) return;
         var p=state.player||{}, map=state.map||{};
         $('statMap').textContent = map.map_name||'—';
+        $('stagePlace').textContent = map.map_name||'—';
         var pos=p.position||{};
         $('statPosition').textContent='('+(pos.x!=null?pos.x:'—')+', '+(pos.y!=null?pos.y:'—')+')';
         $('statFacing').textContent = p.facing||'—';
@@ -276,7 +271,7 @@
         if(bt&&bt.in_battle){
             $('battleInfo').classList.remove('hidden');
             var foes=(bt.foes&&bt.foes.length)?bt.foes:[bt.enemy||{}];
-            $('battleContent').textContent=(bt.type||'wild')+' · vs '+foes.map(function(en){
+            $('battleContent').textContent=(bt.type||'wild')+', vs '+foes.map(function(en){
                 return (en.species||'???')+' Lv.'+(en.level||'?');
             }).join(' & ');
         } else $('battleInfo').classList.add('hidden');
@@ -299,19 +294,34 @@
 
     // ---- control (run state) ----
     function renderControl(state){
-        $('ctrlState').textContent=state;
+        $('ctrlState').textContent=state.charAt(0).toUpperCase()+state.slice(1);
         $('btnStart').classList.toggle('active', state==='running');
         $('btnPause').classList.toggle('active', state==='paused');
-        $('btnStop').classList.toggle('active', state==='stopped');
         $('btnStart').disabled = (state==='running');
         $('btnPause').disabled = (state!=='running');
-        $('btnStop').disabled  = (state==='stopped');
     }
     function setControl(state){
         fetch(baseURL+'/control', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({state:state})})
             .then(function(r){ return r.json(); })
             .then(function(d){ if(d&&d.state) renderControl(d.state); })
             .catch(function(){});
+    }
+
+    // ---- in-page dialog ----
+    function openModal(options){
+        $('modalTitle').textContent=options.title;
+        $('modalText').textContent=options.text;
+        var input=$('modalInput');
+        input.classList.toggle('hidden', !options.input);
+        input.value=options.value||'';
+        $('modalConfirm').textContent=options.confirm||'Confirm';
+        modalAction=options.onConfirm;
+        $('actionModal').classList.remove('hidden');
+        (options.input?input:$('modalCancel')).focus();
+    }
+    function closeModal(){
+        $('actionModal').classList.add('hidden');
+        modalAction=null;
     }
 
     // ---- game session ----
@@ -322,18 +332,20 @@
         el.innerHTML='';
         var name=document.createElement('span'); name.textContent=active.name||active.id;
         var sub=document.createElement('span'); sub.className='ag-sub';
-        sub.textContent=(active.game||'red')+' · '+(st.turns||0)+' turns · brain '+(active.hermes_session_id?'linked':'pending');
+        sub.textContent=(active.game||'red')+', '+(st.turns||0)+' turns, brain '+(active.hermes_session_id?'linked':'pending');
         el.appendChild(name); el.appendChild(sub);
         $('metaRun').textContent='#'+(active.id||'').slice(-6);
     }
     function newGame(){
-        // pokeplay: + NEW is SAVE; live.py saves a state under this name.
-        var name=prompt('Save name (letters, digits, _ or -; blank: place and time):','');
-        if(name===null) return; // cancelled
-        fetch(baseURL+'/games/new',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name||null})})
-            .then(function(r){return r.json();})
-            .then(function(d){ $('gameList').classList.add('hidden'); entry(d.error?'alert':'sys','', d.error?'Save failed: '+d.error:'Saved '+d.name+'.'); })
-            .catch(function(){});
+        openModal({title:'Save this game',
+            text:'Use letters, digits, _ or -. Leave the name blank to use the place and time.',
+            input:true, confirm:'Save',
+            onConfirm:function(value){
+                fetch(baseURL+'/games/new',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:value.trim()||null})})
+                    .then(function(r){return r.json();})
+                    .then(function(d){ $('gameList').classList.add('hidden'); entry(d.error?'alert':'sys','', d.error?'Save failed: '+d.error:'Saved '+d.name+'.'); })
+                    .catch(function(){});
+            }});
     }
     function toggleGameList(){
         var ul=$('gameList');
@@ -346,7 +358,7 @@
                 var n=document.createElement('span'); n.className='gl-name'; n.textContent=g.name||g.id;
                 var m=document.createElement('span'); m.className='gl-meta';
                 // pokeplay: a save has no turn or milestone counts; live.py sends meta.
-                m.textContent=g.meta||((g.turns||0)+' turns · '+(g.save_count||0)+' saves · '+(g.milestones||0)+' milestones'+(g.latest_save?(' · '+g.latest_save):''));
+                m.textContent=g.meta||((g.turns||0)+' turns, '+(g.save_count||0)+' saves, '+(g.milestones||0)+' milestones'+(g.latest_save?(', '+g.latest_save):''));
                 li.appendChild(n); li.appendChild(m);
                 li.addEventListener('click', function(){ loadGame(g.id); ul.classList.add('hidden'); });
                 ul.appendChild(li);
@@ -356,11 +368,15 @@
         }).catch(function(){});
     }
     function loadGame(id){
-        // pokeplay: a load rewinds the model's progress and turn log too, so one click must not do it.
-        if(!confirm('Load "'+id+'"? The game goes back to that moment, and so do the model\'s progress and turn log. Notes written since are dropped.')) return;
-        entry('sys','','Loading '+id+' (waits for the turn in flight)…');
-        fetch(baseURL+'/games/'+id+'/load',{method:'POST'}).then(function(r){return r.json();})
-            .then(function(d){ entry(d.error?'alert':'sys','', d.error?'Load failed: '+d.error:'Loaded '+id+'.'); poll(); if(memoryOpen) loadMemories(); }).catch(function(){});
+        // A load rewinds progress and the turn log, so one click must ask first.
+        openModal({title:'Load '+id+'?',
+            text:'The game, the model\'s progress and the turn log go back to that moment. Notes written since are dropped.',
+            confirm:'Load',
+            onConfirm:function(){
+                entry('sys','','Loading '+id+' (waits for the turn in flight)…');
+                fetch(baseURL+'/games/'+id+'/load',{method:'POST'}).then(function(r){return r.json();})
+                    .then(function(d){ entry(d.error?'alert':'sys','', d.error?'Load failed: '+d.error:'Loaded '+id+'.'); poll(); if(memoryOpen) loadMemories(); }).catch(function(){});
+            }});
     }
 
     function renderBadges(count, list){
@@ -408,7 +424,7 @@
         if(m.status&&m.status!=='OK'){ var st=document.createElement('span'); st.className='pc-status'; st.textContent=m.status; card.appendChild(st); }
         if(m.moves&&m.moves.length){
             var mv=document.createElement('div'); mv.className='pc-moves';
-            mv.textContent=m.moves.map(function(x){return (x&&typeof x==='object')?(x.name||'?'):x;}).join(' · ');
+            mv.textContent=m.moves.map(function(x){return (x&&typeof x==='object')?(x.name||'?'):x;}).join(', ');
             card.appendChild(mv);
         }
         return card;
@@ -438,12 +454,15 @@
         var dot=document.createElement('span'); dot.className='tl-dot '+(category||'milestone');
         var body=document.createElement('div'); body.className='tl-body';
         body.appendChild(document.createTextNode(desc));
-        var turn=document.createElement('span'); turn.className='tl-turn'; turn.textContent=' · turn '+(atTurn!=null?atTurn:turnCount);
-        body.appendChild(turn);
+        var when=String(atTime||'');
+        var stamp=when.length>=16?(when.slice(5,10).replace('-','/')+' '+when.slice(11,16)):'';
+        var meta=document.createElement('span'); meta.className='tl-when';
+        meta.textContent=(stamp?stamp+'  ':'')+'turn '+(atTurn!=null?atTurn:turnCount);
+        body.appendChild(meta);
         li.appendChild(dot); li.appendChild(body);
         tl.insertBefore(li, tl.firstChild);
         var kind = category==='badge'?'moment':category==='alert'?'alert':'moment';
-        if(!quiet) entry(kind, category==='alert'?'ALERT':'MILESTONE', desc, cardForMoment(atTurn, atTime));
+        if(!quiet) entry(kind, category==='alert'?'Alert':'Milestone', desc, cardForMoment(atTurn, atTime));
         if(category==='badge'){ flashBadges(); }
     }
     function flashBadges(){
@@ -451,47 +470,12 @@
         if(bs.length){ var last=bs[bs.length-1]; last.classList.add('flash'); setTimeout(function(){last.classList.remove('flash');},600); }
     }
 
-    // ---- WebSocket ----
-    function connect(){
-        if(ws&&(ws.readyState===0||ws.readyState===1)) return;
-        try{ ws=new WebSocket(wsurl()); }catch(e){ reconnect(); return; }
-        ws.onopen=function(){ wsLive=true; wsDelay=WS_BASE; setStatus(true,'live (ws)'); entry('sys','','Connected to game server.'); };
-        ws.onmessage=function(ev){ try{ handle(JSON.parse(ev.data)); }catch(e){} };
-        ws.onclose=function(){ wsLive=false; setStatus(false,'reconnecting'); reconnect(); };
-        ws.onerror=function(){};
-    }
-    function reconnect(){ if(wsTimer) return; wsTimer=setTimeout(function(){ wsTimer=null; connect(); }, wsDelay); wsDelay=Math.min(wsDelay*2, WS_MAX); }
-    function handle(msg){
-        var type=msg.type||msg.event;
-        var payload=msg.data||msg.state||msg.state_after||null;
-        if(type==='replay'&&Array.isArray(msg.events)){
-            // Backfill the Field Log from the server's event buffer.
-            replaying=true;
-            msg.events.forEach(function(ev){ renderEvent(ev); });
-            replaying=false;
-            return;
-        }
-        if(type==='objectives'){ renderObjectives(msg.objectives||[]); return; }
-        if(type==='control'){ renderControl(msg.state||'stopped'); return; }
-        if(type==='game'){ renderGame(msg.active||null); return; }
-        if(type==='action'){
-            renderEvent(msg);
-            if(msg.state_after){ var j=JSON.stringify(msg.state_after); if(j!==lastStateJSON){ lastStateJSON=j; renderStats(msg.state_after); } }
-            refreshGrid();
-        } else if(type==='state_update'&&payload){
-            var j2=JSON.stringify(payload); if(j2!==lastStateJSON){ lastStateJSON=j2; renderStats(payload); }
-            refreshGrid();
-        } else if(type==='connected'){
-            entry('sys','','Server online · v'+(msg.version||'?'));
-        } else renderEvent(msg);
-    }
-
-    // ---- polling fallback ----
+    // ---- polling ----
     function poll(){
         fetch(baseURL+'/state').then(function(r){ if(!r.ok) throw 0; return r.json(); })
-        .then(function(s){ if(!wsLive) setStatus(true,'live (poll)');
+        .then(function(s){ setStatus(true,'live');
             var j=JSON.stringify(s); if(j!==lastStateJSON){ lastStateJSON=j; renderStats(s); } refreshGrid(); })
-        .catch(function(){ if(!wsLive) setStatus(false,'no signal'); });
+        .catch(function(){ setStatus(false,'no signal'); });
     }
 
     // pokeplay: frames one after another; live.py holds each /frame.png until a new frame exists.
@@ -574,7 +558,7 @@
         handOpen=open;
         $('handPanel').classList.toggle('hidden', !open);
         $('btnHand').classList.toggle('active', open);
-        if(open) $('handStatus').textContent='ready · arrows and Z/X also work here';
+        if(open) $('handStatus').textContent='Ready, arrows and Z/X also work here';
     }
     function setHandTab(tab){
         handTab=tab;
@@ -602,7 +586,7 @@
         var parts=[];
         HAND_KEYS.forEach(function(k){ if(handCounts[k]) parts.push(HAND_LABEL[k]+handCounts[k]); });
         var text='Hand control while paused: '+(parts.length?parts.join(' '):'no successful presses');
-        if(handFailed) text+=' · '+handFailed+' failed';
+        if(handFailed) text+=', '+handFailed+' failed';
         entry('sys','',text+'.');
         handCounts={up:0,down:0,left:0,right:0,a:0,b:0,start:0,select:0};
         handTotal=0; handFailed=0; handLines=[];
@@ -620,7 +604,7 @@
                                 body:JSON.stringify({button:button})})
         .then(function(r){
             if(!r.ok) return r.json().then(function(d){ throw new Error(d.error||('HTTP '+r.status)); });
-            $('handStatus').textContent='pressed '+HAND_LABEL[button]+' · model paused';
+            $('handStatus').textContent='pressed '+HAND_LABEL[button]+', model paused';
             handCounts[button]++; handTotal++;
             handLines.unshift({time:clock(),button:button});
             if(handLines.length>HAND_PRESS_CAP) handLines.length=HAND_PRESS_CAP;
@@ -639,6 +623,7 @@
     function handKey(e){
         if(!handOpen||e.repeat) return;
         if(!$('reportDrawer').classList.contains('hidden')) return;
+        if(!$('actionModal').classList.contains('hidden')) return;
         var target=e.target||{}, tag=(target.tagName||'').toLowerCase();
         if(tag==='input'||tag==='textarea'||target.isContentEditable) return;
         var map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',z:'a',x:'b',Z:'a',X:'b'};
@@ -676,7 +661,7 @@
         text.textContent=isNote?(item.text||''):(item.title||'');
         var meta=document.createElement('span'); meta.className='mem-meta';
         var when=String(item.time||'').slice(11,19);
-        meta.textContent='turn '+(item.turn!=null?item.turn:'—')+(when?' · '+when:'');
+        meta.textContent='turn '+(item.turn!=null?item.turn:'—')+(when?', '+when:'');
         li.appendChild(text); li.appendChild(meta);
         return li;
     }
@@ -770,11 +755,25 @@
         $('togGame').addEventListener('click', function(){ gridMode=false; setTog(); poll(); });
         $('togGrid').addEventListener('click', function(){ gridMode=true; setTog(); refreshGrid(); });
         $('btnClearLog').addEventListener('click', function(){
-            $('logContainer').innerHTML=''; reports=Object.create(null);
-            pendingCard=null; pendingTurn=null; currentCard=null; closeReport();
+            openModal({title:'Clear the field log?',
+                text:'This view forgets the turns already loaded. New turns keep arriving.',
+                confirm:'Clear',
+                onConfirm:function(){
+                    $('logContainer').innerHTML=''; reports=Object.create(null);
+                    pendingCard=null; pendingTurn=null; currentCard=null; closeReport();
+                }});
         });
         $('reportClose').addEventListener('click', closeReport);
         $('reportCopy').addEventListener('click', copyReport);
+        $('modalCancel').addEventListener('click', closeModal);
+        $('modalConfirm').addEventListener('click', function(){
+            var run=modalAction, value=$('modalInput').value;
+            closeModal();
+            if(run) run(value);
+        });
+        $('modalInput').addEventListener('keydown', function(e){
+            if(e.key==='Enter'){ e.preventDefault(); $('modalConfirm').click(); }
+        });
         $('btnHand').addEventListener('click', function(){ setHand(!handOpen); });
         $('btnHandClose').addEventListener('click', function(){ setHand(false); });
         $('btnMemory').addEventListener('click', function(){ setMemory(!memoryOpen); });
@@ -794,14 +793,14 @@
         document.addEventListener('keydown', handKey);
         document.addEventListener('keydown', function(e){
             if(e.key!=='Escape') return;
-            if(!$('reportDrawer').classList.contains('hidden')) closeReport();
+            if(!$('actionModal').classList.contains('hidden')) closeModal();
+            else if(!$('reportDrawer').classList.contains('hidden')) closeReport();
             else if(requestOpen) setRequest(false);
             else if(handOpen) setHand(false);
             else if(memoryOpen) setMemory(false);
         });
         $('btnStart').addEventListener('click', function(){ setControl('running'); });
         $('btnPause').addEventListener('click', function(){ setControl('paused'); });
-        $('btnStop').addEventListener('click', function(){ setControl('stopped'); });
         $('btnNewGame').addEventListener('click', newGame);
         $('btnGames').addEventListener('click', toggleGameList);
         var box=$('logContainer');
@@ -821,14 +820,13 @@
         fetch(baseURL+'/control').then(function(r){return r.json();}).then(function(d){ renderControl((d&&d.state)||'stopped'); }).catch(function(){});
         fetch(baseURL+'/games/current').then(function(r){return r.json();}).then(function(d){ renderGame((d&&d.active)||null); }).catch(function(){});
         initToggles();
-        // pokeplay: no connect(): live.py has no /ws. The frame loop replaces its screenshot polling, and pollTurns the pushed events.
         poll(); pollTimer=setInterval(poll, POLL_MS);
         streamScreen();
         pollTurns(); setInterval(pollTurns, 2000);
         // The in-flight timer reads /status, so it cannot wait for the turn poll.
         pollStatus(); setInterval(pollStatus, 1000);
         setInterval(refreshGrid, 2000);
-        setStatus(false,'connecting');
+        setStatus(false,'Connecting');
     }
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init);
     else init();
