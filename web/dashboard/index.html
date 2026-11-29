@@ -22,13 +22,12 @@
         </div>
         <nav class="run-meta">
             <div class="controls" id="controls">
-                <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot">▶ START</button>
-                <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot">❚❚ PAUSE</button>
-                <button class="ctrl-btn hand" id="btnHand" title="Show hand controls">HAND</button>
-                <button class="ctrl-btn memory" id="btnMemory" title="Show notes and done objectives">MEMORY</button>
-                <button class="ctrl-btn request" id="btnRequest" title="Give the model a goal">REQUEST</button>
-                <button class="ctrl-btn stop" id="btnStop" title="Stop autopilot" style="display:none">■ STOP</button>
-                <span class="ctrl-state" id="ctrlState">stopped</span>
+                <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot"><span class="icon-play" aria-hidden="true"></span> <span class="ctrl-label">START</span></button>
+                <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot"><span class="icon-pause" aria-hidden="true"></span> <span class="ctrl-label">PAUSE</span></button>
+                <span class="ctrl-divider" aria-hidden="true"></span>
+                <button class="ctrl-btn hand" id="btnHand" title="Show hand controls"><span class="ctrl-label">HAND</span></button>
+                <button class="ctrl-btn memory" id="btnMemory" title="Show notes and done objectives"><span class="ctrl-label">MEMORY</span></button>
+                <button class="ctrl-btn request" id="btnRequest" title="Give the model a goal"><span class="ctrl-label">REQUEST</span></button>
             </div>
             <div class="meta-cell">
                 <span class="meta-k" title="Trainer ID">TRAINER</span>
@@ -44,7 +43,7 @@
             </div>
             <div class="meta-cell status-cell" id="statusCell">
                 <span class="status-dot" id="statusDot"></span>
-                <span class="meta-v" id="statusText">connecting</span>
+                <span class="meta-v" id="statusText">CONNECTING</span>
             </div>
         </nav>
     </header>
@@ -70,17 +69,20 @@
         <!-- CENTER: game screen + grid map -->
         <section class="col col-stage">
             <div class="stage">
+                <div class="stage-head">
+                    <span class="stage-title">LIVE VIEW</span>
+                    <div class="stage-toggles">
+                        <button class="tog active" id="togGame" data-mode="game">SCREEN</button>
+                        <button class="tog" id="togGrid" data-mode="grid">GRID MAP</button>
+                    </div>
+                    <span id="stagePlace">—</span>
+                </div>
                 <div class="screen-fit">
                     <div class="screen-shell">
                         <canvas id="gameScreen" class="screen" width="240" height="160"></canvas>
                         <img id="gridMap" class="screen hidden" alt="grid map">
                         <div class="screen-wait" id="screenOverlay"><span>awaiting signal…</span></div>
                     </div>
-                </div>
-                <div class="screen-toggle">
-                    <button class="tog active" id="togGame" data-mode="game">SCREEN</button>
-                    <button class="tog" id="togGrid" data-mode="grid">GRID MAP</button>
-                    <span class="frame-meta" id="frameCount"></span>
                 </div>
             </div>
 
@@ -93,6 +95,10 @@
                 <div class="ro-cell">
                     <span class="ro-k">FACING</span>
                     <span class="ro-v" id="statFacing">—</span>
+                </div>
+                <div class="ro-cell">
+                    <span class="ro-k">PARTY</span>
+                    <span class="ro-v" id="statPartyCount">—</span>
                 </div>
                 <div class="ro-cell">
                     <span class="ro-k">POS</span>
@@ -115,13 +121,15 @@
             </div>
 
             <!-- the full report the model was shown, opened from a turn card -->
-            <div class="report-drawer hidden" id="reportDrawer" role="dialog" aria-label="Full model report">
-                <div class="report-bar">
-                    <span id="reportTurn">TURN —</span>
-                    <button class="ghost-btn" id="reportCopy" type="button">COPY</button>
-                    <button class="ghost-btn" id="reportClose" type="button">CLOSE</button>
+            <div class="report-drawer hidden" id="reportDrawer" role="dialog" aria-modal="true" aria-label="Full model report">
+                <div class="report-sheet">
+                    <div class="report-bar">
+                        <span id="reportTurn">Turn —</span>
+                        <button class="ghost-btn" id="reportCopy" type="button">COPY</button>
+                        <button class="ghost-btn" id="reportClose" type="button">CLOSE</button>
+                    </div>
+                    <pre id="reportBody"></pre>
                 </div>
-                <pre id="reportBody"></pre>
             </div>
         </section>
 
@@ -130,8 +138,7 @@
 
             <!-- Ask the model for something, hidden until the REQUEST button opens it -->
             <div class="inst request-inst hidden" id="requestPanel">
-                <div class="inst-head">REQUEST
-                    <button class="ghost-btn" id="btnRequestClose" type="button">CLOSE</button>
+                <div class="inst-head">REQUEST<button class="ghost-btn" id="btnRequestClose" type="button">CLOSE</button>
                 </div>
                 <div class="request-row">
                     <input class="request-input" id="requestText" type="text" placeholder="e.g. catch a Pidgey" maxlength="200" autocomplete="off">
@@ -152,7 +159,7 @@
                 </div>
                 <div class="hand-tabs">
                     <button class="hand-tab active" id="tabPad" type="button" data-tab="pad">PAD</button>
-                    <button class="hand-tab" id="tabPresses" type="button" data-tab="presses">PRESSES <span id="pressCount">0</span></button>
+                    <button class="hand-tab" id="tabPresses" type="button" data-tab="presses">PRESSES<span id="pressCount">0</span></button>
                 </div>
                 <div class="hand-view" id="viewPad">
                     <div class="hand-note">First press pauses the model. START resumes it.</div>
@@ -178,12 +185,11 @@
 
             <!-- Model memory, hidden until the MEMORY button opens it -->
             <div class="inst memory-inst hidden" id="memoryPanel">
-                <div class="inst-head">MEMORY
-                    <button class="ghost-btn" id="btnMemoryClose" type="button">CLOSE</button>
+                <div class="inst-head">MEMORY<button class="ghost-btn" id="btnMemoryClose" type="button">CLOSE</button>
                 </div>
                 <div class="memory-tabs">
-                    <button class="mem-tab active" id="tabNotes" type="button">NOTES <span id="noteCount">0</span></button>
-                    <button class="mem-tab" id="tabDone" type="button">OBJECTIVES DONE <span id="doneCount">0</span></button>
+                    <button class="mem-tab active" id="tabNotes" type="button">NOTES<span id="noteCount">0</span></button>
+                    <button class="mem-tab" id="tabDone" type="button">OBJECTIVES DONE<span id="doneCount">0</span></button>
                 </div>
                 <div class="memory-view" id="viewNotes">
                     <ul class="memory-list" id="notesList"><li class="mem-empty">not loaded yet</li></ul>
@@ -265,10 +271,20 @@
 
     <!-- ===================== PARTY BELT ===================== -->
     <footer class="belt">
-        <div class="belt-head">PARTY</div>
         <div class="belt-cards" id="teamContainer"></div>
     </footer>
 
+</div>
+<div class="modal hidden" id="actionModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-sheet">
+        <h2 id="modalTitle"></h2>
+        <p id="modalText"></p>
+        <input class="modal-input hidden" id="modalInput" type="text" maxlength="80" autocomplete="off" aria-label="Save name">
+        <div class="modal-actions">
+            <button class="ghost-btn" id="modalCancel" type="button">CANCEL</button>
+            <button class="ghost-btn primary" id="modalConfirm" type="button">CONFIRM</button>
+        </div>
+    </div>
 </div>
 <script src="app.js?v=pp2"></script>
 </body>
