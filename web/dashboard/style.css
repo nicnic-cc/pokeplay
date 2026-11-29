@@ -89,7 +89,12 @@ body::before {
     padding: 5px 9px; border-radius: var(--r); cursor: pointer;
     background: var(--ink-3); color: var(--paper-dim); border: 1px solid var(--hair);
 }
-.btn-icon { font-size: 10px; line-height: 1; }
+.icon-play { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid currentColor; }
+.icon-pause {
+    width: 9px; height: 10px;
+    background: linear-gradient(currentColor 0 0) left / 3px 100% no-repeat,
+                linear-gradient(currentColor 0 0) right / 3px 100% no-repeat;
+}
 .ctrl-btn.start:hover { border-color: var(--dmg-bright); color: var(--dmg-bright); }
 .ctrl-btn.pause:hover { border-color: var(--brass); color: var(--brass); }
 .ctrl-btn.active.start { background: var(--dmg-mid); color: var(--paper); border-color: var(--dmg-bright); }
