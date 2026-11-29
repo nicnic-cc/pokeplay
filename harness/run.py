@@ -190,7 +190,7 @@ class Runner(player_ai.Watcher):
              "say why with `note` and go back to the objective."),
             f"  It stays here for {left} more turn{'s' if left != 1 else ''}." if left else "  This is its last turn here."])
 
-    def loaded(self, name: str, keepNotes: bool = False):
+    def loaded(self, name: str):
         """A state was loaded under the model: its recent turns happened in another game.
 
         The log and notes go back to the save's time, then progress is rebuilt from the game; never raises."""
@@ -216,7 +216,7 @@ class Runner(player_ai.Watcher):
             done.append(f"log and notes left as they are ({exc})")
         if savedAt is not None:
             done.append(self.cutLog(savedAt))
-            done.append(self.cutNotes(savedAt, keepNotes))
+            done.append(self.cutNotes(savedAt))
             done.append(self.cutLosses(savedAt))
             done.append(self.milestones.cut(savedAt))
         synced = self.rebuildProgress()  # after the turn counter: sync stamps completed objectives with it
@@ -254,11 +254,9 @@ class Runner(player_ai.Watcher):
         p.turn = p.memory.data["turns_played"] = turn
         return f"{len(moved)} log lines moved, turn counter {turn}"
 
-    def cutNotes(self, savedAt: datetime, keep: bool) -> str:
+    def cutNotes(self, savedAt: datetime) -> str:
         notes = self.player.memory.data.get("notes") or []
         later = [n for n in notes if after(n, savedAt)[0]]
-        if keep:
-            return f"{len(later)} later notes kept"
         self.player.memory.data["notes"] = [n for n in notes if n not in later]
         return f"{len(later)} later notes dropped"
 
@@ -348,7 +346,7 @@ def handlerFor(runner: Runner):
                 elif runner.busy:  # only between turns: a turn in flight is reading what this clears
                     return self._send(409, {"error": "a turn is in flight"})
                 else:
-                    runner.loaded(text, keepNotes=body.get("keep_notes") is True)
+                    runner.loaded(text)
             elif self.path == "/hold":
                 if not runner.held:
                     runner.holdResumes = not inbox.paused

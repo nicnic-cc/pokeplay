@@ -391,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/save":
                 return self.save(name)
-            self.load(name, body.get("keep_notes") is True)
+            self.load(name)
         except (OSError, ValueError) as e:
             self.json(502, {"error": f"{type(e).__name__}: {e}"})
 
@@ -403,11 +403,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(502, {"error": reply})
         self.json(200, {"ok": True, "name": name})
 
-    def load(self, name: str, keepNotes: bool = False):
+    def load(self, name: str):
         if name not in stateNames():
             return self.json(404, {"error": f"no state named {name}"})
         def tell():
-            code, data = runner("POST", "/loaded", json.dumps({"name": name, "keep_notes": keepNotes}).encode())
+            code, data = runner("POST", "/loaded", json.dumps({"name": name}).encode())
             if code != 200:
                 raise ValueError(f"the game loaded {name} but the runner refused it: {data.get('error', code)}")
 

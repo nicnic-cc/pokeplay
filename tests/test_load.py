@@ -100,13 +100,6 @@ def test_load_cuts_the_log_and_later_notes_at_the_save(ai, tmp_path):
     assert [n["text"] for n in disk["notes"]] == ["the miller wants three apples"]
 
 
-def test_load_keeps_later_notes_when_asked(ai, tmp_path):
-    seedBranch(ai, tmp_path).loaded("orchard", keepNotes=True)
-
-    disk = json.loads(ai.cfg.memoriesPath.read_text())
-    assert len(disk["notes"]) == 2
-
-
 def test_load_with_a_garbled_log_leaves_it_and_carries_on(ai, tmp_path):
     runner = seedBranch(ai, tmp_path)
     ai.cfg.logPath.write_bytes(b'{"time": "2026-03-14T09:40:00", "turn": 3}\n\xff\xfe torn write\n')
