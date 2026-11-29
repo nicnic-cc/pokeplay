@@ -33,6 +33,7 @@
     var seenMoments={}, gridMode=false, baseURL=loc(), replaying=false;
     var reports=Object.create(null), cardCount=0, currentCard=null, pendingCard=null, pendingTurn=null;
     var CARD_CAP=80, LOOSE_CAP=80;
+    var handOpen=false, pressing=false;
 
     var $ = function(id){ return document.getElementById(id); };
     function loc(){ return window.location.protocol+'//'+window.location.host; }
@@ -536,6 +537,44 @@
         fetch(baseURL+'/games/current').then(function(r){return r.json();}).then(function(d){ renderGame((d&&d.active)||null); }).catch(function(){});
     }
 
+    // ---- hand control ----
+    function setHand(open){
+        handOpen=open;
+        $('handPanel').classList.toggle('hidden', !open);
+        $('btnHand').classList.toggle('active', open);
+        if(open) $('handStatus').textContent='ready · arrows and Z/X also work here';
+    }
+    function refreshControl(){
+        return fetch(baseURL+'/control',{cache:'no-store'}).then(function(r){ return r.json(); })
+            .then(function(d){ if(d&&d.state) renderControl(d.state); });
+    }
+    function pressHand(button){
+        if(pressing) return;
+        pressing=true;
+        $('handStatus').textContent='waiting for the turn in flight…';
+        fetch(baseURL+'/press',{method:'POST',headers:{'Content-Type':'application/json'},
+                                body:JSON.stringify({button:button})})
+        .then(function(r){
+            if(!r.ok) return r.json().then(function(d){ throw new Error(d.error||('HTTP '+r.status)); });
+            $('handStatus').textContent='pressed '+button.toUpperCase()+' · model paused';
+            entry('sys','','Pressed '+button.toUpperCase()+'. The model stays paused until START.');
+            return refreshControl();
+        })
+        .catch(function(e){ $('handStatus').textContent='press failed'; entry('alert','','Press failed: '+(e.message||e)); })
+        .finally(function(){ pressing=false; });
+    }
+    function handKey(e){
+        if(!handOpen||e.repeat) return;
+        if(!$('reportDrawer').classList.contains('hidden')) return;
+        var target=e.target||{}, tag=(target.tagName||'').toLowerCase();
+        if(tag==='input'||tag==='textarea'||target.isContentEditable) return;
+        var map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',z:'a',x:'b',Z:'a',X:'b'};
+        var button=map[e.key];
+        if(!button) return;
+        e.preventDefault();
+        pressHand(button);
+    }
+
     // ---- toggles / init ----
     function initToggles(){
         $('togGame').addEventListener('click', function(){ gridMode=false; setTog(); poll(); });
@@ -546,7 +585,16 @@
         });
         $('reportClose').addEventListener('click', closeReport);
         $('reportCopy').addEventListener('click', copyReport);
-        document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeReport(); });
+        $('btnHand').addEventListener('click', function(){ setHand(!handOpen); });
+        $('btnHandClose').addEventListener('click', function(){ setHand(false); });
+        var handButtons=document.querySelectorAll('.hand-pad button');
+        for(var i=0;i<handButtons.length;i++) handButtons[i].addEventListener('click', function(){ pressHand(this.dataset.button); });
+        document.addEventListener('keydown', handKey);
+        document.addEventListener('keydown', function(e){
+            if(e.key!=='Escape') return;
+            if(!$('reportDrawer').classList.contains('hidden')) closeReport();
+            else if(handOpen) setHand(false);
+        });
         $('btnStart').addEventListener('click', function(){ setControl('running'); });
         $('btnPause').addEventListener('click', function(){ setControl('paused'); });
         $('btnStop').addEventListener('click', function(){ setControl('stopped'); });
