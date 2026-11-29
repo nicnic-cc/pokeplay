@@ -94,6 +94,9 @@ body::before {
 .ctrl-btn.hand { margin-left: 4px; }
 .ctrl-btn.hand:hover { border-color: var(--sight); color: var(--sight); }
 .ctrl-btn.active.hand { background: var(--sight); color: var(--ink); border-color: var(--sight); }
+.ctrl-btn.memory { margin-left: 4px; }
+.ctrl-btn.memory:hover { border-color: var(--gold); color: var(--gold); }
+.ctrl-btn.active.memory { background: var(--gold); color: var(--ink); border-color: var(--gold); }
 .ctrl-btn:disabled { opacity: .4; cursor: default; }
 .ctrl-state {
     font-family: var(--mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase;
@@ -311,12 +314,13 @@ body::before {
 .inst-head .ghost-btn { margin-left: auto; padding: 2px 7px; font-size: 9px; }
 .inst-head .ghost-btn + .ghost-btn { margin-left: 4px; }
 .hand-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
-.hand-tab {
+.hand-tab, .mem-tab {
     background: transparent; border: 1px solid var(--hair); color: var(--paper-faint);
     font-family: var(--mono); font-size: 9px; letter-spacing: .1em;
     padding: 3px 8px; border-radius: 2px; cursor: pointer;
 }
-.hand-tab.active { background: var(--sight); border-color: var(--sight); color: var(--ink); }
+.hand-tab.active, .mem-tab.active { background: var(--sight); border-color: var(--sight); color: var(--ink); }
+.mem-tab.active { background: var(--gold); border-color: var(--gold); }
 .hand-note { font-family: var(--mono); font-size: 10px; color: var(--paper-faint); margin-bottom: 8px; }
 .hand-pad {
     display: grid; grid-template-columns: repeat(3, 44px) 20px repeat(2, 44px);
@@ -337,6 +341,15 @@ body::before {
 }
 .press-list li { display: flex; justify-content: space-between; color: var(--paper-dim); }
 .press-list li.failed { color: var(--signal); }
+.memory-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.memory-list {
+    list-style: none; display: flex; flex-direction: column;
+    max-height: 220px; overflow-y: auto;
+}
+.mem-item { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-bottom: 1px dashed var(--hair); }
+.mem-text { font-size: 11px; color: var(--paper); line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+.mem-meta { font-family: var(--mono); font-size: 9px; color: var(--paper-faint); }
+.mem-empty { font-family: var(--mono); font-size: 10px; color: var(--paper-faint); padding: 4px 0; }
 .active-game {
     font-family: var(--mono); font-size: 12px; color: var(--paper);
     line-height: 1.4; word-break: break-word;

@@ -34,6 +34,7 @@
     var reports=Object.create(null), cardCount=0, currentCard=null, pendingCard=null, pendingTurn=null;
     var CARD_CAP=80, LOOSE_CAP=80;
     var handOpen=false, pressing=false, handTab='pad', lastPaused=null;
+    var memoryOpen=false, memoryTab='notes', memoryTimer=null, MEMORY_POLL_MS=5000, MEMORY_CAP=100;
     var HAND_LABEL={up:'▲',down:'▼',left:'◀',right:'▶',a:'A',b:'B',start:'START',select:'SELECT'};
     var HAND_KEYS=['up','down','left','right','a','b','start','select'], HAND_PRESS_CAP=30;
     var handCounts={up:0,down:0,left:0,right:0,a:0,b:0,start:0,select:0}, handTotal=0, handFailed=0, handLines=[];
@@ -340,7 +341,7 @@
         if(!confirm('Load "'+id+'"? The game goes back to that moment, and so do the model\'s progress and turn log. Notes written since are dropped.')) return;
         entry('sys','','Loading '+id+' (waits for the turn in flight)…');
         fetch(baseURL+'/games/'+id+'/load',{method:'POST'}).then(function(r){return r.json();})
-            .then(function(d){ entry(d.error?'alert':'sys','', d.error?'Load failed: '+d.error:'Loaded '+id+'.'); poll(); }).catch(function(){});
+            .then(function(d){ entry(d.error?'alert':'sys','', d.error?'Load failed: '+d.error:'Loaded '+id+'.'); poll(); if(memoryOpen) loadMemories(); }).catch(function(){});
     }
 
     function renderBadges(count, list){
@@ -546,6 +547,7 @@
 
     // ---- hand control ----
     function setHand(open){
+        if(open&&memoryOpen) setMemory(false);
         handOpen=open;
         $('handPanel').classList.toggle('hidden', !open);
         $('btnHand').classList.toggle('active', open);
@@ -623,6 +625,59 @@
         pressHand(button);
     }
 
+    // ---- memory panel ----
+    function setMemory(open){
+        if(open&&handOpen) setHand(false);
+        memoryOpen=open;
+        $('memoryPanel').classList.toggle('hidden', !open);
+        $('btnMemory').classList.toggle('active', open);
+        if(memoryTimer){ clearInterval(memoryTimer); memoryTimer=null; }
+        if(open){ loadMemories(); memoryTimer=setInterval(loadMemories, MEMORY_POLL_MS); }
+    }
+    function setMemoryTab(tab){
+        memoryTab=tab;
+        $('viewNotes').classList.toggle('hidden', tab!=='notes');
+        $('viewDone').classList.toggle('hidden', tab!=='done');
+        $('tabNotes').classList.toggle('active', tab==='notes');
+        $('tabDone').classList.toggle('active', tab==='done');
+    }
+    function memoryEmpty(id, text){
+        var ul=$(id); ul.innerHTML='';
+        var li=document.createElement('li'); li.className='mem-empty'; li.textContent=text;
+        ul.appendChild(li);
+    }
+    function memoryItem(item, isNote){
+        var li=document.createElement('li'); li.className='mem-item';
+        var text=document.createElement('span'); text.className='mem-text';
+        text.textContent=isNote?(item.text||''):(item.title||'');
+        var meta=document.createElement('span'); meta.className='mem-meta';
+        var when=String(item.time||'').slice(11,19);
+        meta.textContent='turn '+(item.turn!=null?item.turn:'—')+(when?' · '+when:'');
+        li.appendChild(text); li.appendChild(meta);
+        return li;
+    }
+    function renderMemoryList(id, list, isNote){
+        var ul=$(id); ul.innerHTML='';
+        var items=(list||[]).slice().reverse().slice(0,MEMORY_CAP);
+        if(!items.length){ memoryEmpty(id, 'None yet.'); return; }
+        items.forEach(function(item){ ul.appendChild(memoryItem(item, isNote)); });
+    }
+    function renderMemories(mem){
+        $('noteCount').textContent=((mem&&mem.notes)||[]).length;
+        $('doneCount').textContent=((mem&&mem.completed)||[]).length;
+        renderMemoryList('notesList', mem&&mem.notes, true);
+        renderMemoryList('doneList', mem&&mem.completed, false);
+    }
+    function loadMemories(){
+        fetch(baseURL+'/memories',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
+        .then(function(mem){ if(memoryOpen) renderMemories(mem); })
+        .catch(function(){
+            if(!memoryOpen) return;
+            $('noteCount').textContent='0'; $('doneCount').textContent='0';
+            memoryEmpty('notesList', 'no memories file yet'); memoryEmpty('doneList', 'no memories file yet');
+        });
+    }
+
     // ---- toggles / init ----
     function initToggles(){
         $('togGame').addEventListener('click', function(){ gridMode=false; setTog(); poll(); });
@@ -635,6 +690,10 @@
         $('reportCopy').addEventListener('click', copyReport);
         $('btnHand').addEventListener('click', function(){ setHand(!handOpen); });
         $('btnHandClose').addEventListener('click', function(){ setHand(false); });
+        $('btnMemory').addEventListener('click', function(){ setMemory(!memoryOpen); });
+        $('btnMemoryClose').addEventListener('click', function(){ setMemory(false); });
+        $('tabNotes').addEventListener('click', function(){ setMemoryTab('notes'); });
+        $('tabDone').addEventListener('click', function(){ setMemoryTab('done'); });
         $('tabPad').addEventListener('click', function(){ setHandTab('pad'); });
         $('tabPresses').addEventListener('click', function(){ setHandTab('presses'); });
         renderHandPresses();
@@ -645,6 +704,7 @@
             if(e.key!=='Escape') return;
             if(!$('reportDrawer').classList.contains('hidden')) closeReport();
             else if(handOpen) setHand(false);
+            else if(memoryOpen) setMemory(false);
         });
         $('btnStart').addEventListener('click', function(){ setControl('running'); });
         $('btnPause').addEventListener('click', function(){ setControl('paused'); });
