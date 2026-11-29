@@ -98,7 +98,7 @@
                 $('metaTurn').textContent=turnCount; $('ctrActions').textContent=actionCount;
                 break;
             }
-            case 'reasoning': case 'thought':
+            case 'reasoning': case 'thought': case 'think':
                 entry('think','THINK', d.text||msg.text||''); break;
             case 'see':
                 entry('see','SEE', d.text||msg.text||''); break;
