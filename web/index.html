@@ -117,8 +117,16 @@ function el(tag, cls, text) {
 }
 
 function thought(reply) {
-  const m = /^[\s>*\-]*think\s*[:\-]\s*(.+)$/im.exec(reply || "");
-  return m ? m[1].trim() : (reply || "").trim();
+  const see = /^[\s>*\-]*see\s*[:\-]\s*(.+)$/im.exec(reply || "");
+  const think = /^[\s>*\-]*think\s*[:\-]\s*(.+)$/im.exec(reply || "");
+  const lines = [];
+  if (see) lines.push("SEE: " + see[1].trim());
+  if (think) lines.push("THINK: " + think[1].trim());
+  return lines.length ? lines : [(reply || "").trim()];
+}
+
+function thoughtDivs(reply) {
+  return thought(reply).map(line => el("div", "think", line));
 }
 
 // The harness's warnings to the model (a load, a stuck streak) are NOTE lines in the report.
@@ -148,7 +156,7 @@ function renderTurns(turns) {
   for (const t of [...turns].reverse()) {
     const d = el("div", "turn");
     d.append(el("div", "meta", `Turn ${t.turn} · ${t.time.slice(11)} · ${where(t)}${t.in_battle ? " · battle" : ""}`));
-    d.append(el("div", "think", thought(t.reply)));
+    d.append(...thoughtDivs(t.reply));
     d.append(el("div", "action", t.action || "(no action)"));
     d.append(el("div", "result", t.result || ""));
     for (const n of notes(t.report)) d.append(el("div", "note", n));
@@ -170,7 +178,7 @@ function renderNow() {
     if (st.doing) {
       now.replaceChildren(
         el("div", "meta", `Turn ${st.turn} · doing`),
-        el("div", "think", thought(st.doing.reply)),
+        ...thoughtDivs(st.doing.reply),
         el("div", "action", st.doing.action),
       );
     } else {
@@ -187,7 +195,7 @@ function renderNow() {
 function loggedTurn(t) {
   return [
     el("div", "meta", `Turn ${t.turn} · ${where(t)}`),
-    el("div", "think", thought(t.reply)),
+    ...thoughtDivs(t.reply),
     el("div", "action", t.action || ""),
   ];
 }

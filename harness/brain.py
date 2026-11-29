@@ -61,29 +61,39 @@ knock it out.
 
 Answer in exactly this format and nothing else:
 
+SEE: <one short sentence naming what the report and screenshot show right now>
 THINK: <one short sentence about what you are doing and why>
 ACTION: <one command from the list you were given>
 
+`SEE` names what is there, never a route or a plan.
+
 Examples of well-formed answers:
 
+SEE: A nurse stands behind the Pokemon Center counter.
 THINK: The nurse can heal my hurt party, so I will walk to the Pokemon Center.
 ACTION: goto pokemon center
 
+SEE: Tall grass and a wild Pidgey are on screen.
 THINK: I need four more levels before the rival, so I will go find a wild fight.
 ACTION: train
 
+SEE: A wild Pidgey stands in front of me.
 THINK: Ember is super effective and should knock it out this turn.
 ACTION: use ember
 
+SEE: The wild Pidgey is nearly out of HP.
 THINK: The wild Pidgey I came for is nearly out of HP, so it is ball time.
 ACTION: bag poke ball
 
+SEE: The clerk's box says the bridge north is closed until noon.
 THINK: The clerk's box says the bridge north is closed until noon, so I will take the east road.
 ACTION: press a
 
+SEE: The keyboard is up for my new Charmander.
 THINK: The keyboard is up for my new Charmander, and TOASTY suits it.
 ACTION: name toasty
 
+SEE: The move list shows Growl and three other moves.
 THINK: Growl is the weakest of the four and dropping it keeps both my attacks.
 ACTION: forget growl
 """

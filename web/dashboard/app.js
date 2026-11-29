@@ -372,7 +372,14 @@
 
     // pokeplay: the field log is the run log (/turns); turns repeat after a load, so key them by time too.
     var seenTurns={}, logTime=null;
-    function thought(reply){ var m=/^[\s>*\-]*think\s*[:\-]\s*(.+)$/im.exec(reply||''); return m?m[1].trim():(reply||'').trim(); }
+    function thought(reply){
+        var see=/^[\s>*\-]*see\s*[:\-]\s*(.+)$/im.exec(reply||'');
+        var think=/^[\s>*\-]*think\s*[:\-]\s*(.+)$/im.exec(reply||'');
+        var lines=[];
+        if(see) lines.push('SEE: '+see[1].trim());
+        if(think) lines.push('THINK: '+think[1].trim());
+        return lines.length?lines:[(reply||'').trim()];
+    }
     function renderCounters(events){
         var blackouts=0, caught=0;
         events.forEach(function(e){
@@ -398,7 +405,7 @@
                 if(seenTurns[key]) return;
                 seenTurns[key]=true;
                 logTime=(t.time||'').slice(11,19)||null;
-                renderEvent({type:'reasoning', text:thought(t.reply)});
+                thought(t.reply).forEach(function(line){ renderEvent({type:'reasoning', text:line}); });
                 turnCount=t.turn-1;
                 renderEvent({type:'action', actions:[t.action||'(no action)']});
                 if(t.result) renderEvent({message:t.result});
