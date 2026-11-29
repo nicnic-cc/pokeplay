@@ -705,7 +705,7 @@
     function noteAge(note){
         if(!liveTurn) return 'turn '+(note.turn!=null?note.turn:'—');
         var ago=Math.max(liveTurn-Number(note.turn||0),0);
-        return ago===0?'written this turn':'written '+ago+' turn'+(ago===1?'':'s')+' ago';
+        return ago===0?'this turn':ago+' turn'+(ago===1?'':'s')+' ago';
     }
     function noteAction(label, onClick, isSave){
         var b=document.createElement('button');
