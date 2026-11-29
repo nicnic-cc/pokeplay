@@ -31,6 +31,8 @@
     var sessionStart=Date.now();
     var milestonesRead=false;
     var seenMoments={}, gridMode=false, baseURL=loc(), replaying=false;
+    var reports=Object.create(null), cardCount=0, currentCard=null, pendingCard=null, pendingTurn=null;
+    var CARD_CAP=80, LOOSE_CAP=80;
 
     var $ = function(id){ return document.getElementById(id); };
     function loc(){ return window.location.protocol+'//'+window.location.host; }
@@ -69,12 +71,32 @@
     }
     function pollStatus(){
         fetch(baseURL+'/status',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
-        .then(renderStuck).catch(function(){});
+        .then(function(s){ renderStuck(s); renderPending(s); }).catch(function(){});
     }
 
     // ---- stream (the protagonist) ----
-    function entry(kind, label, body){
-        var box=$('logContainer');
+    function turnPlace(t){
+        var name=String(t.map||'').replace(/^\d+-\d+-/,'').replace(/_/g,' ').replace(/([a-z0-9])([A-Z])/g,'$1 $2');
+        var tile=Array.isArray(t.tile)&&t.tile.length?(' ('+t.tile.join(', ')+')'):'';
+        return (name||'unknown place')+tile;
+    }
+
+    function trimLog(){
+        var box=$('logContainer'), cards=box.querySelectorAll('.turn-card');
+        while(cards.length>CARD_CAP){
+            var old=cards[0];
+            if(old===pendingCard){ pendingCard=null; pendingTurn=null; }
+            delete reports[old.dataset.turn];
+            old.remove();
+            cards=box.querySelectorAll('.turn-card');
+        }
+        var loose=[];
+        for(var i=0;i<box.children.length;i++) if(!box.children[i].classList.contains('turn-card')) loose.push(box.children[i]);
+        while(loose.length>LOOSE_CAP){ loose[0].remove(); loose.shift(); }
+    }
+
+    function entry(kind, label, body, container){
+        var box=container||currentCard||$('logContainer');
         var e=document.createElement('div');
         e.className='entry e-'+kind;
         var t=document.createElement('span'); t.className='e-time'; t.textContent=logTime||clock();  // pokeplay: logTime, the turn's own time
@@ -82,8 +104,85 @@
         if(label){ var l=document.createElement('span'); l.className='e-label'; l.textContent=label; b.appendChild(l); }
         b.appendChild(document.createTextNode(body));
         e.appendChild(t); e.appendChild(b); box.appendChild(e);
-        while(box.children.length>400) box.removeChild(box.firstChild);
-        if(autoScroll) box.scrollTop=box.scrollHeight;
+        trimLog();
+        if(autoScroll) $('logContainer').scrollTop=$('logContainer').scrollHeight;
+    }
+
+    function newCard(extra){
+        var card=document.createElement('section');
+        card.className='turn-card'+(extra?' '+extra:'')+(cardCount%2?' alt':'');
+        cardCount++;
+        return card;
+    }
+
+    function makeTurnCard(t){
+        var key=t.turn+'@'+t.time;
+        var card=newCard('done');
+        card.dataset.turn=key; card.dataset.turnNo=t.turn; card.dataset.time=t.time||'';
+        var head=document.createElement('div'); head.className='turn-head';
+        var no=document.createElement('span'); no.className='turn-no'; no.textContent='TURN '+t.turn;
+        var when=document.createElement('span'); when.className='turn-time'; when.textContent=String(t.time||'').slice(11,19)||clock();
+        var place=document.createElement('span'); place.className='turn-place'; place.textContent=turnPlace(t); place.title=place.textContent;
+        var btn=document.createElement('button'); btn.type='button'; btn.className='report-btn'; btn.textContent='REPORT';
+        btn.addEventListener('click', function(){ openReport(key); });
+        head.appendChild(no); head.appendChild(when); head.appendChild(place); head.appendChild(btn);
+        var body=document.createElement('div'); body.className='turn-body';
+        card.appendChild(head); card.appendChild(body);
+        $('logContainer').appendChild(card);
+        reports[key]=t.report||'';
+        trimLog();
+        if(autoScroll) $('logContainer').scrollTop=$('logContainer').scrollHeight;
+        return body;
+    }
+
+    function clearPending(){
+        if(!pendingCard) return;
+        pendingCard.remove(); pendingCard=null; pendingTurn=null;
+    }
+
+    function renderPending(status){
+        if(!status||!status.busy||!('doing' in status)){ clearPending(); return; }
+        var turn=status.turn;
+        if(pendingCard&&pendingTurn!==turn) clearPending();
+        if(!pendingCard){
+            pendingCard=newCard('pending');
+            pendingCard.dataset.turn='pending'; pendingCard.dataset.turnNo=turn;
+            var head=document.createElement('div'); head.className='turn-head';
+            var no=document.createElement('span'); no.className='turn-no'; no.textContent='TURN '+turn;
+            var live=document.createElement('span'); live.className='turn-live'; live.textContent='IN FLIGHT';
+            head.appendChild(no); head.appendChild(live);
+            var body=document.createElement('div'); body.className='turn-body pending-body';
+            pendingCard.appendChild(head); pendingCard.appendChild(body);
+            $('logContainer').appendChild(pendingCard);
+            pendingTurn=turn;
+            trimLog();
+            if(autoScroll) $('logContainer').scrollTop=$('logContainer').scrollHeight;
+        }
+        var text='thinking… '+Math.floor(status.busy_for||0)+' s';
+        var doing=status.doing||{};
+        if(doing.reply) text+='\n'+String(doing.reply).split('\n')[0];
+        if(doing.action) text+='\n'+doing.action;
+        pendingCard.querySelector('.pending-body').textContent=text;
+    }
+
+    function openReport(key){
+        $('reportTurn').textContent='TURN '+String(key).split('@')[0];
+        $('reportBody').textContent=reports[key]||'';
+        $('reportDrawer').classList.remove('hidden');
+        $('reportBody').scrollTop=0;
+        $('reportClose').focus();
+    }
+    function closeReport(){ $('reportDrawer').classList.add('hidden'); }
+    function copyReport(){
+        var text=$('reportBody').textContent;
+        function fallback(){
+            var ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select();
+            try{ document.execCommand('copy'); }catch(e){}
+            ta.remove();
+        }
+        if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(fallback);
+        else fallback();
+        var btn=$('reportCopy'); btn.textContent='COPIED'; setTimeout(function(){ btn.textContent='COPY'; },900);
     }
 
     function renderEvent(msg){
@@ -105,7 +204,7 @@
             case 'decision':
                 entry('decide','DECIDE', d.text||msg.text||''); break;
             case 'key_moment': case 'moment':
-                addMoment(d.description||msg.description||'', d.category||'milestone'); break;
+                addMoment(d.description||msg.description||'', d.category||'milestone', d.turn, false, d.time); break;
             case 'alert':
                 entry('alert','ALERT', d.message||d.text||msg.message||''); break;
             case 'battle':
@@ -287,7 +386,19 @@
     }
 
     // ---- milestones ----
-    function addMoment(desc, category, atTurn, quiet){  // pokeplay: atTurn, the turn it happened; quiet, read back at page load, so not news
+    function cardForMoment(atTurn, atTime){
+        if(atTurn==null) return null;
+        var cards=$('logContainer').querySelectorAll('.turn-card.done');
+        var found=null;
+        for(var i=0;i<cards.length;i++){
+            if(Number(cards[i].dataset.turnNo)!==Number(atTurn)) continue;
+            found=cards[i];
+            if(atTime&&String(cards[i].dataset.time).slice(11,19)===String(atTime).slice(11,19)) return cards[i];
+        }
+        return found;
+    }
+
+    function addMoment(desc, category, atTurn, quiet, atTime){  // pokeplay: quiet, read back at page load, so not news
         if(!desc) return;
         var sig=category+'|'+desc;
         if(seenMoments[sig]) return;  // dedupe
@@ -303,7 +414,7 @@
         li.appendChild(dot); li.appendChild(body);
         tl.insertBefore(li, tl.firstChild);
         var kind = category==='badge'?'moment':category==='alert'?'alert':'moment';
-        if(!quiet) entry(kind, category==='alert'?'ALERT':'MILESTONE', desc);
+        if(!quiet) entry(kind, category==='alert'?'ALERT':'MILESTONE', desc, cardForMoment(atTurn, atTime));
         if(category==='badge'){ flashBadges(); }
     }
     function flashBadges(){
@@ -396,7 +507,7 @@
     function pollMilestones(){
         fetch(baseURL+'/milestones',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){
             var events=(d&&d.milestones)||[];
-            events.forEach(function(e){ addMoment(e.text, e.kind==='blackout'?'alert':e.kind, e.turn, !milestonesRead); });
+            events.forEach(function(e){ addMoment(e.text, e.kind==='blackout'?'alert':e.kind, e.turn, !milestonesRead, e.time); });
             renderCounters(events);
             milestonesRead=true;
         }).catch(function(){});
@@ -407,12 +518,15 @@
                 var key=t.turn+'@'+t.time;  // turn numbers repeat after a load
                 if(seenTurns[key]) return;
                 seenTurns[key]=true;
+                clearPending();
+                currentCard=makeTurnCard(t);
                 logTime=(t.time||'').slice(11,19)||null;
                 thought(t.reply).forEach(function(line){ renderEvent({type:line.kind, text:line.text}); });
                 turnCount=t.turn-1;
                 renderEvent({type:'action', actions:[t.action||'(no action)']});
                 if(t.result) renderEvent({message:t.result});
                 (t.report||'').split('\n').forEach(function(l){ if(l.indexOf('NOTE: ')===0) renderEvent({type:'alert', message:l.slice(6)}); });
+                currentCard=null;
                 logTime=null;
             });
         }).catch(function(){});
@@ -427,7 +541,13 @@
     function initToggles(){
         $('togGame').addEventListener('click', function(){ gridMode=false; setTog(); poll(); });
         $('togGrid').addEventListener('click', function(){ gridMode=true; setTog(); refreshGrid(); });
-        $('btnClearLog').addEventListener('click', function(){ $('logContainer').innerHTML=''; });
+        $('btnClearLog').addEventListener('click', function(){
+            $('logContainer').innerHTML=''; reports=Object.create(null);
+            pendingCard=null; pendingTurn=null; currentCard=null; closeReport();
+        });
+        $('reportClose').addEventListener('click', closeReport);
+        $('reportCopy').addEventListener('click', copyReport);
+        document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeReport(); });
         $('btnStart').addEventListener('click', function(){ setControl('running'); });
         $('btnPause').addEventListener('click', function(){ setControl('paused'); });
         $('btnStop').addEventListener('click', function(){ setControl('stopped'); });

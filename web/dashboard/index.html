@@ -111,6 +111,16 @@
                 <span class="bb-label">BATTLE</span>
                 <span class="bb-body" id="battleContent"></span>
             </div>
+
+            <!-- the full report the model was shown, opened from a turn card -->
+            <div class="report-drawer hidden" id="reportDrawer" role="dialog" aria-label="Full model report">
+                <div class="report-bar">
+                    <span id="reportTurn">TURN —</span>
+                    <button class="ghost-btn" id="reportCopy" type="button">COPY</button>
+                    <button class="ghost-btn" id="reportClose" type="button">CLOSE</button>
+                </div>
+                <pre id="reportBody"></pre>
+            </div>
         </section>
 
         <!-- RIGHT: instruments -->
