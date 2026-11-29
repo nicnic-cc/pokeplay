@@ -410,12 +410,24 @@ def test_openGroundLineIsWithheldWhileTwoWalksUndoEachOther(planner):
     assert any(e["category"] == "ground" for e in varied)
 
 
+def _refusedToward(direction: str) -> list:
+    """The saved refusal history, retold as bumps in one direction."""
+    return [{**e, "refused": (e["refused"][0], tuple(e["refused"][1]), direction)}
+            if "refused" in e else e for e in REFUSAL]
+
+
 def test_openGroundLineIsWithheldWhileOneStepIsRefused(planner):
-    """Berry Forest turn 49320: a step right was refused 11 times while PLACES still offered west ground."""
-    alerted = _groundFound(planner, REFUSAL)
+    """Berry Forest turn 49320: the refused step led to the only fresh ground on the screen."""
+    alerted = _groundFound(planner, _refusedToward("up"))
     assert [e["name"] for e in alerted] == ["Three Island Bond Bridge"]
     varied = _groundFound(planner, [{**e, "action": f"examine sign {i}"} for i, e in enumerate(_walkHistory())])
     assert any(e["category"] == "ground" for e in varied)
+
+
+def test_openGroundLineReturnsWhenTheLoopPointsElsewhere(planner):
+    """Berry Forest turn 49626: a right step was refused while fresh ground lay north."""
+    restored = _groundFound(planner, REFUSAL)
+    assert any(e["category"] == "ground" and e["name"] == "open ground north, not walked yet" for e in restored)
 
 
 @pytest.mark.parametrize("asked, walks", [

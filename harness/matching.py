@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import difflib
 import re
+from collections.abc import Collection
 
 import npcs
 import tiles
@@ -210,12 +211,18 @@ def _cutOff(pf, mapName: str, tile: tuple, caps) -> list:
     return sorted(t for t in landings if (pf._reachableFrom(mapName, t, caps) or mine) - mine - {t})
 
 
-def _openGround(pf, mapName: str, tile: tuple, caps, walked: set) -> tuple | None:
-    """The far end of the largest patch of ground on screen a walk reaches and `walked` leaves out, or None. The
+def _openGround(pf, mapName: str, tile: tuple, caps, walked: set,
+                avoid: Collection[str] = ()) -> tuple | None:
+    """The far end of the largest fresh patch on screen, skipping patches that head into a loop. The
     model plays from PLACES, so ground a player would just walk into went untouched on the screen text."""
     near = {t for t in pf._reachableFrom(mapName, tile, caps) or ()
             if abs(t[0] - tile[0]) <= tiles.SEEN_X and -tiles.SEEN_UP <= t[1] - tile[1] <= tiles.SEEN_DOWN}
-    fresh, best = near - walked - {tile}, set()
+
+    def end(patch: set) -> tuple:
+        return max(sorted(patch), key=lambda t: abs(t[0] - tile[0]) + abs(t[1] - tile[1]))
+
+    patches = []
+    fresh = near - walked - {tile}
     while fresh:
         patch, stack = set(), [fresh.pop()]
         while stack:
@@ -224,10 +231,9 @@ def _openGround(pf, mapName: str, tile: tuple, caps, walked: set) -> tuple | Non
             joined = fresh & {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)}
             fresh -= joined
             stack += joined
-        best = max(best, patch, key=len)
-    if len(best) < MIN_GROUND:
-        return None
-    return max(sorted(best), key=lambda t: abs(t[0] - tile[0]) + abs(t[1] - tile[1]))
+        patches.append(patch)
+    usable = [p for p in patches if len(p) >= MIN_GROUND and _heading(tile, end(p)) not in avoid]
+    return end(max(usable, key=len)) if usable else None
 
 
 def _heading(tile: tuple, to: tuple) -> str:
