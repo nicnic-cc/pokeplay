@@ -391,6 +391,7 @@
     }
 
     function renderTeam(party){
+        $('statPartyCount').textContent=String(party.length||0);
         var c=$('teamContainer'); c.innerHTML='';
         for(var i=0;i<6;i++){
             if(i<party.length) c.appendChild(pcard(party[i]));

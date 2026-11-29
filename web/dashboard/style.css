@@ -293,7 +293,7 @@ body::before {
 
 /* readout */
 .readout {
-    display: grid; grid-template-columns: 1.6fr repeat(4, 1fr);
+    display: grid; grid-template-columns: 1.4fr repeat(5, 1fr);
     gap: 1px; background: var(--hair); border: 1px solid var(--hair);
     border-radius: var(--r); overflow: hidden;
 }
@@ -463,8 +463,7 @@ body::before {
 .tl-when { display: block; font-family: var(--mono); font-size: 10px; color: var(--paper-faint); margin-top: 2px; }
 
 /* ===================== PARTY BELT ===================== */
-.belt { background: var(--ink-2); padding: 10px 16px; }
-.belt-head { font-family: var(--mono); font-size: 11px; letter-spacing: .18em; color: var(--dmg-bright); margin-bottom: 8px; }
+.belt { background: var(--ink-2); padding: 8px 16px; }
 .belt-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; max-width: 1920px; margin: 0 auto; }
 .pcard {
     background: var(--ink-3); border: 1px solid var(--hair); border-radius: var(--r);
