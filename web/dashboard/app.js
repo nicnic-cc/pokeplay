@@ -32,6 +32,7 @@
     var milestonesRead=false;
     var seenMoments={}, gridMode=false, baseURL=loc(), replaying=false;
     var reports=Object.create(null), cardCount=0, currentCard=null, pendingCard=null, pendingTurn=null;
+    var turnCursor=null;
     var CARD_CAP=80, LOOSE_CAP=80;
     var handOpen=false, pressing=false, handTab='pad', lastPaused=null;
     var memoryOpen=false, memoryTab='notes', memoryTimer=null, MEMORY_POLL_MS=5000, MEMORY_CAP=100;
@@ -129,6 +130,7 @@
         var key=t.turn+'@'+t.time;
         var card=newCard('done');
         card.dataset.turn=key; card.dataset.turnNo=t.turn; card.dataset.time=t.time||'';
+        card.dataset.hasReport=t.has_report?'1':'';
         var head=document.createElement('div'); head.className='turn-head';
         var no=document.createElement('span'); no.className='turn-no'; no.textContent='TURN '+t.turn;
         var when=document.createElement('span'); when.className='turn-time'; when.textContent=String(t.time||'').slice(11,19)||clock();
@@ -139,7 +141,6 @@
         var body=document.createElement('div'); body.className='turn-body';
         card.appendChild(head); card.appendChild(body);
         $('logContainer').appendChild(card);
-        reports[key]=t.report||'';
         trimLog();
         if(autoScroll) $('logContainer').scrollTop=$('logContainer').scrollHeight;
         return body;
@@ -176,11 +177,26 @@
     }
 
     function openReport(key){
-        $('reportTurn').textContent='TURN '+String(key).split('@')[0];
-        $('reportBody').textContent=reports[key]||'';
+        var parts=key.split('@'), label='TURN '+parts[0];
+        $('reportTurn').textContent=label;
+        $('reportBody').textContent='Loading report…';
+        $('reportCopy').disabled=true;
         $('reportDrawer').classList.remove('hidden');
         $('reportBody').scrollTop=0;
         $('reportClose').focus();
+        function show(text){
+            if($('reportTurn').textContent!==label) return;
+            $('reportBody').textContent=text;
+            $('reportCopy').disabled=!text;
+        }
+        if(Object.prototype.hasOwnProperty.call(reports,key)){ show(reports[key]); return; }
+        fetch(baseURL+'/report?turn='+encodeURIComponent(parts[0])+'&time='+encodeURIComponent(parts[1]||''),{cache:'no-store'})
+        .then(function(r){ if(!r.ok) throw 0; return r.json(); })
+        .then(function(d){ reports[key]=d.report||''; show(reports[key]); })
+        .catch(function(){
+            if($('reportTurn').textContent!==label) return;
+            $('reportBody').textContent='No report saved for this turn.';
+        });
     }
     function closeReport(){ $('reportDrawer').classList.add('hidden'); }
     function copyReport(){
@@ -523,8 +539,10 @@
         }).catch(function(){});
     }
     function pollTurns(){
-        fetch(baseURL+'/turns',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(turns){
+        var since=turnCursor?('?since='+encodeURIComponent(turnCursor)):'';
+        fetch(baseURL+'/turns'+since,{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(turns){
             turns.forEach(function(t){
+                if(t.time&&(!turnCursor||t.time>turnCursor)) turnCursor=t.time;
                 var key=t.turn+'@'+t.time;  // turn numbers repeat after a load
                 if(seenTurns[key]) return;
                 seenTurns[key]=true;
@@ -535,7 +553,7 @@
                 turnCount=t.turn-1;
                 renderEvent({type:'action', actions:[t.action||'(no action)']});
                 if(t.result) renderEvent({message:t.result});
-                (t.report||'').split('\n').forEach(function(l){ if(l.indexOf('NOTE: ')===0) renderEvent({type:'alert', message:l.slice(6)}); });
+                (t.notes||[]).forEach(function(n){ renderEvent({type:'alert', message:n}); });
                 currentCard=null;
                 logTime=null;
             });

@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -69,8 +70,8 @@ stilling = threading.Lock()  # one save or load at a time: a second would read t
 TESTING = (409, {"error": "a test run (pytest, one_turn.py, hold.py) has the emulator: save, load and presses wait until it ends"})
 
 
-def lastTurns() -> list:
-    """The last TURNS records of the run log; a line cut by the seek or still being written is skipped."""
+def parsedTurns() -> list:
+    """Every complete turn in the log tail; a cut or half-written line is skipped."""
     try:
         with LOG.open("rb") as fh:
             fh.seek(max(0, LOG.stat().st_size - TAIL_BYTES))
@@ -78,12 +79,42 @@ def lastTurns() -> list:
     except FileNotFoundError:
         return []
     turns = []
-    for line in lines[-TURNS - 1:]:
+    for line in lines:
         try:
             turns.append(json.loads(line))
         except json.JSONDecodeError:
             pass
-    return turns[-TURNS:]
+    return turns
+
+
+def lastTurns() -> list:
+    """The last TURNS records of the run log, for the grid and save names."""
+    return parsedTurns()[-TURNS:]
+
+
+def dashTurns(since: str | None = None) -> list:
+    """Summaries for the page, oldest after the cursor first and without reports."""
+    turns = parsedTurns()
+    if since:
+        turns = [t for t in turns if str(t.get("time") or "") > since][:TURNS]
+    else:
+        turns = turns[-TURNS:]
+    out = []
+    for t in turns:
+        row = {k: t.get(k) for k in ("turn", "time", "map", "tile", "action", "result", "reply")}
+        report = t.get("report") or ""
+        row["notes"] = [line[6:] for line in report.split("\n") if line.startswith("NOTE: ")]
+        row["has_report"] = bool(report)
+        out.append(row)
+    return out
+
+
+def dashReport(turn: str, stamp: str) -> str | None:
+    """One full report by turn and time, since loads repeat turn numbers."""
+    for t in parsedTurns():
+        if str(t.get("turn")) == turn and t.get("time") == stamp:
+            return t.get("report") or ""
+    return None
 
 
 def memories():
@@ -283,8 +314,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]  # app.js links assets with a cache-busting query
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+
+        def arg(name: str) -> str | None:
+            return (query.get(name) or [None])[0]
+
         if path == "/turns":
-            self.send(200, "application/json", json.dumps(lastTurns()).encode())
+            self.send(200, "application/json", json.dumps(dashTurns(arg("since"))).encode())
+        elif path == "/report":
+            report = dashReport(arg("turn") or "", arg("time") or "")
+            if report is None:
+                self.json(404, {"error": "no turn with that time"})
+            else:
+                self.json(200, {"report": report})
         elif path == "/memories":
             self.send(200, "application/json", json.dumps(memories()).encode())
         elif path == "/status":
