@@ -82,13 +82,15 @@ body::before {
     letter-spacing: .08em;
 }
 .run-meta { display: flex; align-items: stretch; gap: 0; }
-.controls { display: flex; align-items: center; gap: 6px; padding-right: 16px; margin-right: 4px; border-right: 1px solid var(--hair); }
+.controls { display: flex; align-items: center; gap: 8px; padding-right: 16px; margin-right: 4px; border-right: 1px solid var(--hair); }
+.ctrl-divider { width: 1px; height: 18px; background: var(--hair); }
 .ctrl-btn {
     display: inline-flex; align-items: center; gap: 6px;
     font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .08em;
     padding: 5px 9px; border-radius: var(--r); cursor: pointer;
     background: var(--ink-3); color: var(--paper-dim); border: 1px solid var(--hair);
 }
+.ctrl-label { margin-right: -.08em; }
 .icon-play { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid currentColor; }
 .icon-pause {
     width: 9px; height: 10px;
@@ -99,13 +101,10 @@ body::before {
 .ctrl-btn.pause:hover { border-color: var(--brass); color: var(--brass); }
 .ctrl-btn.active.start { background: var(--dmg-mid); color: var(--paper); border-color: var(--dmg-bright); }
 .ctrl-btn.active.pause { background: var(--brass); color: var(--ink); border-color: var(--brass); }
-.ctrl-btn.hand { margin-left: 4px; }
 .ctrl-btn.hand:hover { border-color: var(--sight); color: var(--sight); }
 .ctrl-btn.active.hand { background: var(--sight); color: var(--ink); border-color: var(--sight); }
-.ctrl-btn.memory { margin-left: 4px; }
 .ctrl-btn.memory:hover { border-color: var(--brass); color: var(--brass); }
 .ctrl-btn.active.memory { background: var(--brass); color: var(--ink); border-color: var(--brass); }
-.ctrl-btn.request { margin-left: 4px; }
 .ctrl-btn.request:hover { border-color: var(--dmg-lit); color: var(--dmg-lit); }
 .ctrl-btn.active.request { background: var(--dmg-mid); color: var(--paper); border-color: var(--dmg-bright); }
 .ctrl-btn:disabled { opacity: .4; cursor: default; }

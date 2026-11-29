@@ -22,11 +22,12 @@
         </div>
         <nav class="run-meta">
             <div class="controls" id="controls">
-                <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot"><span class="icon-play" aria-hidden="true"></span> START</button>
-                <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot"><span class="icon-pause" aria-hidden="true"></span> PAUSE</button>
-                <button class="ctrl-btn hand" id="btnHand" title="Show hand controls">HAND</button>
-                <button class="ctrl-btn memory" id="btnMemory" title="Show notes and done objectives">MEMORY</button>
-                <button class="ctrl-btn request" id="btnRequest" title="Give the model a goal">REQUEST</button>
+                <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot"><span class="icon-play" aria-hidden="true"></span> <span class="ctrl-label">START</span></button>
+                <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot"><span class="icon-pause" aria-hidden="true"></span> <span class="ctrl-label">PAUSE</span></button>
+                <span class="ctrl-divider" aria-hidden="true"></span>
+                <button class="ctrl-btn hand" id="btnHand" title="Show hand controls"><span class="ctrl-label">HAND</span></button>
+                <button class="ctrl-btn memory" id="btnMemory" title="Show notes and done objectives"><span class="ctrl-label">MEMORY</span></button>
+                <button class="ctrl-btn request" id="btnRequest" title="Give the model a goal"><span class="ctrl-label">REQUEST</span></button>
                 <span class="ctrl-state" id="ctrlState">stopped</span>
             </div>
             <div class="meta-cell">
