@@ -35,6 +35,7 @@
     var CARD_CAP=80, LOOSE_CAP=80;
     var handOpen=false, pressing=false, handTab='pad', lastPaused=null;
     var memoryOpen=false, memoryTab='notes', memoryTimer=null, MEMORY_POLL_MS=5000, MEMORY_CAP=100;
+    var requestOpen=false, requestSending=false;
     var HAND_LABEL={up:'▲',down:'▼',left:'◀',right:'▶',a:'A',b:'B',start:'START',select:'SELECT'};
     var HAND_KEYS=['up','down','left','right','a','b','start','select'], HAND_PRESS_CAP=30;
     var handCounts={up:0,down:0,left:0,right:0,a:0,b:0,start:0,select:0}, handTotal=0, handFailed=0, handLines=[];
@@ -77,7 +78,7 @@
     function pollStatus(){
         fetch(baseURL+'/status',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
         .then(function(s){
-            renderStuck(s); renderPending(s);
+            renderStuck(s); renderPending(s); renderRequestLine(s);
             if(lastPaused===true&&s&&s.paused===false) flushHandPresses();
             if(s&&'paused' in s) lastPaused=s.paused;
         }).catch(function(){});
@@ -548,6 +549,7 @@
     // ---- hand control ----
     function setHand(open){
         if(open&&memoryOpen) setMemory(false);
+        if(open&&requestOpen) setRequest(false);
         handOpen=open;
         $('handPanel').classList.toggle('hidden', !open);
         $('btnHand').classList.toggle('active', open);
@@ -628,6 +630,7 @@
     // ---- memory panel ----
     function setMemory(open){
         if(open&&handOpen) setHand(false);
+        if(open&&requestOpen) setRequest(false);
         memoryOpen=open;
         $('memoryPanel').classList.toggle('hidden', !open);
         $('btnMemory').classList.toggle('active', open);
@@ -678,6 +681,69 @@
         });
     }
 
+    // ---- request panel ----
+    // Why separate from the status line: the one-second /status poll must not wipe a verdict or an error.
+    function renderRequestLine(s){
+        var text=(s&&s.request)||'';
+        $('requestActive').classList.toggle('hidden', !text);
+        if(!text) return;
+        $('requestActiveText').textContent=text;
+        var left=s.request_turns_left;
+        $('requestTurnsLeft').textContent=(left==null)?'':String(left)+' turn'+(Number(left)===1?'':'s')+' left';
+    }
+    function requestMsg(text, isError){
+        var m=$('requestMsg');
+        m.textContent=text||'';
+        m.classList.toggle('err', !!isError);
+    }
+    function refreshRequestStatus(){
+        fetch(baseURL+'/status',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
+            .then(renderRequestLine).catch(function(){});
+    }
+    function setRequest(open){
+        if(open&&handOpen) setHand(false);
+        if(open&&memoryOpen) setMemory(false);
+        requestOpen=open;
+        $('requestPanel').classList.toggle('hidden', !open);
+        $('btnRequest').classList.toggle('active', open);
+        if(open) refreshRequestStatus();
+    }
+    function sendRequest(){
+        if(requestSending) return;
+        var input=$('requestText');
+        var text=input.value.trim();
+        if(!text){ requestMsg('Type a request first.', true); return; }
+        requestSending=true; $('btnRequestSend').disabled=true;
+        requestMsg('The referee is judging it (can take ~30 s)');
+        fetch(baseURL+'/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text})})
+            .then(function(r){
+                return r.json().catch(function(){ return {}; }).then(function(d){
+                    if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+                    return d;
+                });
+            })
+            .then(function(d){
+                var v=(d&&d.verdict)||null;
+                if(v&&v.accepted===false){ requestMsg('Rejected: '+(v.reason||'no reason given'), true); return; }
+                input.value='';
+                requestMsg('Accepted: the model sees it from the next turn.');
+            })
+            .catch(function(e){ requestMsg('Request failed: '+((e&&e.message)||'no answer'), true); })
+            .finally(function(){ requestSending=false; $('btnRequestSend').disabled=false; });
+    }
+    function clearRequest(){
+        requestMsg('Clearing…');
+        fetch(baseURL+'/clear',{method:'POST'})
+            .then(function(r){
+                return r.json().catch(function(){ return {}; }).then(function(d){
+                    if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+                    return d;
+                });
+            })
+            .then(function(){ requestMsg('Request cleared.'); renderRequestLine(null); })
+            .catch(function(e){ requestMsg('Clear failed: '+((e&&e.message)||'no answer'), true); });
+    }
+
     // ---- toggles / init ----
     function initToggles(){
         $('togGame').addEventListener('click', function(){ gridMode=false; setTog(); poll(); });
@@ -692,6 +758,11 @@
         $('btnHandClose').addEventListener('click', function(){ setHand(false); });
         $('btnMemory').addEventListener('click', function(){ setMemory(!memoryOpen); });
         $('btnMemoryClose').addEventListener('click', function(){ setMemory(false); });
+        $('btnRequest').addEventListener('click', function(){ setRequest(!requestOpen); });
+        $('btnRequestClose').addEventListener('click', function(){ setRequest(false); });
+        $('btnRequestSend').addEventListener('click', sendRequest);
+        $('btnRequestClear').addEventListener('click', clearRequest);
+        $('requestText').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); sendRequest(); } });
         $('tabNotes').addEventListener('click', function(){ setMemoryTab('notes'); });
         $('tabDone').addEventListener('click', function(){ setMemoryTab('done'); });
         $('tabPad').addEventListener('click', function(){ setHandTab('pad'); });
@@ -703,6 +774,7 @@
         document.addEventListener('keydown', function(e){
             if(e.key!=='Escape') return;
             if(!$('reportDrawer').classList.contains('hidden')) closeReport();
+            else if(requestOpen) setRequest(false);
             else if(handOpen) setHand(false);
             else if(memoryOpen) setMemory(false);
         });

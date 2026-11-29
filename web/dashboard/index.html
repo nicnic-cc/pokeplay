@@ -26,6 +26,7 @@
                 <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot">❚❚ PAUSE</button>
                 <button class="ctrl-btn hand" id="btnHand" title="Show hand controls">HAND</button>
                 <button class="ctrl-btn memory" id="btnMemory" title="Show notes and done objectives">MEMORY</button>
+                <button class="ctrl-btn request" id="btnRequest" title="Give the model a goal">REQUEST</button>
                 <button class="ctrl-btn stop" id="btnStop" title="Stop autopilot" style="display:none">■ STOP</button>
                 <span class="ctrl-state" id="ctrlState">stopped</span>
             </div>
@@ -127,6 +128,23 @@
 
         <!-- RIGHT: instruments -->
         <aside class="col col-instruments">
+
+            <!-- Ask the model for something, hidden until the REQUEST button opens it -->
+            <div class="inst request-inst hidden" id="requestPanel">
+                <div class="inst-head">REQUEST
+                    <button class="ghost-btn" id="btnRequestClose" type="button">CLOSE</button>
+                </div>
+                <div class="request-row">
+                    <input class="request-input" id="requestText" type="text" placeholder="e.g. catch a Pidgey" maxlength="200" autocomplete="off">
+                    <button class="ghost-btn request-send" id="btnRequestSend" type="button">SEND</button>
+                </div>
+                <div class="request-msg" id="requestMsg"></div>
+                <div class="request-active hidden" id="requestActive">
+                    <span class="request-text" id="requestActiveText"></span>
+                    <span class="request-left" id="requestTurnsLeft"></span>
+                </div>
+                <button class="ghost-btn request-clear" id="btnRequestClear" type="button">CLEAR</button>
+            </div>
 
             <!-- Hand control, hidden until the HAND button opens it -->
             <div class="inst hand-inst hidden" id="handPanel">
