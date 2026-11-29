@@ -7,13 +7,13 @@
 
 :root {
     /* base */
-    --ink:        #0e1512;   /* deep green-black, the handheld after dark */
-    --ink-2:      #15201a;   /* panel base */
-    --ink-3:      #1d2a22;   /* raised */
-    --hair:       #2e3f33;   /* hairline rules */
-    --paper:      #e8eadf;   /* primary text */
-    --paper-dim:  #aeb9aa;   /* secondary text */
-    --paper-faint:#8b9a8a;   /* tertiary, above 4.5:1 on the panels */
+    --ink:        #14130f;   /* warm off-black — the 2am handheld */
+    --ink-2:      #1b1a15;   /* panel base */
+    --ink-3:      #232118;   /* raised */
+    --hair:       #33301f;   /* hairline rules */
+    --paper:      #e8e4d6;   /* primary text */
+    --paper-dim:  #9a9683;   /* secondary text */
+    --paper-faint:#8b8773;   /* tertiary, above 4.5:1 on the panels */
 
     /* DMG green family — structure, labels, walkable, progress */
     --dmg-deep:   #0f380f;
@@ -22,15 +22,15 @@
     --dmg-bright: #8bac0f;
 
     /* signals */
-    --signal:     #c4412c;   /* vermilion fill — alerts only */
+    --signal:     #d9482f;   /* vermilion fill — alerts only */
     --signal-text:#f07a5e;   /* the same alert, legible as text on the panels */
     --signal-deep:#a33725;   /* alert label background under paper text */
-    --brass:      #d6a55a;   /* milestones, the one warm note */
+    --brass:      #c9a227;   /* milestones, the one warm note */
     --brass-deep: #8a6427;
-    --sight:      #85b8c9;   /* what the model says it sees */
+    --sight:      #6a9fb5;   /* what the model says it sees */
 
     --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-    --prose: 'Newsreader', Georgia, serif;
+    --sans: 'Inter', system-ui, sans-serif;
 
     --r: 3px;
 }
@@ -41,7 +41,7 @@ html, body {
     height: 100%;
     background: var(--ink);
     color: var(--paper);
-    font-family: var(--prose);
+    font-family: var(--sans);
     font-size: 14px;
     -webkit-font-smoothing: antialiased;
 }
@@ -103,7 +103,7 @@ body::before {
 .ctrl-btn.active.request { background: var(--dmg-mid); color: var(--paper); border-color: var(--dmg-bright); }
 .ctrl-btn:disabled { opacity: .4; cursor: default; }
 .ctrl-state {
-    font-family: var(--mono); font-size: 11px; letter-spacing: .06em;
+    font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
     color: var(--paper-faint); min-width: 56px;
 }
 .obj-loading { font-family: var(--mono); font-size: 11px; color: var(--paper-faint); list-style: none; }
@@ -112,7 +112,7 @@ body::before {
     padding: 0 16px; border-left: 1px solid var(--hair);
 }
 .meta-k {
-    font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
+    font-family: var(--mono); font-size: 11px; letter-spacing: .18em; text-transform: uppercase;
     color: var(--paper-faint);
 }
 .meta-v {
@@ -147,7 +147,7 @@ body::before {
 }
 .col-title {
     font-family: var(--mono); font-size: 11px; font-weight: 600;
-    letter-spacing: .08em; color: var(--dmg-bright);
+    letter-spacing: .18em; color: var(--dmg-bright);
 }
 .col-tag {
     font-family: var(--mono); font-size: 11px; color: var(--paper-faint);
@@ -177,7 +177,7 @@ body::before {
 }
 .e-body { color: var(--paper-dim); word-break: break-word; }
 .e-label {
-    font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .08em;
+    font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .16em;
     display: inline-block; margin-right: 7px; padding: 1px 5px; border-radius: 2px;
     vertical-align: 1px;
 }
@@ -258,7 +258,7 @@ body::before {
     width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
     padding: 0 2px 6px; border-bottom: 1px solid var(--hair);
 }
-.stage-title { font-family: var(--prose); font-size: 17px; color: var(--paper); }
+.stage-title { font-family: var(--sans); font-size: 17px; color: var(--paper); }
 .stage-head span:last-child { font-family: var(--mono); font-size: 11px; color: var(--paper-faint); }
 /* The screen takes the biggest 3:2 box the column has room for, so the column never scrolls. */
 .screen-fit { flex: 1; min-height: 0; width: 100%; container-type: size; display: flex; align-items: center; justify-content: center; }
@@ -267,8 +267,6 @@ body::before {
     width: min(100cqw, 150cqh); aspect-ratio: 3/2;
     background: #0b0d07;
     border: 1px solid var(--hair);
-    border-radius: 5px;
-    box-shadow: 0 0 0 6px var(--ink-3), 0 0 0 7px var(--hair), 0 18px 36px rgba(0, 0, 0, .36);
 }
 .screen {
     width: 100%; height: 100%; object-fit: contain;
@@ -299,7 +297,7 @@ body::before {
     gap: 1px; background: var(--hair); border: 1px solid var(--hair);
 }
 .ro-cell { background: var(--ink-2); padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
-.ro-k { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--paper-faint); }
+.ro-k { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; color: var(--paper-faint); }
 .ro-v { font-family: var(--mono); font-size: 13px; color: var(--paper); font-variant-numeric: tabular-nums; }
 
 .battle-bar {
@@ -308,7 +306,7 @@ body::before {
     padding: 8px 12px; border-radius: var(--r);
 }
 .battle-bar.hidden { display: none; }
-.bb-label { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--signal-text); font-weight: 600; }
+.bb-label { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; color: var(--signal-text); font-weight: 600; }
 .bb-body { font-family: var(--mono); font-size: 13px; color: var(--paper); }
 
 /* ===================== INSTRUMENTS ===================== */
@@ -316,7 +314,7 @@ body::before {
 .inst { padding: 12px 14px; border-bottom: 1px solid var(--hair); }
 .inst-grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .inst-head {
-    font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .08em;
+    font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .18em;
     color: var(--dmg-bright); margin-bottom: 10px;
     display: flex; align-items: center; gap: 8px;
 }
@@ -465,7 +463,7 @@ body::before {
 
 /* ===================== PARTY BELT ===================== */
 .belt { background: var(--ink-2); padding: 10px 16px; }
-.belt-head { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--dmg-bright); margin-bottom: 8px; }
+.belt-head { font-family: var(--mono); font-size: 11px; letter-spacing: .18em; color: var(--dmg-bright); margin-bottom: 8px; }
 .belt-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; max-width: 1920px; margin: 0 auto; }
 .pcard {
     background: var(--ink-3); border: 1px solid var(--hair); border-radius: var(--r);
@@ -479,7 +477,7 @@ body::before {
 .pc-types { display: flex; gap: 4px; }
 .type-chip {
     font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .08em;
-    padding: 1px 5px; border-radius: 2px; color: var(--ink);
+    padding: 1px 5px; border-radius: 2px; color: var(--ink); text-transform: uppercase;
 }
 .pc-hp { display: flex; align-items: center; gap: 6px; }
 .hpbar { flex: 1; height: 5px; background: var(--ink); border-radius: 3px; overflow: hidden; }
@@ -507,7 +505,7 @@ body::before {
     width: min(520px, 100%); background: var(--ink-2); border: 1px solid var(--brass-deep);
     border-radius: 10px; padding: 22px 24px; box-shadow: 0 28px 80px rgba(0, 0, 0, .55);
 }
-.modal-sheet h2 { font-family: var(--prose); font-size: 22px; color: var(--paper); margin-bottom: 8px; }
+.modal-sheet h2 { font-family: var(--sans); font-size: 22px; color: var(--paper); margin-bottom: 8px; }
 .modal-sheet p { font-size: 13px; line-height: 1.5; color: var(--paper-dim); }
 .modal-input {
     width: 100%; margin-top: 14px; padding: 8px 10px; background: var(--ink);
@@ -518,8 +516,12 @@ body::before {
 .ghost-btn.primary { border-color: var(--brass-deep); color: var(--brass); }
 
 /* scrollbars */
+.stream, .col-instruments, .timeline, .press-list, .memory-list, .game-list, #reportBody {
+    scrollbar-color: var(--hair) var(--ink-2);
+    scrollbar-width: thin;
+}
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: var(--ink); }
+::-webkit-scrollbar-track { background: var(--ink-2); }
 ::-webkit-scrollbar-thumb { background: var(--hair); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--dmg-mid); }
 

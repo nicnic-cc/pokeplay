@@ -6,7 +6,7 @@
     <title>pokeplay — Field Log</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=pp2">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=pp3">
 </head>
@@ -22,23 +22,23 @@
         </div>
         <nav class="run-meta">
             <div class="controls" id="controls">
-                <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot">▶ Start</button>
-                <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot">❚❚ Pause</button>
-                <button class="ctrl-btn hand" id="btnHand" title="Show hand controls">Hand</button>
-                <button class="ctrl-btn memory" id="btnMemory" title="Show notes and done objectives">Memory</button>
-                <button class="ctrl-btn request" id="btnRequest" title="Give the model a goal">Request</button>
-                <span class="ctrl-state" id="ctrlState">Waiting</span>
+                <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot">▶ START</button>
+                <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot">❚❚ PAUSE</button>
+                <button class="ctrl-btn hand" id="btnHand" title="Show hand controls">HAND</button>
+                <button class="ctrl-btn memory" id="btnMemory" title="Show notes and done objectives">MEMORY</button>
+                <button class="ctrl-btn request" id="btnRequest" title="Give the model a goal">REQUEST</button>
+                <span class="ctrl-state" id="ctrlState">stopped</span>
             </div>
             <div class="meta-cell">
-                <span class="meta-k" title="Trainer ID">Trainer</span>
+                <span class="meta-k" title="Trainer ID">TRAINER</span>
                 <span class="meta-v" id="metaRun">#001</span>
             </div>
             <div class="meta-cell">
-                <span class="meta-k" title="Time since this page opened">Page time</span>
+                <span class="meta-k" title="Time since this page opened">PAGE TIME</span>
                 <span class="meta-v" id="metaSession">0:00:00</span>
             </div>
             <div class="meta-cell">
-                <span class="meta-k">Turn</span>
+                <span class="meta-k">TURN</span>
                 <span class="meta-v" id="metaTurn">0</span>
             </div>
             <div class="meta-cell status-cell" id="statusCell">
@@ -54,7 +54,7 @@
         <!-- LEFT: reasoning stream (the protagonist) -->
         <section class="col col-stream">
             <div class="col-head">
-                <span class="col-title">Field log</span>
+                <span class="col-title">FIELD LOG</span>
                 <span class="col-tag" id="streamTag">live reasoning</span>
                 <button class="ghost-btn" id="btnClearLog" title="clear">clear</button>
             </div>
@@ -70,7 +70,7 @@
         <section class="col col-stage">
             <div class="stage">
                 <div class="stage-head">
-                    <span class="stage-title">Live view</span>
+                    <span class="stage-title">LIVE VIEW</span>
                     <span id="stagePlace">—</span>
                 </div>
                 <div class="screen-fit">
@@ -81,8 +81,8 @@
                     </div>
                 </div>
                 <div class="screen-toggle">
-                    <button class="tog active" id="togGame" data-mode="game">Screen</button>
-                    <button class="tog" id="togGrid" data-mode="grid">Grid map</button>
+                    <button class="tog active" id="togGame" data-mode="game">SCREEN</button>
+                    <button class="tog" id="togGrid" data-mode="grid">GRID MAP</button>
                     <span class="frame-meta" id="frameCount"></span>
                 </div>
             </div>
@@ -90,30 +90,30 @@
             <!-- location + position readout -->
             <div class="readout">
                 <div class="ro-cell ro-wide">
-                    <span class="ro-k">Location</span>
+                    <span class="ro-k">LOCATION</span>
                     <span class="ro-v" id="statMap">—</span>
                 </div>
                 <div class="ro-cell">
-                    <span class="ro-k">Facing</span>
+                    <span class="ro-k">FACING</span>
                     <span class="ro-v" id="statFacing">—</span>
                 </div>
                 <div class="ro-cell">
-                    <span class="ro-k">Position</span>
+                    <span class="ro-k">POS</span>
                     <span class="ro-v" id="statPosition">(—, —)</span>
                 </div>
                 <div class="ro-cell">
-                    <span class="ro-k">Money</span>
+                    <span class="ro-k">MONEY</span>
                     <span class="ro-v" id="statMoney">₽—</span>
                 </div>
                 <div class="ro-cell">
-                    <span class="ro-k">Playtime</span>
+                    <span class="ro-k">PLAYTIME</span>
                     <span class="ro-v" id="statPlayTime">0:00:00</span>
                 </div>
             </div>
 
             <!-- battle bar -->
             <div class="battle-bar hidden" id="battleInfo">
-                <span class="bb-label">Battle</span>
+                <span class="bb-label">BATTLE</span>
                 <span class="bb-body" id="battleContent"></span>
             </div>
 
@@ -122,8 +122,8 @@
                 <div class="report-sheet">
                     <div class="report-bar">
                         <span id="reportTurn">Turn —</span>
-                        <button class="ghost-btn" id="reportCopy" type="button">Copy</button>
-                        <button class="ghost-btn" id="reportClose" type="button">Close</button>
+                        <button class="ghost-btn" id="reportCopy" type="button">COPY</button>
+                        <button class="ghost-btn" id="reportClose" type="button">CLOSE</button>
                     </div>
                     <pre id="reportBody"></pre>
                 </div>
@@ -135,28 +135,28 @@
 
             <!-- Ask the model for something, hidden until the REQUEST button opens it -->
             <div class="inst request-inst hidden" id="requestPanel">
-                <div class="inst-head">Request<button class="ghost-btn" id="btnRequestClose" type="button">Close</button>
+                <div class="inst-head">REQUEST<button class="ghost-btn" id="btnRequestClose" type="button">CLOSE</button>
                 </div>
                 <div class="request-row">
                     <input class="request-input" id="requestText" type="text" placeholder="e.g. catch a Pidgey" maxlength="200" autocomplete="off">
-                    <button class="ghost-btn request-send" id="btnRequestSend" type="button">Send</button>
+                    <button class="ghost-btn request-send" id="btnRequestSend" type="button">SEND</button>
                 </div>
                 <div class="request-msg" id="requestMsg"></div>
                 <div class="request-active hidden" id="requestActive">
                     <span class="request-text" id="requestActiveText"></span>
                     <span class="request-left" id="requestTurnsLeft"></span>
                 </div>
-                <button class="ghost-btn request-clear" id="btnRequestClear" type="button">Clear</button>
+                <button class="ghost-btn request-clear" id="btnRequestClear" type="button">CLEAR</button>
             </div>
 
             <!-- Hand control, hidden until the HAND button opens it -->
             <div class="inst hand-inst hidden" id="handPanel">
                 <div class="inst-head">HAND CONTROL
-                    <button class="ghost-btn" id="btnHandClose" type="button">Close</button>
+                    <button class="ghost-btn" id="btnHandClose" type="button">CLOSE</button>
                 </div>
                 <div class="hand-tabs">
-                    <button class="hand-tab active" id="tabPad" type="button" data-tab="pad">Pad</button>
-                    <button class="hand-tab" id="tabPresses" type="button" data-tab="presses">Presses<span id="pressCount">0</span></button>
+                    <button class="hand-tab active" id="tabPad" type="button" data-tab="pad">PAD</button>
+                    <button class="hand-tab" id="tabPresses" type="button" data-tab="presses">PRESSES<span id="pressCount">0</span></button>
                 </div>
                 <div class="hand-view" id="viewPad">
                     <div class="hand-note">First press pauses the model. START resumes it.</div>
@@ -169,10 +169,10 @@
                         <button data-button="a" class="ab" style="grid-column: 6">A</button>
                     </div>
                     <div class="hand-system">
-                        <button data-button="select" type="button">Select</button>
-                        <button data-button="start" type="button">Start</button>
+                        <button data-button="select" type="button">SELECT</button>
+                        <button data-button="start" type="button">START</button>
                     </div>
-                    <div class="hand-status" id="handStatus">Ready, arrows and Z/X also work here</div>
+                    <div class="hand-status" id="handStatus">ready · arrows and Z/X also work here</div>
                 </div>
                 <div class="hand-view hidden" id="viewPresses">
                     <div class="press-tally" id="pressTally">no presses yet</div>
@@ -182,11 +182,11 @@
 
             <!-- Model memory, hidden until the MEMORY button opens it -->
             <div class="inst memory-inst hidden" id="memoryPanel">
-                <div class="inst-head">Memory<button class="ghost-btn" id="btnMemoryClose" type="button">Close</button>
+                <div class="inst-head">MEMORY<button class="ghost-btn" id="btnMemoryClose" type="button">CLOSE</button>
                 </div>
                 <div class="memory-tabs">
-                    <button class="mem-tab active" id="tabNotes" type="button">Notes<span id="noteCount">0</span></button>
-                    <button class="mem-tab" id="tabDone" type="button">Objectives done<span id="doneCount">0</span></button>
+                    <button class="mem-tab active" id="tabNotes" type="button">NOTES<span id="noteCount">0</span></button>
+                    <button class="mem-tab" id="tabDone" type="button">OBJECTIVES DONE<span id="doneCount">0</span></button>
                 </div>
                 <div class="memory-view" id="viewNotes">
                     <ul class="memory-list" id="notesList"><li class="mem-empty">not loaded yet</li></ul>
@@ -199,8 +199,8 @@
             <!-- Game session -->
             <div class="inst">
                 <div class="inst-head">GAME
-                    <button class="ghost-btn" id="btnNewGame" title="Save the game here">Save</button>
-                    <button class="ghost-btn" id="btnGames" title="Load a saved game">Load</button>
+                    <button class="ghost-btn" id="btnNewGame" title="Save the game here">SAVE</button>
+                    <button class="ghost-btn" id="btnGames" title="Load a saved game">LOAD</button>
                 </div>
                 <div class="active-game" id="activeGame">no game loaded</div>
                 <ul class="game-list hidden" id="gameList"></ul>
@@ -208,13 +208,13 @@
 
             <!-- Badges -->
             <div class="inst">
-                <div class="inst-head">Gym badges</div>
+                <div class="inst-head">GYM BADGES</div>
                 <div class="badges" id="badgesRow"></div>
             </div>
 
             <!-- Objectives -->
             <div class="inst">
-                <div class="inst-head">Objectives</div>
+                <div class="inst-head">OBJECTIVES</div>
                 <ul class="objectives" id="objectivesList">
                     <li class="obj-loading">loading objectives…</li>
                 </ul>
@@ -222,34 +222,34 @@
 
             <!-- Counters -->
             <div class="inst">
-                <div class="inst-head">Telemetry</div>
+                <div class="inst-head">TELEMETRY</div>
                 <div class="counters">
                     <div class="counter">
                         <span class="ctr-v" id="ctrBlackouts">0</span>
-                        <span class="ctr-k">Blackouts</span>
+                        <span class="ctr-k">BLACKOUTS</span>
                     </div>
                     <div class="counter">
                         <span class="ctr-v" id="ctrCaught">0</span>
-                        <span class="ctr-k">Caught</span>
+                        <span class="ctr-k">CAUGHT</span>
                     </div>
                     <div class="counter">
                         <span class="ctr-v" id="ctrActions">0</span>
-                        <span class="ctr-k" title="Turns loaded in this page view">Shown</span>
+                        <span class="ctr-k" title="Turns loaded in this page view">SHOWN</span>
                     </div>
                 </div>
             </div>
 
             <!-- Stuck meter -->
             <div class="inst">
-                <div class="inst-head">Stuck meter</div>
+                <div class="inst-head">STUCK METER</div>
                 <div class="stuck-meter">
                     <div class="stuck-row">
-                        <span class="stuck-k">Same again</span>
+                        <span class="stuck-k">SAME AGAIN</span>
                         <span class="stuck-v" id="stuckRepeat">0/3</span>
                     </div>
                     <div class="stuck-track"><div class="stuck-fill" id="stuckRepeatFill"></div></div>
                     <div class="stuck-row">
-                        <span class="stuck-k">Back and forth</span>
+                        <span class="stuck-k">BACK AND FORTH</span>
                         <span class="stuck-v" id="stuckOscillation">0/6</span>
                     </div>
                     <div class="stuck-track"><div class="stuck-fill" id="stuckOscillationFill"></div></div>
@@ -258,7 +258,7 @@
 
             <!-- Milestones -->
             <div class="inst inst-grow">
-                <div class="inst-head">Milestones</div>
+                <div class="inst-head">MILESTONES</div>
                 <ol class="timeline" id="timeline">
                     <li class="tl-empty">no milestones yet — the journey begins.</li>
                 </ol>
@@ -268,7 +268,7 @@
 
     <!-- ===================== PARTY BELT ===================== -->
     <footer class="belt">
-        <div class="belt-head">Party</div>
+        <div class="belt-head">PARTY</div>
         <div class="belt-cards" id="teamContainer"></div>
     </footer>
 
@@ -279,8 +279,8 @@
         <p id="modalText"></p>
         <input class="modal-input hidden" id="modalInput" type="text" maxlength="80" autocomplete="off" aria-label="Save name">
         <div class="modal-actions">
-            <button class="ghost-btn" id="modalCancel" type="button">Cancel</button>
-            <button class="ghost-btn primary" id="modalConfirm" type="button">Confirm</button>
+            <button class="ghost-btn" id="modalCancel" type="button">CANCEL</button>
+            <button class="ghost-btn primary" id="modalConfirm" type="button">CONFIRM</button>
         </div>
     </div>
 </div>

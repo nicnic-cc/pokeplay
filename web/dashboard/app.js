@@ -40,7 +40,7 @@
     var memoryOpen=false, memoryTab='notes', memoryTimer=null, MEMORY_POLL_MS=5000, MEMORY_CAP=100;
     var requestOpen=false, requestSending=false;
     var modalAction=null;
-    var HAND_LABEL={up:'▲',down:'▼',left:'◀',right:'▶',a:'A',b:'B',start:'Start',select:'Select'};
+    var HAND_LABEL={up:'▲',down:'▼',left:'◀',right:'▶',a:'A',b:'B',start:'START',select:'SELECT'};
     var HAND_KEYS=['up','down','left','right','a','b','start','select'], HAND_PRESS_CAP=30;
     var handCounts={up:0,down:0,left:0,right:0,a:0,b:0,start:0,select:0}, handTotal=0, handFailed=0, handLines=[];
 
@@ -134,7 +134,7 @@
         card.dataset.turn=key; card.dataset.turnNo=t.turn; card.dataset.time=t.time||'';
         card.dataset.hasReport=t.has_report?'1':'';
         var head=document.createElement('div'); head.className='turn-head';
-        var no=document.createElement('span'); no.className='turn-no'; no.textContent='Turn '+t.turn;
+        var no=document.createElement('span'); no.className='turn-no'; no.textContent='TURN '+t.turn;
         var when=document.createElement('span'); when.className='turn-time'; when.textContent=String(t.time||'').slice(11,19)||clock();
         var place=document.createElement('span'); place.className='turn-place'; place.textContent=turnPlace(t); place.title=place.textContent;
         var btn=document.createElement('button'); btn.type='button'; btn.className='report-btn'; btn.textContent='REPORT';
@@ -161,7 +161,7 @@
             pendingCard=newCard('pending');
             pendingCard.dataset.turn='pending'; pendingCard.dataset.turnNo=turn;
             var head=document.createElement('div'); head.className='turn-head';
-            var no=document.createElement('span'); no.className='turn-no'; no.textContent='Turn '+turn;
+            var no=document.createElement('span'); no.className='turn-no'; no.textContent='TURN '+turn;
             var live=document.createElement('span'); live.className='turn-live'; live.textContent='IN FLIGHT';
             head.appendChild(no); head.appendChild(live);
             var body=document.createElement('div'); body.className='turn-body pending-body';
@@ -179,7 +179,7 @@
     }
 
     function openReport(key){
-        var parts=key.split('@'), label='Turn '+parts[0];
+        var parts=key.split('@'), label='TURN '+parts[0];
         $('reportTurn').textContent=label;
         $('reportBody').textContent='Loading report…';
         $('reportCopy').disabled=true;
@@ -210,7 +210,7 @@
         }
         if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(fallback);
         else fallback();
-        var btn=$('reportCopy'); btn.textContent='Copied'; setTimeout(function(){ btn.textContent='Copy'; },900);
+        var btn=$('reportCopy'); btn.textContent='COPIED'; setTimeout(function(){ btn.textContent='COPY'; },900);
     }
 
     function renderEvent(msg){
@@ -220,23 +220,23 @@
             case 'action': {
                 var acts=msg.actions||d.actions||[];
                 var txt=Array.isArray(acts)&&acts.length?acts.join(', '):(d.action||'(idle)');
-                entry('act','Act', txt);
+                entry('act','ACT', txt);
                 turnCount++; actionCount+=Array.isArray(acts)?acts.length:1;
                 $('metaTurn').textContent=turnCount; $('ctrActions').textContent=actionCount;
                 break;
             }
             case 'reasoning': case 'thought': case 'think':
-                entry('think','Think', d.text||msg.text||''); break;
+                entry('think','THINK', d.text||msg.text||''); break;
             case 'see':
-                entry('see','See', d.text||msg.text||''); break;
+                entry('see','SEE', d.text||msg.text||''); break;
             case 'decision':
-                entry('decide','Decide', d.text||msg.text||''); break;
+                entry('decide','DECIDE', d.text||msg.text||''); break;
             case 'key_moment': case 'moment':
                 addMoment(d.description||msg.description||'', d.category||'milestone', d.turn, false, d.time); break;
             case 'alert':
-                entry('alert','Alert', d.message||d.text||msg.message||''); break;
+                entry('alert','ALERT', d.message||d.text||msg.message||''); break;
             case 'battle':
-                entry('alert','Battle', 'vs '+(d.opponent||'???')+(d.result?' — '+d.result:'')); break;
+                entry('alert','BATTLE', 'vs '+(d.opponent||'???')+(d.result?' — '+d.result:'')); break;
             default:
                 if(d.message||d.text||msg.message) entry('sys','', d.message||d.text||msg.message);
         }
@@ -339,7 +339,7 @@
     function newGame(){
         openModal({title:'Save this game',
             text:'Use letters, digits, _ or -. Leave the name blank to use the place and time.',
-            input:true, confirm:'Save',
+            input:true, confirm:'SAVE',
             onConfirm:function(value){
                 fetch(baseURL+'/games/new',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:value.trim()||null})})
                     .then(function(r){return r.json();})
@@ -371,7 +371,7 @@
         // A load rewinds progress and the turn log, so one click must ask first.
         openModal({title:'Load '+id+'?',
             text:'The game, the model\'s progress and the turn log go back to that moment. Notes written since are dropped.',
-            confirm:'Load',
+            confirm:'LOAD',
             onConfirm:function(){
                 entry('sys','','Loading '+id+' (waits for the turn in flight)…');
                 fetch(baseURL+'/games/'+id+'/load',{method:'POST'}).then(function(r){return r.json();})
@@ -462,7 +462,7 @@
         li.appendChild(dot); li.appendChild(body);
         tl.insertBefore(li, tl.firstChild);
         var kind = category==='badge'?'moment':category==='alert'?'alert':'moment';
-        if(!quiet) entry(kind, category==='alert'?'Alert':'Milestone', desc, cardForMoment(atTurn, atTime));
+        if(!quiet) entry(kind, category==='alert'?'ALERT':'MILESTONE', desc, cardForMoment(atTurn, atTime));
         if(category==='badge'){ flashBadges(); }
     }
     function flashBadges(){
@@ -558,7 +558,7 @@
         handOpen=open;
         $('handPanel').classList.toggle('hidden', !open);
         $('btnHand').classList.toggle('active', open);
-        if(open) $('handStatus').textContent='Ready, arrows and Z/X also work here';
+        if(open) $('handStatus').textContent='ready · arrows and Z/X also work here';
     }
     function setHandTab(tab){
         handTab=tab;
@@ -757,7 +757,7 @@
         $('btnClearLog').addEventListener('click', function(){
             openModal({title:'Clear the field log?',
                 text:'This view forgets the turns already loaded. New turns keep arriving.',
-                confirm:'Clear',
+                confirm:'CLEAR',
                 onConfirm:function(){
                     $('logContainer').innerHTML=''; reports=Object.create(null);
                     pendingCard=null; pendingTurn=null; currentCard=null; closeReport();
