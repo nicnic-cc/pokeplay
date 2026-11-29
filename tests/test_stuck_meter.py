@@ -16,8 +16,8 @@ sys.path[:0] = [str(HARNESS), str(HARNESS / "locationTracking")]
 import run
 
 
-def statusStuck(history, tmp_path, repeatAlert):
-    player = SimpleNamespace(run=lambda: None, turn=0, history=history,
+def statusStuck(history, tmp_path, repeatAlert, inBattle=False):
+    player = SimpleNamespace(run=lambda: None, turn=0, history=history, inBattle=inBattle,
                              cfg=SimpleNamespace(logPath=tmp_path / "run.jsonl", repeatAlert=repeatAlert))
     return run.Runner(player).status()["stuck"]
 
@@ -31,3 +31,10 @@ def statusStuck(history, tmp_path, repeatAlert):
 ])
 def test_status_carries_the_stuck_counts(history, repeatAlert, expected, tmp_path):
     assert statusStuck(history, tmp_path, repeatAlert) == expected
+
+
+def test_battle_zeroes_the_meter_without_consuming_the_loop(tmp_path):
+    history = [{"action": action, "result": "walked"} for _ in range(3)
+               for action in ("goto route 2", "goto route 22")]
+    assert statusStuck(history, tmp_path, 3, True) == {"repeat": 0, "oscillation": 0, "alert": 3}
+    assert statusStuck(history, tmp_path, 3, False)["oscillation"] == 6

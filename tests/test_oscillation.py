@@ -6,6 +6,7 @@ Needs no emulator: deploy/test-box.sh run tests/test_oscillation.py
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -39,3 +40,15 @@ def test_healAndCollectWithFightsBetweenFire():
 
 def test_variedPlayNeverFires():
     assert not any(_alerts(VARIED))
+
+
+def test_theLoopNudgeWaitsUntilTheModelIsBackInTheOverworld():
+    """A fight does not consume the loop: its report is silent, the next field report warns."""
+    ai = player_ai.PlayerAI.__new__(player_ai.PlayerAI)
+    ai.cfg = player_ai.Config()
+    fired = next(n for n, alert in enumerate(_alerts(LOOP), 1) if alert)
+    ai.history = LOOP[:fired]
+    battle = SimpleNamespace(inBattle=True, destinations=[])
+    field = SimpleNamespace(inBattle=False, destinations=[])
+    assert ai._repeatAlert(battle) == ""
+    assert "switching between" in ai._repeatAlert(field)
