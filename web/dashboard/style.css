@@ -124,6 +124,7 @@ body::before {
 .status-cell { flex-direction: row; align-items: center; gap: 7px; }
 .status-cell .meta-v { line-height: 1; }
 .status-dot {
+    position: relative; top: 1px;
     flex: none; width: 8px; height: 8px; border-radius: 50%;
     background: var(--paper-faint); box-shadow: 0 0 0 0 transparent;
 }
