@@ -57,10 +57,10 @@
     }, 1000);
 
     // ---- status ----
-    function setStatus(live, text){
+    function setStatus(live){
         var dot=$('statusDot');
         dot.className='status-dot '+(live?'live':'dead');
-        $('statusText').textContent=text||(live?'live':'offline');
+        dot.title=live?'Page linked to the game':'No signal from the game';
     }
 
     // ---- stuck meter ----
@@ -294,7 +294,7 @@
 
     // ---- control (run state) ----
     function renderControl(state){
-        $('ctrlState').textContent=state.charAt(0).toUpperCase()+state.slice(1);
+        $('statusText').textContent=state.toUpperCase();
         $('btnStart').classList.toggle('active', state==='running');
         $('btnPause').classList.toggle('active', state==='paused');
         $('btnStart').disabled = (state==='running');
@@ -473,9 +473,9 @@
     // ---- polling ----
     function poll(){
         fetch(baseURL+'/state').then(function(r){ if(!r.ok) throw 0; return r.json(); })
-        .then(function(s){ setStatus(true,'live');
+        .then(function(s){ setStatus(true);
             var j=JSON.stringify(s); if(j!==lastStateJSON){ lastStateJSON=j; renderStats(s); } refreshGrid(); })
-        .catch(function(){ setStatus(false,'no signal'); });
+        .catch(function(){ setStatus(false); });
     }
 
     // pokeplay: frames one after another; live.py holds each /frame.png until a new frame exists.
@@ -826,7 +826,7 @@
         // The in-flight timer reads /status, so it cannot wait for the turn poll.
         pollStatus(); setInterval(pollStatus, 1000);
         setInterval(refreshGrid, 2000);
-        setStatus(false,'Connecting');
+        setStatus(false);
     }
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init);
     else init();
