@@ -24,6 +24,7 @@
     /* signals */
     --signal:     #d9482f;   /* vermilion — alerts only (blackout/crit/new badge) */
     --gold:       #c9a227;   /* milestones / achievements only */
+    --sight:      #6a9fb5;   /* what the model says it sees */
 
     --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
     --sans: 'Inter', system-ui, sans-serif;
@@ -174,6 +175,9 @@ body::before {
 .e-think  { border-left-color: var(--dmg-mid); }
 .e-think .e-label  { color: var(--ink); background: var(--dmg-lit); }
 .e-think .e-body   { color: var(--paper); }
+.e-see    { border-left-color: var(--sight); }
+.e-see .e-label    { color: var(--ink); background: var(--sight); }
+.e-see .e-body     { color: var(--paper); }
 .e-decide { border-left-color: var(--dmg-bright); }
 .e-decide .e-label { color: var(--ink); background: var(--dmg-bright); }
 .e-decide .e-body  { color: var(--paper); font-weight: 500; }
