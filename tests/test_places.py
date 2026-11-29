@@ -9,6 +9,7 @@ import contextlib
 import io
 import re
 import sys
+from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -22,6 +23,7 @@ sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking")]
 import player_ai
 import rommaps
 from pathfinder import RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
+from tiles import SEEN_DOWN, SEEN_UP, SEEN_X
 
 
 @pytest.fixture(scope="module")
@@ -156,6 +158,7 @@ def test_noWarpLandingReadsAsLost(planner):
     """Down a ladder onto Rock Tunnel B1F, a tile the grid paints as wall so routes never cross it, the report
     said it had lost track and listed no places (124 of 1869 arrivals in a run). Every warp in the ROM, lifts too."""
     maps = rommaps.load(str(min((REPO / "rom").glob("*.gba"))))
+    assert maps is not None
     ai = cast(player_ai.PlayerAI, SimpleNamespace(nav=SimpleNamespace(pf=planner), maps=maps))
     landings = {(c["toMap"], tuple(c["toTile"])) for conns in planner.connections.values() for c in conns
                 if c["type"] != "edge" and c.get("toTile") and c.get("toMap") in planner.tileData}
@@ -367,6 +370,41 @@ def test_aHintMarksExactlyTheGotosGotoWouldRefuse(indexed):
     assert ai.hintedBeyond(obs, hint) == []
 
 
+def _walkHistory():
+    """Six alternating walks, the alert's own window (Berry Forest, run turn 49074)."""
+    return [{"action": f"move {'north' if i % 2 == 0 else 'down'} 4",
+             "result": f"walked 4 tile(s) {'Up' if i % 2 == 0 else 'Down'}",
+             "inBattle": False} for i in range(6)]
+
+
+def _groundFound(planner, history):
+    """PLACES from (43,41) with only the three north tiles left unwalked."""
+    name, tile = "1-109-ThreeIsland_BerryForest", (43, 41)
+    caps = set()
+    near = {t for t in planner._reachableFrom(name, tile, caps) or ()
+            if abs(t[0] - tile[0]) <= SEEN_X and -SEEN_UP <= t[1] - tile[1] <= SEEN_DOWN}
+    walked = defaultdict(set)
+    walked[(1, 109)] = near - {(43, 37), (43, 38), (43, 39)} - {tile}
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(
+        nav=SimpleNamespace(pf=planner, walked=walked, inferCapabilities=lambda _s: caps, warpStack=[]),
+        maps=SimpleNamespace(maps={name: (1, 109)}, warpTiles=set()),
+        cfg=player_ai.Config(), history=history))
+    ai._oscillationAlert = lambda: player_ai.PlayerAI._oscillationAlert(ai)
+    found = [{"kind": "exit", "category": player_ai.EXIT_CATEGORY, "name": "Three Island Bond Bridge",
+              "map": "3-48-ThreeIsland_BondBridge", "tile": (0, 0), "found": True, "steps": 5, "interact": False}]
+    player_ai.PlayerAI._addOpenGround(ai, found, {"mapName": name, "tile": tile}, {})
+    return found
+
+
+def test_openGroundLineIsWithheldWhileTwoWalksUndoEachOther(planner):
+    """North 4 and down 4 swapped for 610 turns while PLACES kept offering the ground (2026-11-29)."""
+    alerted = _groundFound(planner, _walkHistory())
+    assert [e["name"] for e in alerted] == ["Three Island Bond Bridge"]
+    varied = _groundFound(planner, [{**e, "action": "examine sign"} if i == 3 else e
+                                    for i, e in enumerate(_walkHistory())])
+    assert any(e["category"] == "ground" for e in varied)
+
+
 @pytest.mark.parametrize("asked, walks", [
     ("southeast 11", True),  # the step count copied from the left column, run turns 21135-21136
     ("11 southeast", True),
@@ -419,7 +457,9 @@ GYM = [("something to check", o) for o in ((0, 1), (0, -1), (-2, 1), (2, 1), (-2
     ("1 up 4 right", (4, -1)),
 ])
 def test_anOffsetPicksAmongThingsThatShareAName(asked, picked):
-    assert player_ai._pickNear(asked, [(label, o, o) for label, o in GYM])[1] == picked
+    choice = player_ai._pickNear(asked, [(label, o, o) for label, o in GYM])
+    assert choice is not None
+    assert choice[1] == picked
 
 
 def test_anOffsetPicksAmongPeopleThatShareAName():
