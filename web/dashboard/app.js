@@ -33,6 +33,10 @@
     var seenMoments={}, gridMode=false, baseURL=loc(), replaying=false;
     var reports=Object.create(null), cardCount=0, currentCard=null, pendingCard=null, pendingTurn=null;
     var CARD_CAP=80, LOOSE_CAP=80;
+    var handOpen=false, pressing=false, handTab='pad', lastPaused=null;
+    var HAND_LABEL={up:'▲',down:'▼',left:'◀',right:'▶',a:'A',b:'B',start:'START',select:'SELECT'};
+    var HAND_KEYS=['up','down','left','right','a','b','start','select'], HAND_PRESS_CAP=30;
+    var handCounts={up:0,down:0,left:0,right:0,a:0,b:0,start:0,select:0}, handTotal=0, handFailed=0, handLines=[];
 
     var $ = function(id){ return document.getElementById(id); };
     function loc(){ return window.location.protocol+'//'+window.location.host; }
@@ -71,7 +75,11 @@
     }
     function pollStatus(){
         fetch(baseURL+'/status',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
-        .then(function(s){ renderStuck(s); renderPending(s); }).catch(function(){});
+        .then(function(s){
+            renderStuck(s); renderPending(s);
+            if(lastPaused===true&&s&&s.paused===false) flushHandPresses();
+            if(s&&'paused' in s) lastPaused=s.paused;
+        }).catch(function(){});
     }
 
     // ---- stream (the protagonist) ----
@@ -536,6 +544,85 @@
         fetch(baseURL+'/games/current').then(function(r){return r.json();}).then(function(d){ renderGame((d&&d.active)||null); }).catch(function(){});
     }
 
+    // ---- hand control ----
+    function setHand(open){
+        handOpen=open;
+        $('handPanel').classList.toggle('hidden', !open);
+        $('btnHand').classList.toggle('active', open);
+        if(open) $('handStatus').textContent='ready · arrows and Z/X also work here';
+    }
+    function setHandTab(tab){
+        handTab=tab;
+        $('viewPad').classList.toggle('hidden', tab!=='pad');
+        $('viewPresses').classList.toggle('hidden', tab!=='presses');
+        $('tabPad').classList.toggle('active', tab==='pad');
+        $('tabPresses').classList.toggle('active', tab==='presses');
+    }
+    function renderHandPresses(){
+        var parts=[];
+        HAND_KEYS.forEach(function(k){ if(handCounts[k]) parts.push(HAND_LABEL[k]+handCounts[k]); });
+        $('pressCount').textContent=handTotal;
+        $('pressTally').textContent=parts.length?parts.join('  '):'no presses yet';
+        var ul=$('pressList'); ul.innerHTML='';
+        handLines.forEach(function(line){
+            var li=document.createElement('li'); if(line.failed) li.className='failed';
+            var when=document.createElement('span'); when.textContent=line.time;
+            var what=document.createElement('span');
+            what.textContent=(line.failed?'! ':'')+HAND_LABEL[line.button]+(line.failed?' failed':'');
+            li.appendChild(when); li.appendChild(what); ul.appendChild(li);
+        });
+    }
+    function flushHandPresses(){
+        if(!handTotal&&!handFailed) return;
+        var parts=[];
+        HAND_KEYS.forEach(function(k){ if(handCounts[k]) parts.push(HAND_LABEL[k]+handCounts[k]); });
+        var text='Hand control while paused: '+(parts.length?parts.join(' '):'no successful presses');
+        if(handFailed) text+=' · '+handFailed+' failed';
+        entry('sys','',text+'.');
+        handCounts={up:0,down:0,left:0,right:0,a:0,b:0,start:0,select:0};
+        handTotal=0; handFailed=0; handLines=[];
+        renderHandPresses();
+    }
+    function refreshControl(){
+        return fetch(baseURL+'/control',{cache:'no-store'}).then(function(r){ return r.json(); })
+            .then(function(d){ if(d&&d.state) renderControl(d.state); });
+    }
+    function pressHand(button){
+        if(pressing) return;
+        pressing=true;
+        $('handStatus').textContent='waiting for the turn in flight…';
+        fetch(baseURL+'/press',{method:'POST',headers:{'Content-Type':'application/json'},
+                                body:JSON.stringify({button:button})})
+        .then(function(r){
+            if(!r.ok) return r.json().then(function(d){ throw new Error(d.error||('HTTP '+r.status)); });
+            $('handStatus').textContent='pressed '+HAND_LABEL[button]+' · model paused';
+            handCounts[button]++; handTotal++;
+            handLines.unshift({time:clock(),button:button});
+            if(handLines.length>HAND_PRESS_CAP) handLines.length=HAND_PRESS_CAP;
+            renderHandPresses();
+            return refreshControl();
+        })
+        .catch(function(e){
+            $('handStatus').textContent='press failed';
+            handFailed++;
+            handLines.unshift({time:clock(),button:button,failed:true});
+            if(handLines.length>HAND_PRESS_CAP) handLines.length=HAND_PRESS_CAP;
+            renderHandPresses();
+        })
+        .finally(function(){ pressing=false; });
+    }
+    function handKey(e){
+        if(!handOpen||e.repeat) return;
+        if(!$('reportDrawer').classList.contains('hidden')) return;
+        var target=e.target||{}, tag=(target.tagName||'').toLowerCase();
+        if(tag==='input'||tag==='textarea'||target.isContentEditable) return;
+        var map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',z:'a',x:'b',Z:'a',X:'b'};
+        var button=map[e.key];
+        if(!button) return;
+        e.preventDefault();
+        pressHand(button);
+    }
+
     // ---- toggles / init ----
     function initToggles(){
         $('togGame').addEventListener('click', function(){ gridMode=false; setTog(); poll(); });
@@ -546,7 +633,19 @@
         });
         $('reportClose').addEventListener('click', closeReport);
         $('reportCopy').addEventListener('click', copyReport);
-        document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeReport(); });
+        $('btnHand').addEventListener('click', function(){ setHand(!handOpen); });
+        $('btnHandClose').addEventListener('click', function(){ setHand(false); });
+        $('tabPad').addEventListener('click', function(){ setHandTab('pad'); });
+        $('tabPresses').addEventListener('click', function(){ setHandTab('presses'); });
+        renderHandPresses();
+        var handButtons=document.querySelectorAll('.hand-pad button, .hand-system button');
+        for(var i=0;i<handButtons.length;i++) handButtons[i].addEventListener('click', function(){ pressHand(this.dataset.button); });
+        document.addEventListener('keydown', handKey);
+        document.addEventListener('keydown', function(e){
+            if(e.key!=='Escape') return;
+            if(!$('reportDrawer').classList.contains('hidden')) closeReport();
+            else if(handOpen) setHand(false);
+        });
         $('btnStart').addEventListener('click', function(){ setControl('running'); });
         $('btnPause').addEventListener('click', function(){ setControl('paused'); });
         $('btnStop').addEventListener('click', function(){ setControl('stopped'); });

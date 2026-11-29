@@ -24,6 +24,7 @@
             <div class="controls" id="controls">
                 <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot">▶ START</button>
                 <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot">❚❚ PAUSE</button>
+                <button class="ctrl-btn hand" id="btnHand" title="Show hand controls">HAND</button>
                 <button class="ctrl-btn stop" id="btnStop" title="Stop autopilot" style="display:none">■ STOP</button>
                 <span class="ctrl-state" id="ctrlState">stopped</span>
             </div>
@@ -125,6 +126,37 @@
 
         <!-- RIGHT: instruments -->
         <aside class="col col-instruments">
+
+            <!-- Hand control, hidden until the HAND button opens it -->
+            <div class="inst hand-inst hidden" id="handPanel">
+                <div class="inst-head">HAND CONTROL
+                    <button class="ghost-btn" id="btnHandClose" type="button">CLOSE</button>
+                </div>
+                <div class="hand-tabs">
+                    <button class="hand-tab active" id="tabPad" type="button" data-tab="pad">PAD</button>
+                    <button class="hand-tab" id="tabPresses" type="button" data-tab="presses">PRESSES <span id="pressCount">0</span></button>
+                </div>
+                <div class="hand-view" id="viewPad">
+                    <div class="hand-note">First press pauses the model. START resumes it.</div>
+                    <div class="hand-pad">
+                        <button data-button="up" style="grid-area: 1 / 2">▲</button>
+                        <button data-button="left" style="grid-area: 2 / 1">◀</button>
+                        <button data-button="right" style="grid-area: 2 / 3">▶</button>
+                        <button data-button="down" style="grid-area: 3 / 2">▼</button>
+                        <button data-button="b" class="ab" style="grid-column: 5">B</button>
+                        <button data-button="a" class="ab" style="grid-column: 6">A</button>
+                    </div>
+                    <div class="hand-system">
+                        <button data-button="select" type="button">SELECT</button>
+                        <button data-button="start" type="button">START</button>
+                    </div>
+                    <div class="hand-status" id="handStatus">ready · arrows and Z/X also work here</div>
+                </div>
+                <div class="hand-view hidden" id="viewPresses">
+                    <div class="press-tally" id="pressTally">no presses yet</div>
+                    <ul class="press-list" id="pressList"></ul>
+                </div>
+            </div>
 
             <!-- Game session -->
             <div class="inst">
