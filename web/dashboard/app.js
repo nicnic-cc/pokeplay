@@ -18,11 +18,18 @@
     var BADGE_NAMES = ['Boulder','Cascade','Thunder','Rainbow','Soul','Marsh','Volcano','Earth'];
     var BADGE_INIT  = ['BLD','CSC','THD','RBW','SOU','MSH','VOL','ERT'];
     var TYPE_COLORS = {
-        Normal:'#9a9577', Fire:'#d9482f', Water:'#4f7bd6', Grass:'#6f9b1e',
+        Normal:'#9a9577', Fire:'#c4412c', Water:'#4f7bd6', Grass:'#6f9b1e',
         Electric:'#c9a227', Ice:'#7fb6b6', Fighting:'#a33725', Poison:'#7e4a86',
-        Ground:'#b89a4e', Flying:'#8779c4', Psychic:'#c25478', Bug:'#869520',
-        Rock:'#8a7a38', Ghost:'#5a4878', Dragon:'#5838c4', Dark:'#4a3c34', Steel:'#8a8aa0'
+        Ground:'#b89a4e', Flying:'#8779c4', Psychic:'#ad3f66', Bug:'#869520',
+        Rock:'#72652f', Ghost:'#5a4878', Dragon:'#5838c4', Dark:'#4a3c34', Steel:'#8a8aa0'
     };
+    function chipInk(hex){
+        var c=[1,3,5].map(function(i){
+            var v=parseInt(hex.slice(i,i+2),16)/255;
+            return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4);
+        });
+        return (0.2126*c[0]+0.7152*c[1]+0.0722*c[2])>0.18?'#14130f':'#ffffff';
+    }
     var POLL_MS = 2500, WS_BASE = 1000, WS_MAX = 20000;
 
     // --- state ---
@@ -257,17 +264,12 @@
         $('statMap').textContent = map.map_name||'—';
         var pos=p.position||{};
         $('statPosition').textContent='('+(pos.x!=null?pos.x:'—')+', '+(pos.y!=null?pos.y:'—')+')';
+        $('statFacing').textContent = p.facing||'—';
         $('statMoney').textContent='₽'+(p.money!=null?Number(p.money).toLocaleString():'—');
         var pt=p.play_time;
         $('statPlayTime').textContent=(typeof pt==='string')?pt:'0:00:00';
-        if(state.collision&&state.collision.player_cell) $('statCell').textContent=state.collision.player_cell;
         renderBadges(p.badge_count||0, p.badges||[]);
         renderTeam(state.party||[]);
-
-        // dialog
-        var dlg=state.dialog;
-        if(dlg&&dlg.active&&dlg.text){ $('dialogOverlay').classList.remove('hidden'); $('dialogText').textContent=dlg.text; }
-        else $('dialogOverlay').classList.add('hidden');
 
         // battle
         var bt=state.battle;
@@ -391,7 +393,8 @@
         if(m.types&&m.types.length){
             var tw=document.createElement('div'); tw.className='pc-types';
             m.types.forEach(function(t){ var c2=document.createElement('span'); c2.className='type-chip';
-                c2.textContent=t; c2.style.background=TYPE_COLORS[t]||'#777'; tw.appendChild(c2); });
+                var color=TYPE_COLORS[t]||'#6b6b6b';
+                c2.textContent=t; c2.style.background=color; c2.style.color=chipInk(color); tw.appendChild(c2); });
             card.appendChild(tw);
         }
         var hp=m.hp!=null?m.hp:0, mx=m.max_hp||1, pct=Math.max(0,Math.round(hp/mx*100));

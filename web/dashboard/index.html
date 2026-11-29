@@ -31,11 +31,11 @@
                 <span class="ctrl-state" id="ctrlState">stopped</span>
             </div>
             <div class="meta-cell">
-                <span class="meta-k">RUN</span>
+                <span class="meta-k" title="Trainer ID">TRAINER</span>
                 <span class="meta-v" id="metaRun">#001</span>
             </div>
             <div class="meta-cell">
-                <span class="meta-k">SESSION</span>
+                <span class="meta-k" title="Time since this page opened">PAGE TIME</span>
                 <span class="meta-v" id="metaSession">0:00:00</span>
             </div>
             <div class="meta-cell">
@@ -75,7 +75,6 @@
                         <canvas id="gameScreen" class="screen" width="240" height="160"></canvas>
                         <img id="gridMap" class="screen hidden" alt="grid map">
                         <div class="screen-wait" id="screenOverlay"><span>awaiting signal…</span></div>
-                        <div class="dialog-strip hidden" id="dialogOverlay"><span id="dialogText"></span></div>
                     </div>
                 </div>
                 <div class="screen-toggle">
@@ -92,8 +91,8 @@
                     <span class="ro-v" id="statMap">—</span>
                 </div>
                 <div class="ro-cell">
-                    <span class="ro-k">CELL</span>
-                    <span class="ro-v" id="statCell">—</span>
+                    <span class="ro-k">FACING</span>
+                    <span class="ro-v" id="statFacing">—</span>
                 </div>
                 <div class="ro-cell">
                     <span class="ro-k">POS</span>
@@ -232,7 +231,7 @@
                     </div>
                     <div class="counter">
                         <span class="ctr-v" id="ctrActions">0</span>
-                        <span class="ctr-k">ACTIONS</span>
+                        <span class="ctr-k" title="Turns loaded in this page view">SHOWN</span>
                     </div>
                 </div>
             </div>

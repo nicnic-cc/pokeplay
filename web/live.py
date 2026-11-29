@@ -215,13 +215,14 @@ def dashState() -> dict:
             return stateCache[1]
         with MGBAClient() as c:
             s = c.game_state()
+            pos = c.position()
             sb2 = int.from_bytes(c.peek(SAVEBLOCK2, 4), "little")
             played = c.peek(sb2 + 0x0E, 4) if sb2 else b"\0\0\0\0"
         p = s.get("player", {})
         party = [dict(m, types=[t for t in dict.fromkeys((m.get("type1"), m.get("type2"))) if t]) for m in s.get("party", [])]
         state = {
             "player": {"position": {"x": p.get("x"), "y": p.get("y")}, "money": p.get("money"), "badge_count": p.get("badges", 0),
-                       "badges": p.get("badge_names") or [],
+                       "badges": p.get("badge_names") or [], "facing": pos.get("facing"),
                        "play_time": f"{int.from_bytes(played[:2], 'little')}:{played[2]:02}:{played[3]:02}"},
             "map": {"map_name": mapName(p.get("map_bank"), p.get("map_number"))},
             "party": party,
