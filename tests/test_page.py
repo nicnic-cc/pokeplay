@@ -118,3 +118,10 @@ def test_turns_send_summaries_and_reports_on_demand():
     path = "/report?turn=" + str(row["turn"]) + "&time=" + row["time"]
     code, detail = get(path)
     assert code == 200 and detail["report"]
+
+
+def test_state_reports_facing():
+    with urllib.request.urlopen(PAGE + "/state", timeout=20) as response:
+        state = json.load(response)
+    assert "facing" in state["player"]
+    assert state["player"]["facing"] in (None, "Up", "Down", "Left", "Right")
