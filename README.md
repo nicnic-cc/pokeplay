@@ -99,7 +99,7 @@ The commands, by context:
      -e OLLAMA_HOST=http://<host>:11434 -e LP_NUM_THREADS=1 pokeplay-test
    ```
 
-4. Open http://localhost:8090. A second view is at http://localhost:8090/dashboard/.
+4. Open http://localhost:8090 for the dashboard.
 
 Without `MODEL` and `OLLAMA_HOST` only the emulator runs.
 

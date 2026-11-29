@@ -1,4 +1,4 @@
-"""The page's control endpoints (web/live.py on :8090): resume reaches the runner, save and load, the states list.
+"""The page's dashboard endpoints (web/live.py on :8090): resume through /control, save and load through /games.
 
 No model turns: tests/conftest.py holds the runner for the run, so these are quick.
 No /pause here: a pause during the hold reads as the user's, and the runner would stay paused after the run.
@@ -24,7 +24,7 @@ pytestmark = pytest.mark.skipif(runnerStatus() is None, reason="no runner on :80
 
 def page(path: str, body: dict | None = None) -> tuple[int, dict]:
     data = None if body is None else json.dumps(body).encode()
-    method = "GET" if body is None and path in ("/status", "/states") else "POST"
+    method = "GET" if body is None and path == "/status" else "POST"
     req = urllib.request.Request(PAGE + path, data=data, method=method,
                                  headers={"Content-Type": "application/json"})
     try:
@@ -35,7 +35,7 @@ def page(path: str, body: dict | None = None) -> tuple[int, dict]:
 
 
 def test_resume_reaches_the_held_runner():
-    code, status = page("/resume")
+    code, status = page("/control", {"state": "running"})
     assert code == 409 and "holds the emulator" in status["error"], "the runner's refusal comes back through the page"
     status = page("/status")[1]
     assert status["paused"] and status["held"]
@@ -43,9 +43,8 @@ def test_resume_reaches_the_held_runner():
 
 def test_bad_state_names_are_refused():
     for name in ["../etc/passwd", "a b", "", "x/y"]:
-        assert page("/save", {"name": name})[0] == 400, name
-        assert page("/load", {"name": name})[0] == 400, name
-    assert page("/load", {"name": "no_such_state_here"})[0] == 404
+        assert page("/games/new", {"name": name})[0] == 400, name
+    assert page("/games/no_such_state_here/load")[0] == 404
 
 
 def test_save_then_load_returns_to_the_same_tile(pageUnlocked):
@@ -55,17 +54,17 @@ def test_save_then_load_returns_to_the_same_tile(pageUnlocked):
     (Path("/data/states") / "test_bedroom.ss0").write_bytes((STATES / "bedroom.ss0").read_bytes())
     sys.path.insert(0, "/app/mGBA")
     from mgba_client import MGBAClient
-    assert page("/load", {"name": "test_bedroom"})[0] == 200
+    assert page("/games/test_bedroom/load")[0] == 200
     with MGBAClient() as client:
         gametime.sleep(client, 0.3)
         before = client.position()
-        assert page("/save", {"name": "test_page"})[0] == 200
-        assert "test_page" in page("/states")[1]["states"]
+        assert page("/games/new", {"name": "test_page"})[0] == 200
+        assert (Path("/data/states") / "test_page.ss0").exists()
         for _ in range(3):
             client.tap("DOWN")
             gametime.sleep(client, 0.4)
         assert client.position() != before, "the walk should have moved the player"
-        code, status = page("/load", {"name": "test_page"})
+        code, status = page("/games/test_page/load")
         assert code == 200 and status["paused"] and status["held"], "a load inside the run's hold leaves it held"
         assert "test_page" in status["notice"], "the model's next report should say a save was loaded"
         gametime.sleep(client, 0.3)

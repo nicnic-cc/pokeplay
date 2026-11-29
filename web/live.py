@@ -24,7 +24,7 @@ from conftest import emulatorLock  # the lock tests take while their own game is
 from mgba_client import MGBAClient
 
 PORT = 8090
-# mGBA draws at exactly 3x, so every third pixel is the game's own; the pages scale it back up with image-rendering: pixelated.
+# mGBA draws at exactly 3x, so every third pixel is the game's own; the page scales it back up with image-rendering: pixelated.
 # PNG, since JPEG smears pixel art's hard edges and the browser magnifies the smear 3x. 240x160 PNG: about 5 KiB a frame.
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",
           "-f", "x11grab", "-draw_mouse", "0", "-video_size", "720x480", "-framerate", "30", "-i", ":99",
@@ -47,12 +47,12 @@ TURNS = 20
 TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll would grow with the run
 
 HARNESS = HERE.parent / "harness"
-DASHBOARD = {"index.html": "text/html; charset=utf-8", "style.css": "text/css", "app.js": "text/javascript"}
+PAGE_FILES = {"index.html": "text/html; charset=utf-8", "style.css": "text/css", "app.js": "text/javascript"}
 MAP_NAMES = json.loads((HARNESS / "mapnames.json").read_text())
 OBJECTIVES = HARNESS / "objectives.json"
 SAVEBLOCK2 = 0x0300500C  # gSaveBlock2Ptr, as in mgba_server.lua; play time is a u16 of hours then minutes and seconds at +0x0E
 STATE_SECONDS = 2  # GAME_STATE walks the party and the bag inside mGBA's frame: one read serves every open dashboard
-TEST_SAVE = re.compile(r"^(test_|pretest$)")  # the same filter as web/index.html: saves made by tests/
+TEST_SAVE = re.compile(r"^(test_|pretest$)")  # saves made by tests/ stay off the page's games list
 
 frame = b""
 newFrame = threading.Condition()
@@ -162,7 +162,7 @@ def stateNames() -> list:
     return [name for name, _ in savedStates()]
 
 
-# The Nous dashboard (web/dashboard/, from NousResearch/pokemon-agent) reads these shapes; app.js names each field it uses.
+# The page (web/dashboard/, from NousResearch/pokemon-agent) reads these shapes; app.js names each field it uses.
 
 def mapName(bank: int, number: int) -> str:
     try:
@@ -274,38 +274,20 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # keep-alive: one connection carries every frame
 
     def do_GET(self):
-        if self.path == "/":
-            self.send(200, "text/html; charset=utf-8", (HERE / "index.html").read_bytes())
-        elif self.path == "/turns":
+        path = self.path.split("?", 1)[0]  # app.js links assets with a cache-busting query
+        if path == "/turns":
             self.send(200, "application/json", json.dumps(lastTurns()).encode())
-        elif self.path == "/memories":
+        elif path == "/memories":
             self.send(200, "application/json", json.dumps(memories()).encode())
-        elif self.path == "/status":
+        elif path == "/status":
             self.forward("GET", "/status")
-        elif self.path == "/states":
-            saved = savedStates()
-            self.json(200, {"states": [n for n, _ in saved], "saved": [t for _, t in saved]})
         elif self.path.startswith("/frame.png"):
             self.send(200, "image/png", nextFrame())
-        else:
-            self.dashboardGet(self.path.split("?", 1)[0])
-
-    def dashboardGet(self, path: str):
-        if path == "/dashboard":  # index.html's links are relative: without the slash they miss the folder
-            self.send_response(301)
-            self.send_header("Location", "/dashboard/")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-        elif path.startswith("/dashboard/") and (path[len("/dashboard/"):] or "index.html") in DASHBOARD:
-            name = path[len("/dashboard/"):] or "index.html"
-            self.send(200, DASHBOARD[name], (HERE / "dashboard" / name).read_bytes())
         elif path == "/state":
             try:
                 self.json(200, dashState())
             except (OSError, RuntimeError, ValueError) as e:
                 self.json(502, {"error": f"no game state from mGBA: {e}"})
-        elif path == "/screenshot":
-            self.send(200, "image/png", nextFrame())
         elif path == "/screenshot/grid":
             self.send(200, "image/svg+xml", gridSvg())
         elif path == "/control":
@@ -321,7 +303,25 @@ class Handler(BaseHTTPRequestHandler):
             self.json(200, {"active": None, "games": [
                 {"id": n, "name": n, "meta": "saved " + time.strftime("%Y-%m-%d %H:%M", time.localtime(t))} for n, t in saved]})
         else:
-            self.send_error(404)
+            self.pageGet(path)
+
+    def pageGet(self, path: str):
+        """One page at /; old dashboard links land there instead of serving a second copy."""
+        if path == "/dashboard" or path.startswith("/dashboard/"):
+            tail = path[len("/dashboard/"):] if path.startswith("/dashboard/") else ""
+            return self.redirect("/" + tail if tail in PAGE_FILES and tail != "index.html" else "/")
+        if path == "/index.html":
+            return self.redirect("/")
+        name = "index.html" if path == "/" else path[1:]
+        if name not in PAGE_FILES:
+            return self.send_error(404)
+        self.send(200, PAGE_FILES[name], (HERE / "dashboard" / name).read_bytes())
+
+    def redirect(self, target: str):
+        self.send_response(301)
+        self.send_header("Location", target)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def control(self) -> dict:
         """The runner as app.js's running or paused; it has no stopped, so an unreachable runner shows as one."""
@@ -330,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError):
             return {"state": "stopped"}
 
-    def dashboardPost(self, raw: bytes):
+    def gamePost(self, raw: bytes):
         """START and PAUSE, SAVE (app.js's new game) and a save picked in LOAD (its load game)."""
         try:
             body = json.loads(raw or b"{}")
@@ -362,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(502, {"error": f"{type(e).__name__}: {e}"})
 
     def defaultSaveName(self) -> str:
-        """Place and time, like web/index.html's blank save name."""
+        """Place and time, like the dashboard's blank save name."""
         turns = lastTurns()
         place = re.sub(r"^\d+-\d+-|[^A-Za-z0-9_-]", "", turns[-1].get("map") or "") if turns else ""
         return f"{place or 'save'}-{time.strftime('%H%M')}"
@@ -372,28 +372,18 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/pause", "/resume", "/clear"):
             return self.forward("POST", self.path)
         if self.path == "/control" or self.path.startswith("/games/"):
-            return self.dashboardPost(raw)
-        if self.path not in ("/request", "/save", "/load", "/press"):
+            return self.gamePost(raw)
+        if self.path not in ("/request", "/press"):
             return self.json(404, {"error": "not found"})
         try:
             body = json.loads(raw or b"{}")
         except json.JSONDecodeError:
             body = None
         if not isinstance(body, dict):
-            return self.json(400, {"error": 'body must be a JSON object like {"name": ...}'})
+            return self.json(400, {"error": 'body must be a JSON object like {"button": ...}'})
         if self.path == "/request":
             return self.submit(raw)
-        if self.path == "/press":
-            return self.press(body.get("button"))
-        name = body.get("name")
-        if not isinstance(name, str) or not NAME.fullmatch(name):
-            return self.json(400, {"error": "name must be letters, digits, _ or -"})
-        try:
-            if self.path == "/save":
-                return self.save(name)
-            self.load(name)
-        except (OSError, ValueError) as e:
-            self.json(502, {"error": f"{type(e).__name__}: {e}"})
+        return self.press(body.get("button"))
 
     def save(self, name: str):
         problem, reply = self.still(f"SAVE {name}")
