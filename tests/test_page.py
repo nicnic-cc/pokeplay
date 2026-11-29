@@ -101,3 +101,20 @@ def test_request_drops_after_its_turns(tmp_path):
         runner.observing()
         shown.append(runner.status()["request_turns_left"])
     assert shown == [1, 0, None, None], "shown for 2 turns, then dropped"
+
+
+def test_turns_send_summaries_and_reports_on_demand():
+    def get(path):
+        with urllib.request.urlopen(PAGE + path, timeout=20) as response:
+            return response.status, json.load(response)
+
+    code, summaries = get("/turns")
+    assert code == 200 and summaries
+    assert all("report" not in row for row in summaries)
+    expected = {"turn", "time", "map", "tile", "action", "result", "reply", "notes", "has_report"}
+    assert all(expected <= set(row) for row in summaries)
+    assert get("/turns?since=9999-12-31T23:59:59")[1] == []
+    row = next(item for item in summaries if item["has_report"])
+    path = "/report?turn=" + str(row["turn"]) + "&time=" + row["time"]
+    code, detail = get(path)
+    assert code == 200 and detail["report"]
