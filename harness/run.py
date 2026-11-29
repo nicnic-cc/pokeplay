@@ -8,6 +8,7 @@ import argparse
 import copy
 import json
 import os
+import queue
 import socket
 import sys
 import threading
@@ -17,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import milestones
+import notes as notebook
 import offmap
 import player_ai
 from feasibility import FeasibilityWorker, Referee
@@ -30,6 +32,7 @@ PROGRESS = ("objective_index", "objective_id", "objective_title",
 
 PORT = 8091
 SAVESTATE = ("127.0.0.1", 54322)  # mGBA/savestate.lua
+NOTE_REPLY_SECONDS = 1.0  # how long an HTTP write waits for the runner to apply it before saying "queued"
 
 
 def stateCommand(line: str, wait: float = 0) -> str:
@@ -122,6 +125,9 @@ class Runner(player_ai.Watcher):
         self.requestTurns, self.requestSeen, self.requestShown = requestTurns, None, 0
         player.inbox = self.inbox
         self.busy, self.doing, self.turnStart = False, None, time.monotonic()
+        self.noteLock = threading.Lock()  # held by a turn from turnStarted to turnEnded, and by each note write
+        self.noteJobs = queue.Queue()
+        threading.Thread(target=self.noteWorker, daemon=True).start()
         self.held = False  # a test or the page's save/load has the emulator: /resume is refused until it lets go
         self.holdResumes = False  # /release resumes: the runner was playing at /hold and nobody paused since
         self.notice = None
@@ -132,10 +138,77 @@ class Runner(player_ai.Watcher):
 
     def turnStarted(self):  # so a test can wait for the turn in flight to finish after a pause
         self.turnStart = time.monotonic()  # before busy, so a status that sees busy has a start
-        self.busy = True
+        with self.noteLock:
+            self.busy = True
 
     def turnEnded(self):
-        self.busy, self.doing = False, None
+        with self.noteLock:
+            self.busy, self.doing = False, None
+
+    def noteWorker(self):
+        """Apply writes off the HTTP thread, waiting out a turn even while the model is paused."""
+        while True:
+            job = self.noteJobs.get()
+            while True:
+                with self.noteLock:
+                    if not self.busy:
+                        self.applyNote(job)
+                        break
+                time.sleep(0.1)
+
+    def queueNote(self, change: str, body: dict) -> dict:
+        """Queue an add, edit or drop; report applied only if it landed before the timeout."""
+        if change != "drop" and not str(body.get("text") or "").strip():
+            return {"state": "error", "error": "empty text"}
+        if change != "add" and not str(body.get("id") or "").strip():
+            return {"state": "error", "error": "empty id"}
+        job = {"change": change, "body": body, "done": threading.Event(), "result": {}}
+        self.noteJobs.put(job)
+        job["done"].wait(NOTE_REPLY_SECONDS)
+        return dict(job["result"]) or {"state": "queued"}
+
+    def applyNote(self, job: dict):
+        """One queued write under the turn lock; a refusal never kills the worker."""
+        text = ""
+        result = {"state": "applied"}
+        try:
+            body, mem = job["body"], self.player.memory
+            if job["change"] == "add":
+                text = mem.note(body["text"], self.player.turn, by="user")
+                result["id"] = next(n["id"] for n in mem.data.get("notes", [])
+                                    if notebook.squash(n.get("text", "")) == notebook.squash(text))
+            elif job["change"] == "edit":
+                text = mem.edit(body["id"], body["text"])
+                result["id"] = body["id"]
+            else:
+                if not mem.dropId(body["id"]):
+                    raise ValueError(f'no note with id "{body["id"]}"')
+                result["id"] = body["id"]
+        except (ValueError, KeyError, TypeError, StopIteration) as exc:
+            result = {"state": "error", "error": str(exc) or "note write failed"}
+        else:
+            self.logNoteChange(job["change"], result["id"], text)
+        job["result"] = result
+        job["done"].set()
+
+    def logNoteChange(self, change: str, noteId: str, text: str):
+        """One log line per applied write; no turn field, so log readers skip nothing by accident."""
+        log = self.player.cfg.logPath
+        if not log:
+            return
+        record = {"kind": "note-change", "time": datetime.now().isoformat(timespec="seconds"),
+                  "change": change, "id": noteId, "text": text}
+        try:
+            with log.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(record) + "\n")
+        except OSError as exc:
+            print(f"note {change} not logged: {exc}")
+
+    def notesPayload(self) -> dict:
+        """The notes with their ids and the report's current window, for the page and agents."""
+        with self.noteLock:
+            entries = self.player.memory.data.get("notes") or []
+            return {"notes": notebook.listing(entries, self.player.cfg.noteLimit)}
 
     def moving(self, verb, args):  # the page shows the think and command while the move runs
         # One fresh dict, never mutated: the HTTP thread reads it while this thread writes.
@@ -197,40 +270,41 @@ class Runner(player_ai.Watcher):
 
         The log and notes go back to the save's time, then progress is rebuilt from the game; never raises."""
         p = self.player
-        p.history.clear()
-        p.actions.boxes.reset()  # the pages it kept were said in another game
-        p.actions.names.given.clear()  # a load can go back to before a keyboard
-        p.actions.looked.reset()
-        p._failNote = ""
-        p.memory.data.pop("failed", None)  # walks that failed after the save, or a world the save puts back
-        p.memory.data.pop("fight_start", None)  # the fight before the save: setdefault would keep it into the next one
-        p.memory.data.pop("last_heal", None)  # may be a heal after the save
-        p._nurseHeals = None  # the save's count differs: a rise from it is no heal
-        p._pendingMove = p._pendingForget = None
-        p._clearPursuit()  # an unfinished goto from after the save
-        p.nav.loaded()
-        p.maps.loaded()
-        done = []
-        try:
-            savedAt = datetime.fromtimestamp((self.states / f"{name}.ss0").stat().st_mtime)
-        except OSError as exc:
-            savedAt = None
-            done.append(f"log and notes left as they are ({exc})")
-        if savedAt is not None:
-            done.append(self.cutLog(savedAt))
-            done.append(self.cutNotes(savedAt))
-            done.append(self.cutLosses(savedAt))
-            done.append(self.milestones.cut(savedAt))
-        synced = self.rebuildProgress()  # after the turn counter: sync stamps completed objectives with it
-        try:
-            p.memory.save()
-            if not synced:  # let the next turn's sync catch up
-                p.memory.data["fresh"] = True
-        except OSError as exc:
-            done.append(f"memory not saved ({exc})")
-        print(f"load {name}: " + "; ".join(done))
-        self.notice = (f"GAME LOADED FROM SAVE {name}: the game was put back to an earlier moment. "
-                       "Your recent moves no longer apply; look at where you are now.")
+        with self.noteLock:  # a queued write must not land halfway through the cut or the save
+            p.history.clear()
+            p.actions.boxes.reset()  # the pages it kept were said in another game
+            p.actions.names.given.clear()  # a load can go back to before a keyboard
+            p.actions.looked.reset()
+            p._failNote = ""
+            p.memory.data.pop("failed", None)  # walks that failed after the save, or a world the save puts back
+            p.memory.data.pop("fight_start", None)  # the fight before the save: setdefault would keep it into the next one
+            p.memory.data.pop("last_heal", None)  # may be a heal after the save
+            p._nurseHeals = None  # the save's count differs: a rise from it is no heal
+            p._pendingMove = p._pendingForget = None
+            p._clearPursuit()  # an unfinished goto from after the save
+            p.nav.loaded()
+            p.maps.loaded()
+            done = []
+            try:
+                savedAt = datetime.fromtimestamp((self.states / f"{name}.ss0").stat().st_mtime)
+            except OSError as exc:
+                savedAt = None
+                done.append(f"log and notes left as they are ({exc})")
+            if savedAt is not None:
+                done.append(self.cutLog(savedAt))
+                done.append(self.cutNotes(savedAt))
+                done.append(self.cutLosses(savedAt))
+                done.append(self.milestones.cut(savedAt))
+            synced = self.rebuildProgress()  # after the turn counter: sync stamps completed objectives with it
+            try:
+                p.memory.save()
+                if not synced:  # let the next turn's sync catch up
+                    p.memory.data["fresh"] = True
+            except OSError as exc:
+                done.append(f"memory not saved ({exc})")
+            print(f"load {name}: " + "; ".join(done))
+            self.notice = (f"GAME LOADED FROM SAVE {name}: the game was put back to an earlier moment. "
+                           "Your recent moves no longer apply; look at where you are now.")
 
     def cutLog(self, savedAt: datetime) -> str:
         """Move log lines from after the save to a side file; the turn counter becomes the last kept turn."""
@@ -258,9 +332,11 @@ class Runner(player_ai.Watcher):
 
     def cutNotes(self, savedAt: datetime) -> str:
         notes = self.player.memory.data.get("notes") or []
-        later = [n for n in notes if after(n, savedAt)[0]]
-        self.player.memory.data["notes"] = [n for n in notes if n not in later]
-        return f"{len(later)} later notes dropped"
+        # A person's notes are kept whatever their time: the model cannot undo them by loading.
+        keep = [n for n in notes if n.get("by") == "user" or not after(n, savedAt)[0]]
+        dropped = len(notes) - len(keep)
+        self.player.memory.data["notes"] = keep
+        return f"{dropped} later notes dropped"
 
     def cutLosses(self, savedAt: datetime) -> str:
         """Drop the trainers whose last loss was after the save: the loaded game never had it.
@@ -329,10 +405,25 @@ def handlerFor(runner: Runner):
         def do_GET(self):
             if self.path == "/status":
                 return self._send(200, runner.status())
+            if self.path == "/notes":
+                return self._send(200, runner.notesPayload())
             self._send(404, {"error": "not found"})
 
         def do_POST(self):
             inbox = runner.inbox
+            if self.path.startswith("/notes/"):
+                change = self.path[len("/notes/"):]
+                if change not in ("add", "edit", "drop"):
+                    return self._send(404, {"error": "not found"})
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                    body = json.loads(self.rfile.read(length) or b"{}")
+                except (ValueError, AttributeError):
+                    return self._send(400, {"error": "body must be JSON"})
+                if not isinstance(body, dict):
+                    return self._send(400, {"error": "body must be a JSON object"})
+                reply = runner.queueNote(change, body)
+                return self._send(400 if reply.get("state") == "error" else 200, reply)
             if self.path in ("/request", "/loaded"):
                 key = "text" if self.path == "/request" else "name"
                 try:

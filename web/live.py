@@ -5,6 +5,7 @@ The page fetches one PNG at a time: Safari shows a broken image for an MJPEG str
 
 import contextlib
 import html
+import importlib
 import json
 import os
 import re
@@ -20,11 +21,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness" / "mGBA"))
-from conftest import emulatorLock  # the lock tests take while their own game is loaded
+import notes as notebook
 from mgba_client import MGBAClient
 
+emulatorLock = importlib.import_module("conftest").emulatorLock  # the lock tests take while their own game is loaded
+
 PORT = 8090
+NOTE_LIMIT = 6  # player_ai.Config.noteLimit: how many notes the report shows now
 # mGBA draws at exactly 3x, so every third pixel is the game's own; the page scales it back up with image-rendering: pixelated.
 # PNG, since JPEG smears pixel art's hard edges and the browser magnifies the smear 3x. 240x160 PNG: about 5 KiB a frame.
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error",
@@ -81,9 +86,12 @@ def parsedTurns() -> list:
     turns = []
     for line in lines:
         try:
-            turns.append(json.loads(line))
+            entry = json.loads(line)
         except json.JSONDecodeError:
-            pass
+            continue
+        if isinstance(entry, dict) and entry.get("kind") == "note-change":
+            continue  # note writes are not turns: a blank card would appear for each
+        turns.append(entry)
     return turns
 
 
@@ -122,6 +130,12 @@ def memories():
         return json.loads(MEMORIES.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
         return None
+
+
+def dashNotes() -> dict:
+    """The notes from memories.json with the report's current window marked."""
+    entries = (memories() or {}).get("notes") or []
+    return {"notes": notebook.listing(entries, NOTE_LIMIT)}
 
 
 def capture():
@@ -330,6 +344,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(200, {"report": report})
         elif path == "/memories":
             self.send(200, "application/json", json.dumps(memories()).encode())
+        elif path == "/notes":
+            self.json(200, dashNotes())
         elif path == "/status":
             self.forward("GET", "/status")
         elif path == "/favicon.svg":
@@ -422,8 +438,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if self.path in ("/pause", "/resume", "/clear"):
-            return self.forward("POST", self.path)
+        if self.path in ("/pause", "/resume", "/clear", "/notes/add", "/notes/edit", "/notes/drop"):
+            return self.forward("POST", self.path, raw)
         if self.path == "/control" or self.path.startswith("/games/"):
             return self.gamePost(raw)
         if self.path not in ("/request", "/press"):

@@ -188,11 +188,17 @@
                 <div class="inst-head">MEMORY<button class="ghost-btn" id="btnMemoryClose" type="button">CLOSE</button>
                 </div>
                 <div class="memory-tabs">
-                    <button class="mem-tab active" id="tabNotes" type="button">NOTES<span id="noteCount">0</span></button>
-                    <button class="mem-tab" id="tabDone" type="button">OBJECTIVES DONE<span id="doneCount">0</span></button>
+                    <button class="mem-tab active" id="tabNotes" type="button">NOTES <span id="noteCount">0</span></button>
+                    <button class="mem-tab" id="tabDone" type="button">OBJECTIVES DONE <span id="doneCount">0</span></button>
                 </div>
                 <div class="memory-view" id="viewNotes">
-                    <ul class="memory-list" id="notesList"><li class="mem-empty">not loaded yet</li></ul>
+                    <form class="note-add" id="noteAddForm">
+                        <input class="request-input" id="noteText" type="text" placeholder="write a note" maxlength="200" autocomplete="off" aria-label="Note text">
+                        <button class="ghost-btn" id="btnNoteAdd" type="submit">ADD</button>
+                    </form>
+                    <div class="note-preview" id="notePreview"></div>
+                    <div class="request-msg" id="noteMsg"></div>
+                    <div class="notes-sections" id="notesGroups"><div class="mem-empty">not loaded yet</div></div>
                 </div>
                 <div class="memory-view hidden" id="viewDone">
                     <ul class="memory-list" id="doneList"><li class="mem-empty">not loaded yet</li></ul>

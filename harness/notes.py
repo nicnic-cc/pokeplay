@@ -5,11 +5,25 @@ model. No code here decides that a note is stale: the facts go beside it and the
 """
 
 import re
+import secrets
 from datetime import datetime
 
 HEADER = "  Notes you wrote earlier:"  # upstream's bare list, which block() replaced
 PLACE_KEYS = {"map", "objective", "goal"}  # what where() can store
 OURS = "  Notes you wrote earlier (when a note is no longer true, drop it with `unnote <words from it>`):"
+
+
+def newId() -> str:
+    """A short id that stays with a note through edits, refreshes and loads."""
+    return secrets.token_hex(4)
+
+
+def listing(entries: list, limit: int) -> list:
+    """Notes for a person, with the report's current window marked; no authorship marker."""
+    first = max(0, len(entries) - max(0, limit))
+    return [{"id": n.get("id"), "text": n.get("text"), "turn": n.get("turn"), "time": n.get("time"),
+             "place": {k: n[k] for k in PLACE_KEYS if k in n}, "visible": i >= first}
+            for i, n in enumerate(entries)]
 
 
 def squash(text: str) -> str:

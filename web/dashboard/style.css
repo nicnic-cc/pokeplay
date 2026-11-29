@@ -358,6 +358,30 @@ body::before {
 .mem-text { font-size: 11px; color: var(--paper); line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
 .mem-meta { font-family: var(--mono); font-size: 10px; color: var(--paper-faint); }
 .mem-empty { font-family: var(--mono); font-size: 11px; color: var(--paper-faint); padding: 4px 0; }
+.note-add { display: flex; gap: 6px; margin-bottom: 4px; }
+.note-add .ghost-btn { flex: none; }
+.note-preview {
+    font-family: var(--mono); font-size: 10px; color: var(--paper-dim); line-height: 1.4;
+    padding-left: 6px; border-left: 1px solid var(--brass); margin: 2px 0 4px; word-break: break-word;
+}
+.note-preview:empty { display: none; }
+.notes-sections { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; }
+.notes-sections .memory-list { max-height: none; overflow: visible; }
+.notes-section .mem-item:last-child { border-bottom: 0; }
+.notes-section-head { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; color: var(--paper-faint); padding: 4px 0 2px; }
+.notes-section.held .notes-section-head { border-top: 1px solid var(--brass); color: var(--brass); margin-top: 4px; padding-top: 6px; }
+.note-meta-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.note-when { font-family: var(--mono); font-size: 10px; color: var(--paper-faint); }
+.note-actions { display: flex; gap: 8px; flex: none; }
+.note-action {
+    background: none; border: 0; padding: 0; color: var(--paper-faint); cursor: pointer;
+    font-family: var(--mono); font-size: 10px; text-transform: none;
+}
+.note-action:hover { color: var(--paper); }
+.note-action.save { color: var(--brass); }
+.note-action:focus-visible { outline: 1px solid var(--sight); outline-offset: 2px; color: var(--paper); }
+.note-edit-row { display: flex; align-items: center; gap: 8px; }
+.note-edit-input { flex: 1; min-width: 0; }
 .request-row { display: flex; gap: 6px; }
 .request-input {
     flex: 1; min-width: 0; padding: 5px 7px; border-radius: var(--r);
