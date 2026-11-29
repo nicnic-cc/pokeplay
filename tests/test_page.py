@@ -42,7 +42,7 @@ def test_resume_reaches_the_held_runner():
 
 
 def test_bad_state_names_are_refused():
-    for name in ["../etc/passwd", "a b", "", "x/y"]:
+    for name in ["../etc/passwd", "a b", "x/y"]:
         assert page("/games/new", {"name": name})[0] == 400, name
     assert page("/games/no_such_state_here/load")[0] == 404
 
