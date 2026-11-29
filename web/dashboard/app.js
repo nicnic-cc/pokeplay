@@ -534,7 +534,6 @@
         fetch(baseURL+'/objectives').then(function(r){return r.json();}).then(function(d){ renderObjectives((d&&d.objectives)||[]); }).catch(function(){});
         fetch(baseURL+'/control').then(function(r){return r.json();}).then(function(d){ renderControl((d&&d.state)||'stopped'); }).catch(function(){});
         fetch(baseURL+'/games/current').then(function(r){return r.json();}).then(function(d){ renderGame((d&&d.active)||null); }).catch(function(){});
-        pollStatus();
     }
 
     // ---- toggles / init ----
@@ -574,6 +573,8 @@
         poll(); pollTimer=setInterval(poll, POLL_MS);
         streamScreen();
         pollTurns(); setInterval(pollTurns, 2000);
+        // The in-flight timer reads /status, so it cannot wait for the turn poll.
+        pollStatus(); setInterval(pollStatus, 1000);
         setInterval(refreshGrid, 2000);
         setStatus(false,'connecting');
     }
