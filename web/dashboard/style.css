@@ -97,6 +97,9 @@ body::before {
 .ctrl-btn.memory { margin-left: 4px; }
 .ctrl-btn.memory:hover { border-color: var(--gold); color: var(--gold); }
 .ctrl-btn.active.memory { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+.ctrl-btn.request { margin-left: 4px; }
+.ctrl-btn.request:hover { border-color: var(--dmg-lit); color: var(--dmg-lit); }
+.ctrl-btn.active.request { background: var(--dmg-mid); color: var(--paper); border-color: var(--dmg-bright); }
 .ctrl-btn:disabled { opacity: .4; cursor: default; }
 .ctrl-state {
     font-family: var(--mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase;
@@ -350,6 +353,24 @@ body::before {
 .mem-text { font-size: 11px; color: var(--paper); line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
 .mem-meta { font-family: var(--mono); font-size: 9px; color: var(--paper-faint); }
 .mem-empty { font-family: var(--mono); font-size: 10px; color: var(--paper-faint); padding: 4px 0; }
+.request-row { display: flex; gap: 6px; }
+.request-input {
+    flex: 1; min-width: 0; padding: 5px 7px; border-radius: var(--r);
+    background: var(--ink); border: 1px solid var(--hair); color: var(--paper);
+    font-family: var(--mono); font-size: 11px;
+}
+.request-input:focus { outline: none; border-color: var(--dmg-lit); }
+.request-input::placeholder { color: var(--paper-faint); }
+.request-row .ghost-btn { flex: none; }
+.request-msg { font-family: var(--mono); font-size: 10px; color: var(--paper-dim); margin-top: 6px; min-height: 13px; }
+.request-msg.err { color: var(--signal); }
+.request-active {
+    display: flex; align-items: baseline; gap: 6px; margin-top: 6px; padding: 6px 7px;
+    border: 1px solid var(--dmg-mid); border-radius: var(--r);
+}
+.request-text { flex: 1; min-width: 0; font-size: 11px; color: var(--paper); line-height: 1.4; overflow-wrap: anywhere; }
+.request-left { font-family: var(--mono); font-size: 9px; color: var(--dmg-bright); white-space: nowrap; }
+.request-clear { margin-top: 6px; }
 .active-game {
     font-family: var(--mono); font-size: 12px; color: var(--paper);
     line-height: 1.4; word-break: break-word;
