@@ -38,7 +38,7 @@
     var CARD_CAP=80, LOOSE_CAP=80;
     var handOpen=false, pressing=false, handTab='pad', lastPaused=null;
     var memoryOpen=false, memoryTab='notes', memoryTimer=null, MEMORY_POLL_MS=5000, MEMORY_CAP=100;
-    var notesShown=[], noteEditingId=null;
+    var notesShown=[], noteEditingId=null, liveTurn=0, liveMap='', liveGoal='';
     var requestOpen=false, requestSending=false;
     var modalAction=null;
     var HAND_LABEL={up:'▲',down:'▼',left:'◀',right:'▶',a:'A',b:'B',start:'START',select:'SELECT'};
@@ -83,6 +83,8 @@
         fetch(baseURL+'/status',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
         .then(function(s){
             renderStuck(s); renderPending(s); renderRequestLine(s);
+            if(s&&typeof s.turn==='number') liveTurn=s.turn;
+            if(memoryOpen&&!noteEditingId&&typeof s.turn==='number') renderNotes(notesShown);
             if(lastPaused===true&&s&&s.paused===false) flushHandPresses();
             if(s&&'paused' in s) lastPaused=s.paused;
         }).catch(function(){});
@@ -476,6 +478,8 @@
     function poll(){
         fetch(baseURL+'/state').then(function(r){ if(!r.ok) throw 0; return r.json(); })
         .then(function(s){ setStatus(true);
+            liveMap=(s&&s.map&&s.map.map_name)||liveMap;
+            if(memoryOpen&&!noteEditingId) renderNotePreview();
             var j=JSON.stringify(s); if(j!==lastStateJSON){ lastStateJSON=j; renderStats(s); } refreshGrid(); })
         .catch(function(){ setStatus(false); });
     }
@@ -680,7 +684,7 @@
     }
     function loadMemories(){
         fetch(baseURL+'/memories',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
-        .then(function(mem){ if(memoryOpen) renderMemories(mem); })
+        .then(function(mem){ liveGoal=(mem&&mem.objective_title)||''; if(memoryOpen){ renderMemories(mem); renderNotePreview(); } })
         .catch(function(){
             if(!memoryOpen) return;
             $('doneCount').textContent='0';
@@ -693,29 +697,68 @@
         m.textContent=text||'';
         m.classList.toggle('err', !!isError);
     }
+    function notesEmpty(text){
+        var box=$('notesGroups'); box.innerHTML='';
+        var empty=document.createElement('div'); empty.className='mem-empty'; empty.textContent=text;
+        box.appendChild(empty);
+    }
+    function noteAge(note){
+        if(!liveTurn) return 'turn '+(note.turn!=null?note.turn:'—');
+        var ago=Math.max(liveTurn-Number(note.turn||0),0);
+        return ago===0?'written this turn':'written '+ago+' turn'+(ago===1?'':'s')+' ago';
+    }
+    function noteAction(label, onClick, isSave){
+        var b=document.createElement('button');
+        b.className='note-action'+(isSave?' save':''); b.type='button'; b.textContent=label;
+        b.addEventListener('click', onClick);
+        return b;
+    }
+    function noteSection(label, items, held){
+        if(!items.length) return null;
+        var section=document.createElement('section');
+        section.className='notes-section'+(held?' held':'');
+        var head=document.createElement('div'); head.className='notes-section-head';
+        head.textContent=label+' '+items.length;
+        var ul=document.createElement('ul'); ul.className='memory-list';
+        items.forEach(function(n){ ul.appendChild(noteItem(n)); });
+        section.appendChild(head); section.appendChild(ul);
+        return section;
+    }
+    function renderNotePreview(){
+        var input=$('noteText'), out=$('notePreview');
+        if(!input||!out) return;
+        var text=input.value.trim();
+        if(!text){ out.textContent=''; return; }
+        var facts=['written this turn'];
+        if(liveMap) facts.push('on '+liveMap);
+        if(liveGoal) facts.push('while your goal was "'+liveGoal+'"');
+        out.textContent='- '+text+' ('+facts.join(', ')+')';
+    }
     function renderNotes(list){
         notesShown=list||[];
-        var ul=$('notesList'); ul.innerHTML='';
-        $('noteCount').textContent=notesShown.length;
-        var items=notesShown.slice().reverse().slice(0,MEMORY_CAP);
-        if(!items.length){ memoryEmpty('notesList', 'None yet.'); return; }
-        items.forEach(function(note){ ul.appendChild(noteItem(note)); });
+        var visible=notesShown.filter(function(n){ return n.visible; });
+        var held=notesShown.filter(function(n){ return !n.visible; });
+        $('noteCount').textContent=visible.length+'/'+notesShown.length;
+        $('noteCount').title='in report / all notes';
+        var box=$('notesGroups'); box.innerHTML='';
+        if(!notesShown.length){ notesEmpty('None yet.'); renderNotePreview(); return; }
+        var first=noteSection('IN REPORT', visible.slice().reverse().slice(0,MEMORY_CAP), false);
+        if(first) box.appendChild(first);
+        var second=noteSection('ON HOLD', held.slice().reverse().slice(0,MEMORY_CAP), true);
+        if(second) box.appendChild(second);
+        renderNotePreview();
     }
     function noteItem(note){
         var li=document.createElement('li'); li.className='mem-item note-row';
         var id=note.id;
         if(noteEditingId===id){
-            var row=document.createElement('div'); row.className='note-controls';
+            var row=document.createElement('div'); row.className='note-edit-row';
             var input=document.createElement('input');
             input.className='request-input note-edit-input'; input.type='text'; input.value=note.text||'';
             input.maxLength=200; input.setAttribute('aria-label','Edit note');
-            var save=document.createElement('button'); save.className='ghost-btn'; save.type='button'; save.textContent='SAVE';
-            var cancel=document.createElement('button'); cancel.className='ghost-btn'; cancel.type='button'; cancel.textContent='CANCEL';
+            var save=noteAction('Save', function(){ noteWrite('edit',{id:id,text:input.value},function(){ noteEditingId=null; loadNotes(); }); }, true);
+            var cancel=noteAction('Cancel', function(){ noteEditingId=null; renderNotes(notesShown); });
             row.appendChild(input); row.appendChild(save); row.appendChild(cancel); li.appendChild(row);
-            save.addEventListener('click', function(){
-                noteWrite('edit',{id:id,text:input.value},function(){ noteEditingId=null; loadNotes(); });
-            });
-            cancel.addEventListener('click', function(){ noteEditingId=null; renderNotes(notesShown); });
             input.addEventListener('keydown', function(e){
                 if(e.key==='Enter'){ e.preventDefault(); save.click(); }
                 if(e.key==='Escape'){ e.preventDefault(); cancel.click(); }
@@ -724,24 +767,21 @@
         } else {
             var text=document.createElement('span'); text.className='mem-text'; text.textContent=note.text||'';
             li.appendChild(text);
-            var controls=document.createElement('div'); controls.className='note-controls';
-            var edit=document.createElement('button'); edit.className='ghost-btn'; edit.type='button'; edit.textContent='EDIT';
-            var drop=document.createElement('button'); drop.className='ghost-btn'; drop.type='button'; drop.textContent='DROP';
-            controls.appendChild(edit); controls.appendChild(drop); li.appendChild(controls);
-            edit.addEventListener('click', function(){ noteEditingId=id; setNoteMsg('',false); renderNotes(notesShown); });
-            drop.addEventListener('click', function(){ noteWrite('drop',{id:id},loadNotes); });
+            var line=document.createElement('div'); line.className='note-meta-line';
+            var when=String(note.time||'').slice(11,19);
+            var age=document.createElement('span'); age.className='note-when';
+            age.textContent=noteAge(note)+(when?', '+when:'');
+            var actions=document.createElement('div'); actions.className='note-actions';
+            actions.appendChild(noteAction('Edit', function(){ noteEditingId=id; setNoteMsg('',false); renderNotes(notesShown); }));
+            actions.appendChild(noteAction('Drop', function(){ noteWrite('drop',{id:id},loadNotes); }));
+            line.appendChild(age); line.appendChild(actions); li.appendChild(line);
         }
-        var meta=document.createElement('span'); meta.className='mem-meta';
-        var when=String(note.time||'').slice(11,19);
-        meta.textContent='turn '+(note.turn!=null?note.turn:'—')+(when?', '+when:'')+
-            ' · '+(note.visible?'in report':'outside report');
-        li.appendChild(meta);
         return li;
     }
     function loadNotes(){
         fetch(baseURL+'/notes',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
         .then(function(d){ if(memoryOpen && !noteEditingId) renderNotes((d&&d.notes)||[]); })
-        .catch(function(){ if(memoryOpen && !noteEditingId) memoryEmpty('notesList','no notes yet'); });
+        .catch(function(){ if(memoryOpen && !noteEditingId) notesEmpty('no notes yet'); });
     }
     function noteWrite(path, body, done){
         fetch(baseURL+'/notes/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
@@ -858,8 +898,9 @@
             e.preventDefault();
             var input=$('noteText'), text=input.value.trim();
             if(!text){ setNoteMsg('Write a note first.',true); return; }
-            noteWrite('add',{text:text},function(){ input.value=''; loadNotes(); });
+            noteWrite('add',{text:text},function(){ input.value=''; renderNotePreview(); loadNotes(); });
         });
+        $('noteText').addEventListener('input', renderNotePreview);
         $('tabPad').addEventListener('click', function(){ setHandTab('pad'); });
         $('tabPresses').addEventListener('click', function(){ setHandTab('presses'); });
         renderHandPresses();
