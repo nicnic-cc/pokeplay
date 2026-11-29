@@ -25,6 +25,7 @@
                 <button class="ctrl-btn start" id="btnStart" title="Start / resume autopilot">▶ START</button>
                 <button class="ctrl-btn pause" id="btnPause" title="Pause autopilot">❚❚ PAUSE</button>
                 <button class="ctrl-btn hand" id="btnHand" title="Show hand controls">HAND</button>
+                <button class="ctrl-btn memory" id="btnMemory" title="Show notes and done objectives">MEMORY</button>
                 <button class="ctrl-btn stop" id="btnStop" title="Stop autopilot" style="display:none">■ STOP</button>
                 <span class="ctrl-state" id="ctrlState">stopped</span>
             </div>
@@ -155,6 +156,23 @@
                 <div class="hand-view hidden" id="viewPresses">
                     <div class="press-tally" id="pressTally">no presses yet</div>
                     <ul class="press-list" id="pressList"></ul>
+                </div>
+            </div>
+
+            <!-- Model memory, hidden until the MEMORY button opens it -->
+            <div class="inst memory-inst hidden" id="memoryPanel">
+                <div class="inst-head">MEMORY
+                    <button class="ghost-btn" id="btnMemoryClose" type="button">CLOSE</button>
+                </div>
+                <div class="memory-tabs">
+                    <button class="mem-tab active" id="tabNotes" type="button">NOTES <span id="noteCount">0</span></button>
+                    <button class="mem-tab" id="tabDone" type="button">OBJECTIVES DONE <span id="doneCount">0</span></button>
+                </div>
+                <div class="memory-view" id="viewNotes">
+                    <ul class="memory-list" id="notesList"><li class="mem-empty">not loaded yet</li></ul>
+                </div>
+                <div class="memory-view hidden" id="viewDone">
+                    <ul class="memory-list" id="doneList"><li class="mem-empty">not loaded yet</li></ul>
                 </div>
             </div>
 
