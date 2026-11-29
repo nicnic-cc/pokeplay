@@ -2114,6 +2114,25 @@ class PlayerAI:
                           re.IGNORECASE | re.MULTILINE)
         return match.group(1).strip().strip("*") if match else ""
 
+    def postTurnGrid(self) -> str:
+        """The screen map after the command, for the dashboard grid; empty when the screen is not the map."""
+        try:
+            client = self.nav.client
+            state = client.game_state()
+            if state.get("in_battle"):
+                return ""
+            ram = self.nav._ramPos(state)
+            if not ram:
+                return ""
+            saveBlock = int.from_bytes(client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
+            live = tiles.readLive(client, saveBlock, self.maps.rom)
+            self.maps.show(self.nav.pf, *self._save, live, tuple(client.peek(saveBlock + DYNAMIC_WARP, 2)))
+            people = npcs.read(client, ram)
+            return tiles.screenMap(ram, {p.tile for p in people if not npcs.isThing(p)},
+                                   things={p.tile for p in people if npcs.isThing(p)})
+        except (MGBAError, ConnectionError, OSError, ValueError, struct.error):
+            return ""
+
     def _log(self, obs, report, reply, entry):
         if not self.cfg.logPath:
             return
@@ -2128,7 +2147,7 @@ class PlayerAI:
             "turn": entry["turn"], "commit": self.commit, "in_battle": obs.inBattle,
             "map": obs.fix["mapName"] if obs.fix else None,
             "tile": list(obs.fix["tile"]) if obs.fix else None,
-            "report": report, "reply": reply,
+            "report": report, "reply": reply, "grid": self.postTurnGrid(),
             "action": entry["action"], "result": entry["result"],
             "asks": asks, "reasks": max(len(asks) - 1, 0),
         }
