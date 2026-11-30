@@ -1038,11 +1038,6 @@ def renderObjective(book: ObjectiveBook, memory: Memory, turn: int,
         if objective.hint:
             lines.append(f"  Hint: {objective.hint}")
         lines.append(f"  This is done when: {objective.completionText()}")
-        spent = memory.turnsOnObjective(turn)
-        if spent >= 10:
-            lines.append(f"  You have been on this objective for {spent} turns. "
-                         f"If what you are doing is not working, try something "
-                         f"different.")
         nxt = book.at(memory.index + 1)
         if nxt:
             lines.append(f"  After this: {nxt.title}")
