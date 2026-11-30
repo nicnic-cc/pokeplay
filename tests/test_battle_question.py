@@ -20,3 +20,13 @@ def test_a_yes_no_is_up_only_with_its_cursor_drawn(state, open_):
     loadState(ai, state)
     assert battle_ram.yesNoWaiting(ai.client) is open_
     assert battle_ram.battleChoice(ai.client)["open"] is open_
+
+
+def test_a_learn_prompt_names_the_mon_that_leveled():
+    """A bench Pokemon can level and evolve while another is out (live turn 50894)."""
+    ai = newPlayer()
+    loadState(ai, "learn_gust_question")
+    obs = ai.observe()
+    assert obs.learn is not None
+    assert obs.learn.nickname == "VENOMOTH"
+    assert "VENOMOTH (VENOMOTH" in obs.learnBlock
