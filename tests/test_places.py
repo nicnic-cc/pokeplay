@@ -24,7 +24,6 @@ sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking")]
 import player_ai
 import rommaps
 from pathfinder import RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, Pathfinder
-from tiles import SEEN_DOWN, SEEN_UP, SEEN_X
 
 REFUSAL = [{**e, "refused": (e["refused"][0], tuple(e["refused"][1]), e["refused"][2])}
            if "refused" in e else e
@@ -386,10 +385,9 @@ def _groundFound(planner, history):
     """PLACES from (43,41) with only the three north tiles left unwalked."""
     name, tile = "1-109-ThreeIsland_BerryForest", (43, 41)
     caps = set()
-    near = {t for t in planner._reachableFrom(name, tile, caps) or ()
-            if abs(t[0] - tile[0]) <= SEEN_X and -SEEN_UP <= t[1] - tile[1] <= SEEN_DOWN}
+    reachable = set(planner._reachableFrom(name, tile, caps) or ())
     walked = defaultdict(set)
-    walked[(1, 109)] = near - {(43, 37), (43, 38), (43, 39)} - {tile}
+    walked[(1, 109)] = reachable - {(43, 37), (43, 38), (43, 39)} - {tile}
     ai = cast(player_ai.PlayerAI, SimpleNamespace(
         nav=SimpleNamespace(pf=planner, walked=walked, inferCapabilities=lambda _s: caps, warpStack=[]),
         maps=SimpleNamespace(maps={name: (1, 109)}, warpTiles=set()),
@@ -428,6 +426,26 @@ def test_openGroundLineReturnsWhenTheLoopPointsElsewhere(planner):
     """Berry Forest turn 49626: a right step was refused while fresh ground lay north."""
     restored = _groundFound(planner, REFUSAL)
     assert any(e["category"] == "ground" and e["name"] == "open ground north, not walked yet" for e in restored)
+
+
+def test_farOpenGroundLineOffersGroundBeyondTheScreen(planner):
+    """Berry Forest turns 50429-50445: no fresh patch on screen left only exits to choose from."""
+    name, tile = "1-109-ThreeIsland_BerryForest", (43, 41)
+    caps = set()
+    reachable = set(planner._reachableFrom(name, tile, caps) or ())
+    far = {(3, 5), (3, 6), (3, 7), (3, 8)}
+    walked = defaultdict(set)
+    walked[(1, 109)] = reachable - far - {tile}
+    ai = cast(player_ai.PlayerAI, SimpleNamespace(
+        nav=SimpleNamespace(pf=planner, walked=walked, inferCapabilities=lambda _s: caps, warpStack=[]),
+        maps=SimpleNamespace(maps={name: (1, 109)}, warpTiles=set()),
+        cfg=player_ai.Config(), history=_walkHistory()))
+    ai._oscillationAlert = lambda: player_ai.PlayerAI._oscillationAlert(ai)
+    found = [{"kind": "exit", "category": player_ai.EXIT_CATEGORY, "name": "Three Island Bond Bridge",
+              "map": "3-48-ThreeIsland_BondBridge", "tile": (0, 0), "found": True, "steps": 5, "interact": False}]
+    player_ai.PlayerAI._addOpenGround(ai, found, {"mapName": name, "tile": tile}, {})
+    assert found[0]["category"] == "ground"
+    assert found[0]["name"] == "open ground northwest, not walked yet"
 
 
 @pytest.mark.parametrize("asked, walks", [
