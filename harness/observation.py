@@ -164,9 +164,11 @@ class Observation:
         if self.routeText:
             blocks.append(self.routeText)
         if self.reviewTurns:
-            blocks.append(f"REVIEW\n  You have been on this objective {self.reviewTurns} turns without entering a map you had "
-                          "not entered before. Do not act this turn. Reply with one `note <text>` command: say what "
-                          "you have tried here, and what you have not tried.")
+            blocks.append(f"REVIEW\n  You have been on this objective {self.reviewTurns} turns without entering a "
+                          "map you had not entered before.\n  Read the notes above first. Reply with one "
+                          "`note <text>` command naming one thing you tried since your last note that those notes "
+                          "do not already say, and one thing you have not tried.\n  Do not repeat a note above. If "
+                          "you cannot name anything new, act normally instead.")
         if not self.inBattle:
             blocks.append(self.lossBlock)
         # Before anything else about the world: if a box or a keyboard is up,
