@@ -86,6 +86,10 @@ CURSOR_ROWS = 5
 # NPC said - so this is the only way to read what a battle is asking.
 BATTLE_TEXT = 0x0202298C
 BATTLE_TEXT_LEN = 96
+# The level-up page puts the learner's nickname here: the question stage does not
+# name it, and the active battler can be a different party member.
+BATTLE_TEXT_BUFF1 = 0x02022AB8
+BATTLE_TEXT_BUFF_LEN = 0x10
 
 # The battle text printer's next character, a pointer into BATTLE_TEXT: a long
 # message (a blackout) turns pages with its buffer unchanged, so only this says
@@ -376,7 +380,7 @@ def pendingLearn(book: MoveBook, client: MGBAClient, screen: dict,
     if offered is None:
         return None
 
-    mon = _activeMon(state)
+    mon = _learningMon(client, state)
     if mon is None:
         return None
     known = list(mon.get("moves") or [])
@@ -430,19 +434,29 @@ def pendingLearn(book: MoveBook, client: MGBAClient, screen: dict,
     )
 
 
-def _activeMon(state: dict) -> dict | None:
-    """The Pokemon the prompt is about.
+def _learningMon(client: MGBAClient, state: dict) -> dict | None:
+    """The Pokemon the prompt is about, by the nickname the level-up page left in
+    battle text. A bench Pokemon given EXP can level and evolve there while a
+    different Pokemon is out.
 
-    In a battle that is whoever is out, which is where almost every level-up
-    happens. Out of battle - a Rare Candy - the game does not tell us directly,
-    and the party's first healthy member is the wrong guess often enough to be
-    worse than nothing, so that case is left to the model.
+    Out of battle - a Rare Candy - the game does not tell us directly, and the
+    party's first healthy member is the wrong guess often enough to be worse
+    than nothing, so that case is left to the model.
     """
     battle = state.get("battle") or {}
     active = battle.get("player_active") or {}
-    if active.get("species"):
-        return active
-    return None
+    if not active.get("species"):
+        return None
+    try:
+        named = gen3_decode_text(client.peek(BATTLE_TEXT_BUFF1, BATTLE_TEXT_BUFF_LEN)).strip()
+    except (MGBAError, ValueError):
+        named = ""
+    key = _key(named)
+    if key:
+        for mon in state.get("party") or []:
+            if key in (_key(mon.get("nickname", "")), _key(mon.get("species", ""))):
+                return mon
+    return active
 
 
 # --------------------------------------------------------------------------
@@ -576,7 +590,8 @@ def describeMove(move: dict, types: tuple = ()) -> str:
     tags = []
     if move.get("power") and move.get("type") in types:
         tags.append("STAB")
-    word = EFFECT_WORDS.get(move.get("effect"))
+    effect = move.get("effect")
+    word = EFFECT_WORDS.get(effect) if isinstance(effect, int) else None
     if word:
         tags.append(word)
     if move.get("priority"):
