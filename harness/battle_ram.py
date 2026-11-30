@@ -372,7 +372,9 @@ def battleChoice(client) -> dict:
     """A battle's YES/NO: up once the script waits on its box and the page has printed. Its cursor is not sMenu's.
 
     The page outlives its answer: the party menu that YES opens is drawn over the same question."""
-    if battleMenu(client.screen().get("callback2")) != "":
+    # A learn-move YES/NO sits between screens, where battleMenu is None. Only a
+    # named menu (bag, party, summary) covers the question.
+    if battleMenu(client.screen().get("callback2")):
         return {"open": False, "choice": None}
     _, shown = battlePages(client)
     if shown is None or not yesNoWaiting(client) or client.peek(dialog.PRINTER_IDLE, 1)[0]:

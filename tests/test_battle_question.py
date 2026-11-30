@@ -1,5 +1,5 @@
 """A battle's YES/NO is up only while its cursor is drawn, never because a page ends in "?".
-Seen at run turn 46901: a trainer's "Oh, see? We lost. Happy now?" was read as a question and the next command refused.
+Seen at run turn 46901: a trainer's "Oh, see? We lost. Happy now?" was read as a question and the next command refused. Live turns 50894 to 50911: a move-learning question read closed, so `no` looped.
 Live on saved states: deploy/test-box.sh run tests/test_battle_question.py
 """
 
@@ -11,6 +11,7 @@ from one_turn import loadState, newPlayer
 @pytest.mark.parametrize("state, open_", [
     ("battle_use_next_yesno", True),  # "Use next POKéMON?"
     ("grunt_change_question", True),  # a trainer's "change POKéMON?"
+    ("learn_gust_question", True),  # "Delete a move to make room for GUST?"
     ("greg_defeated", False),  # a trainer's defeat line
     ("battle_action_menu", False),
 ])
