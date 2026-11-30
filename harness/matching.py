@@ -212,11 +212,14 @@ def _cutOff(pf, mapName: str, tile: tuple, caps) -> list:
 
 
 def _openGround(pf, mapName: str, tile: tuple, caps, walked: set,
-                avoid: Collection[str] = ()) -> tuple | None:
-    """The far end of the largest fresh patch on screen, skipping patches that head into a loop. The
-    model plays from PLACES, so ground a player would just walk into went untouched on the screen text."""
-    near = {t for t in pf._reachableFrom(mapName, tile, caps) or ()
-            if abs(t[0] - tile[0]) <= tiles.SEEN_X and -tiles.SEEN_UP <= t[1] - tile[1] <= tiles.SEEN_DOWN}
+                avoid: Collection[str] = (), onScreen: bool = True) -> tuple | None:
+    """The far end of the largest fresh patch a walk reaches, skipping patches that head into a loop.
+
+    A far patch comes from the player's own explored tiles. It names no route and no objective place."""
+    reachable = set(pf._reachableFrom(mapName, tile, caps) or ())
+    near = ({t for t in reachable
+             if abs(t[0] - tile[0]) <= tiles.SEEN_X and -tiles.SEEN_UP <= t[1] - tile[1] <= tiles.SEEN_DOWN}
+            if onScreen else reachable)
 
     def end(patch: set) -> tuple:
         return max(sorted(patch), key=lambda t: abs(t[0] - tile[0]) + abs(t[1] - tile[1]))

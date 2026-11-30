@@ -1334,16 +1334,21 @@ class PlayerAI:
         return head + rest[room:] + [e for e in found if not e["found"]]
 
     def _addOpenGround(self, found: list, fix: dict, state: dict) -> None:
-        """One line in found, before _keepOwnExits, for the ground the screen shows and the player has not walked
-        (matching._openGround): added after, it pushed Route 3's last exit off the list. It names a direction and
-        nothing about the objective, as PLACES never points at it."""
+        """One PLACES line for fresh ground, by direction only.
+
+        The on-screen patch goes in by steps. When the screen has none, a patch past it keeps a fair choice."""
         oscillation = self._oscillationAlert()
         alert = loopAlert(self.history, self.cfg, oscillation)
         avoid = loopDirections(self.history, self.cfg, oscillation) if alert else set()
         pf, name, tile = self.nav.pf, fix["mapName"], tuple(fix["tile"])
         caps = self.nav.inferCapabilities(state)
         warps = {(x, y) for n, x, y in self.maps.warpTiles if n == name}  # a step onto one would leave the ground
-        end = _openGround(pf, name, tile, caps, self.nav.walked[self.maps.maps[name]] | warps, avoid)
+        walked = self.nav.walked[self.maps.maps[name]] | warps
+        end = _openGround(pf, name, tile, caps, walked, avoid)
+        far = end is None
+        if far:
+            # A loop with no direction is the local maximum this line exists to get out of.
+            end = _openGround(pf, name, tile, caps, walked, {h for h in avoid if h}, onScreen=False)
         if end is None:
             return
         plan = pf.planToTile(name, tile, name, end, capabilities=caps, warpStack=self.nav.warpStack)
@@ -1352,7 +1357,10 @@ class PlayerAI:
         line = {"kind": "ground", "category": "ground", "name": f"open ground {_heading(tile, end)}, not walked yet",
                 "map": name, "tile": end, "interact": False, "found": True, "steps": pf.surveySteps(plan),
                 "reason": "ok", "own": True}
-        found.insert(next((i for i, e in enumerate(found) if not e["found"] or e["steps"] >= line["steps"]), len(found)), line)
+        if far:
+            found.insert(0, line)
+        else:
+            found.insert(next((i for i, e in enumerate(found) if not e["found"] or e["steps"] >= line["steps"]), len(found)), line)
 
     def _markHint(self, obs: Observation, objective) -> None:
         """A fact under the hint for its maps goto would refuse now: the run asked for one such place 58 times from
