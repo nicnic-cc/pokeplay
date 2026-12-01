@@ -551,6 +551,73 @@ body::before {
 
 .hidden { display: none !important; }
 
+/* ===================== ATLAS ===================== */
+.atlas-modal { z-index: 320; padding: 16px; }
+.atlas-sheet {
+    width: 100%; height: 100%; max-width: 1600px;
+    display: flex; flex-direction: column;
+    background: var(--ink-2); border: 1px solid var(--hair);
+    border-radius: var(--r); overflow: hidden; box-shadow: 0 28px 80px rgba(0, 0, 0, .6);
+}
+.atlas-bar {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 10px 14px; border-bottom: 1px solid var(--hair);
+}
+.atlas-title { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .18em; color: var(--dmg-bright); }
+.atlas-place { font-family: var(--mono); font-size: 11px; color: var(--paper-faint); }
+.atlas-tools { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+.atlas-tools .ghost-btn.active { border-color: var(--dmg-lit); color: var(--dmg-bright); }
+
+.atlas-view { position: relative; flex: 1; min-height: 0; background: var(--ink); overflow: hidden; }
+#atlasSvg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
+#atlasSvg.grabbing { cursor: grabbing; }
+#atlasSvg.no-labels .map-label { display: none; }
+
+/* one palette for the SVG fills and the legend swatches: light ground, dark walls */
+.t-walk { --c: #8f8a70; } .t-wall { --c: #2f2d24; } .t-grass { --c: #5f8f2e; }
+.t-water { --c: #2e6f9e; } .t-cut { --c: #7d8a33; } .t-ledge { --c: #b98a3a; }
+.t-door { --c: #f0c040; } .t-warp { --c: #7fd0e8; } .t-boulder { --c: #a89a7a; }
+.t-rock { --c: #7a6a52; } .t-item { --c: #ff6b4a; } .t-person { --c: #d9a85a; }
+.t-fall { --c: #5fa8d0; } .t-unknown { --c: #10100a; }
+.dot-npc { --c: #f4f0e0; } .dot-trainer { --c: #ff8a6a; } .dot-item { --c: #ff6b4a; }
+.dot-mart { --c: #8fd0e8; } .dot-heal { --c: #b6e04a; } .dot-pc { --c: #c8c0a0; }
+
+.atlas-maps .tile { fill: var(--c, #1b1a15); }
+.atlas-maps .dot { fill: var(--c, #e8e4d6); stroke: rgba(10, 12, 8, .75); stroke-width: .12; }
+.atlas-maps .hit { fill: transparent; stroke: none; pointer-events: all; }
+.group-box { fill: none; stroke: var(--hair); stroke-dasharray: 4 3; }
+.group-label { fill: var(--dmg-lit); font-family: var(--mono); letter-spacing: .1em; pointer-events: none; }
+.map-label {
+    fill: var(--paper); font-family: var(--mono); text-anchor: middle; dominant-baseline: middle;
+    paint-order: stroke; stroke: var(--ink); stroke-linejoin: round; pointer-events: none;
+}
+.atlas-marker { pointer-events: none; }
+.atlas-marker .halo { fill: rgba(232, 163, 61, .32); animation: atlas-pulse 2.2s ease-in-out infinite; }
+.atlas-marker .dot { fill: #e8a33d; stroke: var(--ink); }
+.atlas-marker .core { fill: #fff8e8; }
+@keyframes atlas-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+
+.atlas-tip {
+    position: absolute; z-index: 2; padding: 4px 8px; pointer-events: none;
+    background: var(--ink-2); border: 1px solid var(--brass-deep); border-radius: var(--r);
+    font-family: var(--mono); font-size: 11px; color: var(--paper); white-space: nowrap;
+}
+.atlas-legend {
+    position: absolute; left: 12px; bottom: 12px; z-index: 2;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px;
+    padding: 9px 11px; background: rgba(20, 19, 15, .93);
+    border: 1px solid var(--hair); border-radius: var(--r);
+    font-family: var(--mono); font-size: 11px; color: var(--paper-dim);
+}
+.atlas-legend .leg-title { grid-column: 1 / -1; color: var(--dmg-bright); letter-spacing: .16em; margin-bottom: 2px; }
+.atlas-legend .leg-row { display: flex; align-items: center; gap: 6px; }
+.atlas-legend .sw { width: 11px; height: 11px; border-radius: 2px; background: var(--c, #1b1a15); border: 1px solid rgba(0, 0, 0, .35); }
+.atlas-status {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; font-family: var(--mono); font-size: 12px;
+    color: var(--paper-dim); background: var(--ink);
+}
+
 /* responsive: collapse to single column on narrow screens */
 @media (max-width: 1000px) {
     .layout { grid-template-columns: 1fr; grid-auto-rows: minmax(220px, auto); overflow-y: auto; }

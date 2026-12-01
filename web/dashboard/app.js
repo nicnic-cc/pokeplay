@@ -327,6 +327,276 @@
         modalAction=null;
     }
 
+    // ---- atlas (the outdoor world, drawn from /atlas) ----
+    var atlasOpen=false, atlasData=null, atlasLoad=null, atlasVB=null, atlasMaxW=0, atlasDrag=null;
+    var atlasIndex={}, lastState=null;
+    var ATLAS_PAD=22, ATLAS_TILE_MAX=8;
+    var ATLAS_FILL={
+        '.':'t-walk','#':'t-wall',',':'t-grass','~':'t-water','C':'t-cut','L':'t-ledge',
+        'D':'t-door','W':'t-warp','B':'t-boulder','R':'t-rock','I':'t-item','P':'t-person',
+        'F':'t-fall','?':'t-unknown'
+    };
+    var ATLAS_DOT={npc:'dot-npc',trainer:'dot-trainer',item:'dot-item',mart:'dot-mart',pokemon_center:'dot-heal',pc:'dot-pc'};
+    var ATLAS_LEGEND=[
+        ['t-walk','ground'],['t-wall','wall'],['t-grass','tall grass'],['t-water','water'],
+        ['t-cut','cut tree'],['t-ledge','ledge'],['t-door','door'],['t-warp','stairs / warp'],
+        ['t-boulder','boulder'],['t-rock','smashable rock'],['t-item','item ball'],['t-person','person tile'],
+        ['t-fall','waterfall'],['t-unknown','unknown'],['dot-npc','NPC'],['dot-trainer','trainer'],
+        ['dot-mart','mart'],['dot-heal','Pokémon Center'],['dot-pc','PC']
+    ];
+    function atlasEsc(s){
+        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function atlasLegendHtml(){
+        var out=['<div class="leg-title">LEGEND</div>'];
+        ATLAS_LEGEND.forEach(function(r){
+            out.push('<div class="leg-row"><span class="sw '+r[0]+'"></span>'+atlasEsc(r[1])+'</div>');
+        });
+        return out.join('');
+    }
+    function atlasDrawMap(m){
+        var out=['<g class="map" data-name="'+atlasEsc(m.name)+'" data-map="'+m.bank+':'+m.number+'">'];
+        for(var y=0;y<m.h;y++){
+            var x=0;
+            while(x<m.w){
+                var ch=m.tiles.charAt(y*m.w+x), end=x+1;
+                while(end<m.w&&m.tiles.charAt(y*m.w+end)===ch) end++;
+                out.push('<rect class="tile '+(ATLAS_FILL[ch]||'t-unknown')+'" x="'+(m.x+x)+'" y="'+(m.y+y)+'" width="'+(end-x)+'" height="1"/>');
+                x=end;
+            }
+        }
+        (m.dots||[]).forEach(function(p){
+            out.push('<circle class="dot '+(ATLAS_DOT[p.kind]||'dot-npc')+'" cx="'+(m.x+p.x+0.5)+'" cy="'+(m.y+p.y+0.5)+'" r="0.28"/>');
+        });
+        out.push('<rect class="hit" x="'+m.x+'" y="'+m.y+'" width="'+m.w+'" height="'+m.h+'"/>');
+        out.push('</g>');
+        return out.join('');
+    }
+    function atlasDraw(d){
+        var out=['<g class="atlas-groups">'];
+        d.groups.forEach(function(g){
+            out.push('<rect class="group-box" x="'+g.x+'" y="'+g.y+'" width="'+g.w+'" height="'+g.h+'"/>');
+            out.push('<text class="group-label" x="'+g.x+'" y="'+(g.y-3)+'">'+atlasEsc(g.label)+'</text>');
+        });
+        out.push('</g><g class="atlas-maps">');
+        d.maps.forEach(function(m){ out.push(atlasDrawMap(m)); });
+        out.push('</g><g class="atlas-labels">');
+        d.maps.forEach(function(m){
+            out.push('<text class="map-label" data-map="'+m.bank+':'+m.number+'" x="'+(m.x+m.w/2)+'" y="'+(m.y+m.h/2)+'">'+atlasEsc(m.name)+'</text>');
+        });
+        out.push('</g>');
+        out.push('<g id="atlasMarker" class="atlas-marker"><circle class="halo"/><circle class="dot"/><circle class="core"/></g>');
+        $('atlasSvg').innerHTML=out.join('');
+        $('atlasLegend').innerHTML=atlasLegendHtml();
+        $('atlasLegend').classList.remove('hidden');
+        $('atlasStatus').classList.add('hidden');
+    }
+    function atlasLoadData(){
+        if(atlasData) return Promise.resolve(atlasData);
+        if(atlasLoad) return atlasLoad;
+        atlasLoad=fetch(baseURL+'/atlas',{cache:'no-store'}).then(function(r){
+            if(!r.ok) throw new Error('atlas '+r.status);
+            return r.json();
+        }).then(function(d){
+            if(d.error) throw new Error(d.error);
+            atlasData=d; atlasIndex={};
+            d.maps.forEach(function(m){ atlasIndex[m.bank+':'+m.number]=m; });
+            atlasDraw(d);
+            return d;
+        }).catch(function(e){
+            atlasLoad=null;
+            var s=$('atlasStatus');
+            s.textContent='atlas unavailable: '+e.message;
+            s.classList.remove('hidden');
+            throw e;
+        });
+        return atlasLoad;
+    }
+    function atlasFit(){
+        if(!atlasData) return;
+        var v=$('atlasView'), rw=v.clientWidth, rh=v.clientHeight;
+        if(!rw||!rh) return;
+        var W=atlasData.width+ATLAS_PAD*2, H=atlasData.height+ATLAS_PAD*2, r=rw/rh, w, h;
+        if(W/H>r){ w=W; h=W/r; } else { h=H; w=H*r; }
+        atlasVB={x:atlasData.width/2-w/2, y:atlasData.height/2-h/2, w:w, h:h};
+        atlasMaxW=w;
+        atlasApply();
+    }
+    function atlasApply(){
+        if(!atlasVB||!atlasData) return;
+        var v=$('atlasView'), rw=v.clientWidth, rh=v.clientHeight;
+        if(!rw||!rh) return;
+        atlasVB.h=atlasVB.w*rh/rw;
+        var pad=ATLAS_PAD, minX=-pad, maxX=atlasData.width+pad-atlasVB.w;
+        atlasVB.x=minX>maxX?(atlasData.width-atlasVB.w)/2:Math.min(maxX,Math.max(minX,atlasVB.x));
+        var minY=-pad, maxY=atlasData.height+pad-atlasVB.h;
+        atlasVB.y=minY>maxY?(atlasData.height-atlasVB.h)/2:Math.min(maxY,Math.max(minY,atlasVB.y));
+        $('atlasSvg').setAttribute('viewBox',atlasVB.x+' '+atlasVB.y+' '+atlasVB.w+' '+atlasVB.h);
+        atlasScaleText();
+    }
+    function atlasZoom(factor, clientX, clientY){
+        if(!atlasVB||!atlasData) return;
+        var v=$('atlasView'), r=v.getBoundingClientRect();
+        var px=atlasVB.x+(clientX-r.left)/r.width*atlasVB.w;
+        var py=atlasVB.y+(clientY-r.top)/r.height*atlasVB.h;
+        var maxW=atlasMaxW||atlasVB.w, minW=Math.min(maxW,Math.max(24,r.width/ATLAS_TILE_MAX));
+        var nw=Math.min(maxW,Math.max(minW,atlasVB.w*factor)), nh=nw*r.height/r.width;
+        atlasVB.x=px-(px-atlasVB.x)*(nw/atlasVB.w);
+        atlasVB.y=py-(py-atlasVB.y)*(nh/atlasVB.h);
+        atlasVB.w=nw; atlasVB.h=nh;
+        atlasApply();
+    }
+    function atlasScaleText(){
+        if(!atlasVB) return;
+        var v=$('atlasView'), upp=atlasVB.w/Math.max(1,v.clientWidth);
+        var mapFont=11*upp, groupFont=13*upp, stroke=mapFont*0.16;
+        var labels=document.querySelectorAll('#atlasSvg .map-label'), items=[];
+        for(var i=0;i<labels.length;i++){
+            var el=labels[i], m=atlasIndex[el.getAttribute('data-map')]||null, name=el.textContent||'';
+            var w=name.length*mapFont*0.62, h=mapFont*1.15;
+            items.push({el:el,x:parseFloat(el.getAttribute('x')),y:parseFloat(el.getAttribute('y')),
+                        w:w,h:h,area:m?m.w*m.h:0,route:name.indexOf('Route')===0});
+        }
+        items.sort(function(a,b){ return (a.route?1:0)-(b.route?1:0)||b.area-a.area; });
+        var placed=[];
+        items.forEach(function(it){
+            it.el.setAttribute('font-size',mapFont);
+            it.el.setAttribute('stroke-width',stroke);
+            var bx=it.x-it.w/2, by=it.y-it.h/2;
+            var hit=placed.some(function(p){ return bx<p.x+p.w&&p.x<bx+it.w&&by<p.y+p.h&&p.y<by+it.h; });
+            it.el.style.display=hit?'none':'';
+            if(!hit) placed.push({x:bx,y:by,w:it.w,h:it.h});
+        });
+        var gl=document.querySelectorAll('#atlasSvg .group-label'), gboxes=[], gs=[];
+        for(var j=0;j<gl.length;j++){
+            var gel=gl[j], gd=atlasData.groups[j];
+            gs.push({el:gel,x:parseFloat(gel.getAttribute('x')),y:parseFloat(gel.getAttribute('y')),
+                     w:(gel.textContent||'').length*groupFont*0.64,h:groupFont*1.15,area:gd?gd.w*gd.h:0});
+        }
+        gs.sort(function(a,b){ return b.area-a.area; });
+        gs.forEach(function(it){
+            it.el.setAttribute('font-size',groupFont);
+            var bx=it.x, by=it.y-it.h;
+            var hit=gboxes.some(function(p){ return bx<p.x+p.w&&p.x<bx+it.w&&by<p.y+p.h&&p.y<by+it.h; });
+            it.el.style.display=hit?'none':'';
+            if(!hit) gboxes.push({x:bx,y:by,w:it.w,h:it.h});
+        });
+        atlasMarkerSize();
+    }
+    function atlasMarkerSize(){
+        if(!atlasVB) return;
+        var g=$('atlasMarker'); if(!g) return;
+        var upp=atlasVB.w/Math.max(1,$('atlasView').clientWidth);
+        g.querySelector('.halo').setAttribute('r',14*upp);
+        var dot=g.querySelector('.dot');
+        dot.setAttribute('r',6*upp);
+        dot.setAttribute('stroke-width',1.8*upp);
+        g.querySelector('.core').setAttribute('r',2.2*upp);
+    }
+    function atlasLive(){
+        var map=(lastState&&lastState.map)||{}, pos=(lastState&&lastState.player&&lastState.player.position)||{};
+        var m=(map.bank!=null&&map.number!=null)?atlasIndex[map.bank+':'+map.number]:null;
+        return (m&&pos.x!=null&&pos.y!=null)?{map:m,pos:pos}:null;
+    }
+    function atlasLocate(){
+        if(!atlasData||!atlasVB) return;
+        var live=atlasLive();
+        if(!live){ $('atlasPlace').textContent='the agent is off the outdoor atlas'; return; }
+        var v=$('atlasView'), rw=v.clientWidth, rh=v.clientHeight;
+        if(!rw||!rh) return;
+        var w=Math.min(atlasMaxW||atlasVB.w,Math.max(24,rw/6)), h=w*rh/rw;
+        atlasVB={x:live.map.x+live.pos.x+0.5-w/2,y:live.map.y+live.pos.y+0.5-h/2,w:w,h:h};
+        atlasApply();
+    }
+    function updateAtlasMarker(state){
+        if(!atlasData) return;
+        var g=$('atlasMarker'); if(!g) return;
+        var map=(state&&state.map)||{}, pos=(state&&state.player&&state.player.position)||{};
+        var m=(map.bank!=null&&map.number!=null)?atlasIndex[map.bank+':'+map.number]:null;
+        var place=$('atlasPlace');
+        if(m&&pos.x!=null&&pos.y!=null){
+            g.style.display='';
+            g.setAttribute('transform','translate('+(m.x+pos.x+0.5)+','+(m.y+pos.y+0.5)+')');
+            place.textContent=m.name+' · ('+pos.x+', '+pos.y+')';
+        } else {
+            g.style.display='none';
+            place.textContent=(map.map_name?map.map_name+' · ':'')+'off the outdoor atlas';
+        }
+    }
+    function openAtlas(){
+        atlasOpen=true;
+        $('atlasModal').classList.remove('hidden');
+        setTog();
+        atlasLoadData().then(function(){ atlasFit(); updateAtlasMarker(lastState); }).catch(function(){});
+    }
+    function closeAtlas(){
+        atlasOpen=false;
+        $('atlasModal').classList.add('hidden');
+        $('atlasTip').classList.add('hidden');
+        setTog();
+    }
+    function initAtlas(){
+        var svg=$('atlasSvg'), v=$('atlasView');
+        svg.addEventListener('wheel',function(e){
+            if(!atlasData) return;
+            e.preventDefault();
+            atlasZoom(Math.exp(e.deltaY*0.0015),e.clientX,e.clientY);
+        },{passive:false});
+        svg.addEventListener('pointerdown',function(e){
+            if(!atlasData||e.button!==0) return;
+            $('atlasTip').classList.add('hidden');
+            atlasDrag={x:e.clientX,y:e.clientY,vx:atlasVB.x,vy:atlasVB.y,w:atlasVB.w,h:atlasVB.h};
+            try{svg.setPointerCapture(e.pointerId);}catch(_){}
+            svg.classList.add('grabbing');
+        });
+        svg.addEventListener('pointermove',function(e){
+            if(atlasDrag){
+                var r=v.getBoundingClientRect();
+                atlasVB.x=atlasDrag.vx-(e.clientX-atlasDrag.x)/r.width*atlasDrag.w;
+                atlasVB.y=atlasDrag.vy-(e.clientY-atlasDrag.y)/r.height*atlasDrag.h;
+                atlasApply();
+                return;
+            }
+            var g=e.target.closest?e.target.closest('.map'):null, tip=$('atlasTip');
+            if(g){
+                var key=g.getAttribute('data-map')||'', m=atlasIndex[key];
+                var here=lastState&&lastState.map&&m&&lastState.map.bank===m.bank&&lastState.map.number===m.number;
+                tip.textContent=g.getAttribute('data-name')+(here?' · agent here':'');
+                tip.classList.remove('hidden');
+                var tr=v.getBoundingClientRect();
+                tip.style.left=(e.clientX-tr.left+12)+'px';
+                tip.style.top=(e.clientY-tr.top+12)+'px';
+            } else tip.classList.add('hidden');
+        });
+        function endDrag(e){
+            if(!atlasDrag) return;
+            atlasDrag=null;
+            svg.classList.remove('grabbing');
+            try{svg.releasePointerCapture(e.pointerId);}catch(_){}
+        }
+        svg.addEventListener('pointerup',endDrag);
+        svg.addEventListener('pointercancel',endDrag);
+        svg.addEventListener('pointerleave',function(){ $('atlasTip').classList.add('hidden'); });
+        window.addEventListener('resize',function(){ if(atlasOpen) atlasFit(); });
+        $('atlasClose').addEventListener('click',closeAtlas);
+        $('atlasReset').addEventListener('click',atlasFit);
+        $('atlasLocate').addEventListener('click',atlasLocate);
+        $('atlasZoomIn').addEventListener('click',function(){
+            var r=v.getBoundingClientRect(); atlasZoom(1/1.4,r.left+r.width/2,r.top+r.height/2);
+        });
+        $('atlasZoomOut').addEventListener('click',function(){
+            var r=v.getBoundingClientRect(); atlasZoom(1.4,r.left+r.width/2,r.top+r.height/2);
+        });
+        $('atlasLabels').addEventListener('click',function(){
+            var off=svg.classList.toggle('no-labels');
+            this.classList.toggle('active',!off);
+        });
+        $('atlasLegendBtn').addEventListener('click',function(){
+            var hidden=$('atlasLegend').classList.toggle('hidden');
+            this.classList.toggle('active',!hidden);
+        });
+    }
+
     // ---- game session ----
     function renderGame(active){
         var el=$('activeGame');
@@ -478,7 +748,9 @@
     function poll(){
         fetch(baseURL+'/state').then(function(r){ if(!r.ok) throw 0; return r.json(); })
         .then(function(s){ setStatus(true);
+            lastState=s;
             liveMap=(s&&s.map&&s.map.map_name)||liveMap;
+            if(atlasOpen) updateAtlasMarker(s);
             if(memoryOpen&&!noteEditingId) renderNotePreview();
             var j=JSON.stringify(s); if(j!==lastStateJSON){ lastStateJSON=j; renderStats(s); } refreshGrid(); })
         .catch(function(){ setStatus(false); });
@@ -862,6 +1134,7 @@
     function initToggles(){
         $('togGame').addEventListener('click', function(){ gridMode=false; setTog(); poll(); });
         $('togGrid').addEventListener('click', function(){ gridMode=true; setTog(); refreshGrid(); });
+        $('togMap').addEventListener('click', function(){ if(atlasOpen) closeAtlas(); else openAtlas(); });
         $('btnClearLog').addEventListener('click', function(){
             openModal({title:'Clear the field log?',
                 text:'This view forgets the turns already loaded. New turns keep arriving.',
@@ -908,7 +1181,8 @@
         document.addEventListener('keydown', handKey);
         document.addEventListener('keydown', function(e){
             if(e.key!=='Escape') return;
-            if(!$('actionModal').classList.contains('hidden')) closeModal();
+            if(atlasOpen) closeAtlas();
+            else if(!$('actionModal').classList.contains('hidden')) closeModal();
             else if(!$('reportDrawer').classList.contains('hidden')) closeReport();
             else if(requestOpen) setRequest(false);
             else if(handOpen) setHand(false);
@@ -924,6 +1198,7 @@
     function setTog(){
         $('togGame').classList.toggle('active', !gridMode);
         $('togGrid').classList.toggle('active', gridMode);
+        $('togMap').classList.toggle('active', atlasOpen);
         $('gameScreen').classList.toggle('hidden', gridMode);
         $('gridMap').classList.toggle('hidden', !gridMode);
         if(gridMode) refreshGrid();
@@ -935,6 +1210,7 @@
         fetch(baseURL+'/control').then(function(r){return r.json();}).then(function(d){ renderControl((d&&d.state)||'stopped'); }).catch(function(){});
         fetch(baseURL+'/games/current').then(function(r){return r.json();}).then(function(d){ renderGame((d&&d.active)||null); }).catch(function(){});
         initToggles();
+        initAtlas();
         poll(); pollTimer=setInterval(poll, POLL_MS);
         streamScreen();
         pollTurns(); setInterval(pollTurns, 2000);
