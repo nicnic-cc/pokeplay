@@ -768,6 +768,7 @@ class Memory:
         # else on a new save, where another trainer's move list means nothing.
         "pp_seen": {},
         "completed": [], "notes": [], "updated": None,
+        "met_wild": {},
     }
 
     @classmethod

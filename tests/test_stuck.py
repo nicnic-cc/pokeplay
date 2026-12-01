@@ -19,8 +19,39 @@ ROOT = Path(__file__).parent.parent
 HARNESS = ROOT / "harness"
 for p in (HARNESS, HARNESS / "locationTracking"):
     sys.path.insert(0, str(p))
+from typing import Any, cast
+
 import objectives
+import observation
 import player_ai
+
+
+def test_wild_levels_too_low():
+    assert observation.wildLevelsTooLow(50, [[20, 24], [30, 34]]) is True
+    assert observation.wildLevelsTooLow(25, [[20, 24], [30, 34]]) is False
+    assert observation.wildLevelsTooLow(50, []) is False
+    assert observation.wildLevelsTooLow(50, [[None, None]]) is False
+
+
+def test_setpursuit_all_caught_no_crash():
+    fake = SimpleNamespace()
+    fake.pursuit = "stale"
+    fake.memory = SimpleNamespace(data={"objective_id": "catch-30", "pursuit": None})
+    fake.memory.save = lambda: None
+    fake.actions = SimpleNamespace(lastTarget="train", lastStatus="encountered",
+                                   observation=SimpleNamespace(wildHere=([("PIDGEY", True, (2, 3)),
+                                                                         ("RATTATA", True, (2, 4))], 0)))
+    fake.cfg = SimpleNamespace(pursuitTimeout=60)
+    fake.turn = 1
+    fake._clearPursuit = lambda: setattr(fake, "pursuit", None)
+    fake._savePursuit = lambda: None
+    player_ai.PlayerAI._setPursuit(cast(Any, fake), "train", [], "", {})
+    assert fake.pursuit is None
+
+
+def test_owned_foe_safari_returns_empty():
+    obs = SimpleNamespace(safariBattle=True, foeOwned=False, foeSpecies="Pidgey", trainerBattle=False, balls=0)
+    assert observation.Observation._ownedFoe(cast(Any, obs)) == ""
 
 STATE = {"player": {"map_bank": 3, "map_number": 19, "x": 14, "y": 32}}
 STUCK = "go to Viridian City: stuck after 4 step(s) - blocked 4x heading {} from 3-19-Route1 (14, 32)"
