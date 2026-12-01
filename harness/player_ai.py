@@ -311,6 +311,7 @@ from observation import (
     MENU_ESCAPE_TURNS,
     NOT_BEEN,  # noqa: F401
     Observation,
+    worthABall,
 )
 from offmap import INTRO_RAM, ramOf
 from pathfinder import BLOCKED, RETURN_TARGET
@@ -1426,8 +1427,11 @@ class PlayerAI:
         except (MGBAError, ConnectionError, struct.error):
             return {}, {}
         obs.dexCounts = (kantoCount(owned), kantoCount(seen))
-        here = dict.fromkeys(e["id"] for e in self.nav.pf.encountersOn(obs.fix["mapName"] if obs.fix else ""))
-        obs.wildHere = ([(seen[sid], sid in owned) for sid in here if sid in seen], sum(sid not in seen for sid in here))
+        mapName = obs.fix["mapName"] if obs.fix else ""
+        here = dict.fromkeys(e["id"] for e in self.nav.pf.encountersOn(mapName))
+        met = self.memory.data.get("met_wild", {}).get(mapName, {}) if self.memory is not None else {}
+        obs.wildHere = ([(seen[sid], sid in owned, met.get((seen[sid] or "").lower())) for sid in here if sid in seen],
+                         sum(sid not in seen for sid in here))
         return seen, owned
 
     def _catchMap(self, obs: Observation, state: dict, name: str) -> str | None:
@@ -1716,6 +1720,36 @@ class PlayerAI:
             self._clearPursuit()
             return
 
+        # During a dex objective, training where every wild species on the map
+        # is already caught adds nothing to the Pokedex. The walk still runs (it
+        # still finds a fight), but nothing is remembered, so the report stops
+        # urging `train` again. Outside a dex objective, keep the pursuit so
+        # levelling runs still get the reminder.
+        if verb == "train":
+            obs = self.actions.observation
+            fix = getattr(obs, "fix", None) if obs is not None else None
+            nav = getattr(self.actions, "nav", None)
+            caps = frozenset(nav.inferCapabilities(state or {})) if (nav is not None and state is not None and hasattr(nav, "inferCapabilities")) else set()
+            if fix is not None:
+                plan = self.actions.nav.pf.planToTrain(fix["mapName"], tuple(fix["tile"]), capabilities=set(caps), warpStack=self.actions.nav.warpStack)
+                dest = plan.get("target", {}).get("map") if isinstance(plan.get("target"), dict) else None
+                dest = dest or fix["mapName"]
+            else:
+                dest = None
+            if dest is not None:
+                seen = seenSpecies(self.client)
+                owned = ownedSpecies(self.client)
+                here = dict.fromkeys(e["id"] for e in self.actions.nav.pf.encountersOn(dest))
+                named = [(seen[sid], sid in owned) for sid in here if sid in seen]
+                unseen = sum(sid not in seen for sid in here)
+            else:
+                named, unseen = (obs.wildHere if obs is not None else ((), 0))
+                named = [e[:2] if isinstance(e, tuple) else e for e in named]
+            objective = (self.memory.data.get("objective_id") or "") if self.memory else ""
+            if objective.startswith("catch-") and unseen == 0 and named and all(e[1] for e in named):
+                self._clearPursuit()
+                return
+
         # The pacing verbs are the exception to "done means done": their success
         # condition is a battle, not an arrival, so reaching the grass is the
         # start of the job rather than the end of it (see _retirePursuit).
@@ -1854,6 +1888,17 @@ class PlayerAI:
         you, foe = snap.you, snap.foe
         if you is None or foe is None:
             return
+        if (not obs.trainerBattle and obs.fix is not None and foe is not None
+                and getattr(foe, "level", None) is not None and self.memory is not None):
+            mw = self.memory.data.setdefault("met_wild", {})
+            mp = mw.setdefault(obs.fix["mapName"], {})
+            key = (foe.species or "").lower()
+            lvl = int(foe.level)
+            if key in mp:
+                mp[key][0] = min(mp[key][0], lvl)
+                mp[key][1] = max(mp[key][1], lvl)
+            else:
+                mp[key] = [lvl, lvl]
 
         names = move_names(snap.you_raw)
         obs.moveSlots = [(name, i) for i, name in enumerate(names)]
@@ -1869,8 +1914,19 @@ class PlayerAI:
         best = next((r for r in rows if r.is_damaging and r.is_usable), None)
         spent = next((r for r in rows if r.is_damaging and not r.is_usable), None)
         self._foeKey = (foe.species, foe.level)
-        plan = self._openerPlan(state, snap) if best is not None else []
-        if plan:
+        catching = worthABall(obs)
+        if catching:
+            best = min((r for r in rows if r.is_damaging and r.is_usable),
+                       key=lambda r: r.expected, default=None)
+        plan = self._openerPlan(state, snap) if (best is not None and not catching) else []
+        if catching and best is not None:
+            obs.recommendation = (
+                f"CALCULATOR'S PICK: {best.move.name} - lowest expected damage "
+                f"({best.expected:.0f} per turn, {ko_text(best, foe)}, "
+                f"{best.accuracy:.0%} accurate) to weaken the foe without "
+                f"knocking it out, so it stays catchable. You do not have to "
+                f"take this advice, but you need a reason not to.")
+        elif plan:
             obs.recommendation = (
                 f"CALCULATOR'S PICK: {plan[0]} - this foe goes down for the least HP with "
                 f"{', then '.join(plan)}, the plan READINESS rates fights by. You do not have to "

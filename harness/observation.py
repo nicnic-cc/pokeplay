@@ -35,6 +35,22 @@ from move_learn import SUMMARY_CALLBACK
 if TYPE_CHECKING:
     from player_ai import Config
 
+# Guess: a foe more than this many levels below the lead dies in one hit and
+# teaches nothing. Used by the training dissuasion only.
+TRAIN_LEVEL_MARGIN = 5
+
+
+def worthABall(obs) -> bool:
+    return (not getattr(obs, "trainerBattle", False)
+            and not getattr(obs, "safariBattle", False)
+            and not getattr(obs, "foeOwned", True)
+            and getattr(obs, "balls", 0) > 0)
+
+
+def wildLevelsTooLow(lead_level: int, met_ranges) -> bool:
+    levels = [r[1] for r in met_ranges if isinstance(r, (list, tuple)) and len(r) >= 2 and r[1] is not None]
+    return bool(levels) and max(levels) < lead_level - TRAIN_LEVEL_MARGIN
+
 
 # How many characters of an open text box the report quotes: all mgba_server.lua's readDialogText reads.
 DIALOG_TEXT_CAP = 512
@@ -92,7 +108,7 @@ class Observation:
     respawn: str = ""                   # the town a blackout sends you to, from RAM (offmap.respawnAndHeals)
     lastHeal: dict | None = None        # {"turn", "map"} of the last nurse heal: PlayerAI._readHeals
     dexCounts: tuple | None = None      # (caught, seen) in the Kanto Pokedex, None before Oak gives it: PlayerAI._readDex
-    wildHere: tuple = ((), 0)           # ([(seen species, caught)], how many more not seen yet) on this map
+    wildHere: tuple = ((), 0)           # ([(seen species, caught, met range or None)], how many more not seen yet) on this map
     moveSlots: list = field(default_factory=list)   # [(moveName, slotIndex)]
     destinations: list = field(default_factory=list)
     screenshotPath: Path | None = None
@@ -231,10 +247,8 @@ class Observation:
             # menu only a switch: a pick then invites a move that cannot land.
             if self.recommendation and not self.foeFainted and not self.sendOut:
                 blocks.append(self.recommendation)
-            # Deliberately after the calculator's pick, because when the foe is
-            # the one we came to catch the two blocks disagree - the calculator
-            # is advice for winning a fight, and winning this one loses the
-            # Pokemon. The one that has to be believed goes last and says so.
+            # Deliberately after the calculator's pick. In a catch it advises
+            # weakening, but the catch block still has the last word.
             blocks += [self._pursuitBlock(cfg), self._ownedFoe()]
             blocks += self.statusWarnings
             # The party matters in battle too - `switch` is only a real option
@@ -337,8 +351,12 @@ class Observation:
             "  `run` leaves the battle. The foe may run away after any turn."])
 
     def _ownedFoe(self) -> str:
-        if not self.foeOwned:
+        if self.trainerBattle or self.safariBattle:
             return ""
+        if not self.foeOwned:
+            balls = "you have no Poke Balls - buy some at a mart first" if not self.balls else "weaken it first, then `bag poke ball`"
+            return (f"YOU DO NOT HAVE THIS POKEMON YET\n  {self.foeSpecies.upper()} is not in your Pokedex, so a "
+                    f"ball can catch it. {balls}.")
         leave = "`run`, and look for one you do not have" if self.safariBattle else "Win the fight or `run`"
         return (f"YOU ALREADY HAVE A {self.foeSpecies.upper()}\n  The Pokedex marks it caught, and one of each is "
                 f"enough, so a ball thrown at it is refused. {leave}.")
@@ -667,7 +685,19 @@ class Observation:
         lines = [f"POKEDEX: {caught} caught, {seen} seen"]
         named, unseen = self.wildHere
         if named or unseen:
-            wild = [f"{name} (caught)" if have else name for name, have in named]
+            wild = []
+            for entry in named:
+                if len(entry) == 3:
+                    name, have, met = entry
+                else:
+                    name, have, met = entry[0], entry[1], None
+                if isinstance(met, (list, tuple)) and len(met) >= 2:
+                    mn, mx = met[0], met[1]
+                else:
+                    mn, mx = None, None
+                tag = f"Lv{mn}-{mx}" if mn is not None else ""
+                caught = " (caught)" if have else ""
+                wild.append(f"{name} {tag}{caught}".strip())
             if unseen:
                 wild.append(f"{unseen} {'kind' if unseen == 1 else 'kinds'} you have not seen yet")
             lines.append(f"  Wild Pokemon here: {', '.join(wild)}.")
@@ -915,6 +945,10 @@ class Observation:
             return ("YOU CAME OUT HERE TO TRAIN, BUT THIS IS THE SAFARI ZONE\n"
                     f"  {SAFARI_NO_TRAINING} To train, `goto` back through the Safari Zone places to the Safari Zone "
                     "Entrance. Answer YES if the gate asks to leave early, then `train`.")
+        if self.inBattle and worthABall(self):
+            return ("YOU CAME OUT HERE TO TRAIN, BUT THIS FOE IS NEW\n"
+                    "  It is not in your Pokedex yet. Weaken it and `bag poke ball` "
+                    "instead of winning - a win here wastes the catch.")
         if self.inBattle:
             return ("YOU CAME OUT HERE TO TRAIN, AND THIS IS THE FIGHT.\n"
                     "  Win it - the experience is the point, and nothing here "
@@ -923,6 +957,13 @@ class Observation:
             return ("YOU ARE TRAINING IN THE GRASS, AND YOU ARE READY\n"
                     f"  The readiness line at the top of the report says you are ready: stop training and "
                     f"`goto {self.trainGo}`. `heal` first if the party needs it.")
+        party = self.state.get("party") or []
+        lead_level = int((party[0] or {}).get("level") or 0) if party else 0
+        named, _ = self.wildHere
+        met_ranges = [e[2] for e in named if len(e) == 3]
+        if lead_level and wildLevelsTooLow(lead_level, met_ranges):
+            return ("YOU ARE TRAINING IN THE GRASS\n"
+                    "  Foes here are far below your level, so they die in one hit.")
         if p is not None and p.target.split()[:1] == ["team"]:
             return (f"YOU ARE TRAINING THE TEAM IN THE GRASS\n"
                     f"  `{p.command}` again to walk back and find the next wild battle: it puts the next Pokemon under "
@@ -973,11 +1014,13 @@ class Observation:
 
         if not self._foeIsHunted():
             foe = (self.foeSpecies or "this one").upper()
+            leave = ("It is not in your Pokedex yet, so a ball can catch it too. "
+                     if worthABall(self) else
+                     "Beating it and running from it are both fine; save the balls. ")
             return "\n".join([
                 f"THIS IS NOT THE {want} YOU CAME FOR - it is a {foe}.",
-                (f"  Beating it and running from it are both fine; save the balls. "
-                f"Either way the hunt is not over, so `catch {p.target}` again "
-                f"once you are back on the map.")])
+                (f"  {leave}Either way the hunt is not over, so `catch {p.target}` "
+                f"again once you are back on the map.")])
 
         if self.trainerBattle:
             return "\n".join([
@@ -994,11 +1037,18 @@ class Observation:
                 (f"  The hunt is not over. Once you are back on the map, "
                 f"`catch {p.target}` again to find another.")])
 
+        if not worthABall(self):
+            why = ("You have no Poke Balls" if not self.balls
+                   else "You already have this Pokemon, so a ball is refused")
+            tail = " Buy Poke Balls before the next hunt." if not self.balls else ""
+            return "\n".join([
+                f"THIS IS THE {want} YOU CAME FOR, BUT A BALL WILL NOT WORK.",
+                f"  {why}. Win or `run`.{tail}"])
+
         lines = [
             f"THIS IS THE {want} YOU CAME FOR. CATCH IT - DO NOT KNOCK IT OUT.",
             ("  A fainted Pokemon cannot be caught. The CALCULATOR'S PICK above "
-            "is advice for winning a fight, and winning this one is how you "
-            "lose the Pokemon - this is the reason not to take it."),
+            "advises weakening - this is the reason not to take a harder hit."),
             ("  1. Attack with your WEAKEST move until its HP bar is low, and "
             "stop the moment it is. If it is already low, do not attack at all."),
             ("  2. `bag poke ball` to throw one. That one command opens the bag, "
@@ -1007,9 +1057,7 @@ class Observation:
             ("  3. If the ball breaks, throw another. Putting it to sleep or "
             "paralysing it first makes them stick far better."),
         ]
-        lines.append(f"  You are carrying {self.balls} Poke Ball(s)." if self.balls
-                     else "  WARNING: you have no Poke Balls. You cannot catch "
-                          "anything until you buy some, so just win or `run`.")
+        lines.append(f"  You are carrying {self.balls} Poke Ball(s).")
         return "\n".join(lines)
 
     def _throwable(self) -> str:
