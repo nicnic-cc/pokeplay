@@ -573,24 +573,24 @@ body::before {
 #atlasSvg.grabbing { cursor: grabbing; }
 #atlasSvg.no-labels .map-label { display: none; }
 
-/* one palette for the SVG fills and the legend swatches: light ground, dark walls */
-.t-walk { --c: #8f8a70; } .t-wall { --c: #2f2d24; } .t-grass { --c: #5f8f2e; }
-.t-water { --c: #2e6f9e; } .t-cut { --c: #7d8a33; } .t-ledge { --c: #b98a3a; }
-.t-door { --c: #f0c040; } .t-warp { --c: #7fd0e8; } .t-boulder { --c: #a89a7a; }
-.t-rock { --c: #7a6a52; } .t-item { --c: #ff6b4a; } .t-person { --c: #d9a85a; }
-.t-fall { --c: #5fa8d0; } .t-unknown { --c: #10100a; }
+/* the legend swatches and dots; the map art is the ROM's own picture */
 .dot-npc { --c: #f4f0e0; } .dot-trainer { --c: #ff8a6a; } .dot-item { --c: #ff6b4a; }
 .dot-mart { --c: #8fd0e8; } .dot-heal { --c: #b6e04a; } .dot-pc { --c: #c8c0a0; }
 
-.atlas-maps .tile { fill: var(--c, #1b1a15); }
+.atlas-maps image { image-rendering: pixelated; }
+.atlas-edge { pointer-events: none; }
 .atlas-maps .dot { fill: var(--c, #e8e4d6); stroke: rgba(10, 12, 8, .75); stroke-width: .12; }
 .atlas-maps .hit { fill: transparent; stroke: none; pointer-events: all; }
 .group-box { fill: none; stroke: var(--hair); stroke-dasharray: 4 3; }
-.group-label { fill: var(--dmg-lit); font-family: var(--mono); letter-spacing: .1em; pointer-events: none; }
+.group-label {
+    fill: var(--dmg-lit); font-family: var(--mono); letter-spacing: .1em; pointer-events: none;
+    paint-order: stroke; stroke: var(--ink); stroke-linejoin: round;
+}
 .map-label {
-    fill: var(--paper); font-family: var(--mono); text-anchor: middle; dominant-baseline: middle;
+    fill: #fff8e8; font-family: var(--mono); text-anchor: middle; dominant-baseline: middle;
     paint-order: stroke; stroke: var(--ink); stroke-linejoin: round; pointer-events: none;
 }
+.map-label-bg { fill: rgba(11, 13, 7, .78); stroke: none; pointer-events: none; }
 .atlas-marker { pointer-events: none; }
 .atlas-marker .halo { fill: rgba(232, 163, 61, .32); animation: atlas-pulse 2.2s ease-in-out infinite; }
 .atlas-marker .dot { fill: #e8a33d; stroke: var(--ink); }

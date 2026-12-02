@@ -330,18 +330,10 @@
     // ---- atlas (the outdoor world, drawn from /atlas) ----
     var atlasOpen=false, atlasData=null, atlasLoad=null, atlasVB=null, atlasMaxW=0, atlasDrag=null;
     var atlasIndex={}, lastState=null;
-    var ATLAS_PAD=22, ATLAS_TILE_MAX=8;
-    var ATLAS_FILL={
-        '.':'t-walk','#':'t-wall',',':'t-grass','~':'t-water','C':'t-cut','L':'t-ledge',
-        'D':'t-door','W':'t-warp','B':'t-boulder','R':'t-rock','I':'t-item','P':'t-person',
-        'F':'t-fall','?':'t-unknown'
-    };
+    var ATLAS_PAD=22, ATLAS_TILE_MAX=16;  // map units are 16 px of ROM art, so 16 is 1:1
     var ATLAS_DOT={npc:'dot-npc',trainer:'dot-trainer',item:'dot-item',mart:'dot-mart',pokemon_center:'dot-heal',pc:'dot-pc'};
     var ATLAS_LEGEND=[
-        ['t-walk','ground'],['t-wall','wall'],['t-grass','tall grass'],['t-water','water'],
-        ['t-cut','cut tree'],['t-ledge','ledge'],['t-door','door'],['t-warp','stairs / warp'],
-        ['t-boulder','boulder'],['t-rock','smashable rock'],['t-item','item ball'],['t-person','person tile'],
-        ['t-fall','waterfall'],['t-unknown','unknown'],['dot-npc','NPC'],['dot-trainer','trainer'],
+        ['dot-npc','NPC'],['dot-trainer','trainer'],['dot-item','item ball'],
         ['dot-mart','mart'],['dot-heal','Pokémon Center'],['dot-pc','PC']
     ];
     function atlasEsc(s){
@@ -356,15 +348,7 @@
     }
     function atlasDrawMap(m){
         var out=['<g class="map" data-name="'+atlasEsc(m.name)+'" data-map="'+m.bank+':'+m.number+'">'];
-        for(var y=0;y<m.h;y++){
-            var x=0;
-            while(x<m.w){
-                var ch=m.tiles.charAt(y*m.w+x), end=x+1;
-                while(end<m.w&&m.tiles.charAt(y*m.w+end)===ch) end++;
-                out.push('<rect class="tile '+(ATLAS_FILL[ch]||'t-unknown')+'" x="'+(m.x+x)+'" y="'+(m.y+y)+'" width="'+(end-x)+'" height="1"/>');
-                x=end;
-            }
-        }
+        out.push('<image href="'+baseURL+m.img+'" xlink:href="'+baseURL+m.img+'" x="'+m.x+'" y="'+m.y+'" width="'+m.w+'" height="'+m.h+'"/>');
         (m.dots||[]).forEach(function(p){
             out.push('<circle class="dot '+(ATLAS_DOT[p.kind]||'dot-npc')+'" cx="'+(m.x+p.x+0.5)+'" cy="'+(m.y+p.y+0.5)+'" r="0.28"/>');
         });
@@ -373,15 +357,28 @@
         return out.join('');
     }
     function atlasDraw(d){
-        var out=['<g class="atlas-groups">'];
-        d.groups.forEach(function(g){
-            out.push('<rect class="group-box" x="'+g.x+'" y="'+g.y+'" width="'+g.w+'" height="'+g.h+'"/>');
-            out.push('<text class="group-label" x="'+g.x+'" y="'+(g.y-3)+'">'+atlasEsc(g.label)+'</text>');
+        var ext=d.ext||6, out=[], defs=['<defs>'];
+        // each map's own 2x2 border blocks, tiled at the map's pixel size past its edge
+        d.maps.forEach(function(m,mi){
+            defs.push('<pattern id="atlas-border-'+mi+'" patternUnits="userSpaceOnUse" x="'+m.x+'" y="'+m.y+'" width="2" height="2"><image href="'+baseURL+m.border+'" xlink:href="'+baseURL+m.border+'" x="0" y="0" width="2" height="2" preserveAspectRatio="none"/></pattern>');
         });
-        out.push('</g><g class="atlas-maps">');
+        defs.push('</defs>');
+        out.push(defs.join(''));
+        out.push('<g class="atlas-maps"><g class="atlas-edges">');
+        d.maps.forEach(function(m,mi){
+            out.push('<rect class="atlas-edge" x="'+(m.x-ext)+'" y="'+(m.y-ext)+'" width="'+(m.w+2*ext)+'" height="'+(m.h+2*ext)+'" fill="url(#atlas-border-'+mi+')"/>');
+        });
+        out.push('</g>');
         d.maps.forEach(function(m){ out.push(atlasDrawMap(m)); });
+        out.push('</g><g class="atlas-groups">');
+        var boxPad=ext;  // the border band reaches past the maps, so the frame encloses it
+        d.groups.forEach(function(g){
+            out.push('<rect class="group-box" x="'+(g.x-boxPad)+'" y="'+(g.y-boxPad)+'" width="'+(g.w+2*boxPad)+'" height="'+(g.h+2*boxPad)+'"/>');
+            out.push('<text class="group-label" x="'+(g.x-boxPad)+'" y="'+(g.y-boxPad-3)+'">'+atlasEsc(g.label)+'</text>');
+        });
         out.push('</g><g class="atlas-labels">');
         d.maps.forEach(function(m){
+            out.push('<rect class="map-label-bg" display="none" rx="1.2"/>');
             out.push('<text class="map-label" data-map="'+m.bank+':'+m.number+'" x="'+(m.x+m.w/2)+'" y="'+(m.y+m.h/2)+'">'+atlasEsc(m.name)+'</text>');
         });
         out.push('</g>');
@@ -449,7 +446,7 @@
     function atlasScaleText(){
         if(!atlasVB) return;
         var v=$('atlasView'), upp=atlasVB.w/Math.max(1,v.clientWidth);
-        var mapFont=11*upp, groupFont=13*upp, stroke=mapFont*0.16;
+        var mapFont=12*upp, groupFont=13*upp, stroke=mapFont*0.22, pad=mapFont*0.32;
         var labels=document.querySelectorAll('#atlasSvg .map-label'), items=[];
         for(var i=0;i<labels.length;i++){
             var el=labels[i], m=atlasIndex[el.getAttribute('data-map')]||null, name=el.textContent||'';
@@ -465,6 +462,17 @@
             var bx=it.x-it.w/2, by=it.y-it.h/2;
             var hit=placed.some(function(p){ return bx<p.x+p.w&&p.x<bx+it.w&&by<p.y+p.h&&p.y<by+it.h; });
             it.el.style.display=hit?'none':'';
+            var bg=it.el.previousElementSibling;
+            if(bg&&bg.classList.contains('map-label-bg')){
+                bg.style.display=hit?'none':'';
+                if(!hit){
+                    bg.setAttribute('x',bx-pad);
+                    bg.setAttribute('y',by-pad);
+                    bg.setAttribute('width',it.w+2*pad);
+                    bg.setAttribute('height',it.h+2*pad);
+                    bg.setAttribute('rx',pad);
+                }
+            }
             if(!hit) placed.push({x:bx,y:by,w:it.w,h:it.h});
         });
         var gl=document.querySelectorAll('#atlasSvg .group-label'), gboxes=[], gs=[];
@@ -476,6 +484,7 @@
         gs.sort(function(a,b){ return b.area-a.area; });
         gs.forEach(function(it){
             it.el.setAttribute('font-size',groupFont);
+            it.el.setAttribute('stroke-width',groupFont*0.22);
             var bx=it.x, by=it.y-it.h;
             var hit=gboxes.some(function(p){ return bx<p.x+p.w&&p.x<bx+it.w&&by<p.y+p.h&&p.y<by+it.h; });
             it.el.style.display=hit?'none':'';

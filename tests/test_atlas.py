@@ -29,6 +29,7 @@ def test_layout():
         assert m["w"] > 0 and m["h"] > 0
         assert len(m["tiles"]) == m["w"] * m["h"]
         assert m["x"] + m["w"] <= data["width"] and m["y"] + m["h"] <= data["height"]
+        assert m["border"] == f"/atlas/border/{m['bank']}/{m['number']}.png"
     # Sorted by left edge: once a box starts past this one's right edge, the rest do too.
     boxes = sorted((m["x"], m["y"], m["x"] + m["w"], m["y"] + m["h"]) for m in data["maps"])
     for i, a in enumerate(boxes):
@@ -36,3 +37,10 @@ def test_layout():
             if b[0] >= a[2]:
                 break
             assert not (a[1] < b[3] and b[1] < a[3]), f"maps overlap: {a} and {b}"
+
+
+def test_border_is_served_for_atlas_maps_only():
+    data = atlas.build()
+    assert data["ext"] == atlas.EXTEND
+    assert atlas.border(3, 0) is not None
+    assert atlas.border(99, 99) is None

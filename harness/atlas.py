@@ -13,6 +13,7 @@ if str(Path(__file__).resolve().parent / "locationTracking") not in sys.path:
 
 import pathfinder as pf
 import rommaps
+import tileart
 from matching import friendlyMapName
 
 # One character per planner tile type. web/dashboard/app.js names them in the legend.
@@ -25,7 +26,10 @@ CHARS = {
 # The destination map lies one tile past the shared seam, so its origin moves that way too.
 STEP = {"south": (0, 1), "north": (0, -1), "east": (1, 0), "west": (-1, 0)}
 GAP = 32   # tiles between groups, room for each group's label
-SHELF = 800  # tiles per row of groups
+EXTEND = 6  # tiles of border extension around each map: half the old band, which looked chunky
+# One horizontal band: Indigo Plateau is north-west of Kanto, and the islands are visited in this order.
+BAND = ["Indigo Plateau", "Kanto", "One Island", "Two Island", "Three Island", "Five Island",
+        "Six Island", "Seven Island"]
 
 
 def _components(maps: rommaps.RomMaps) -> list[dict[str, tuple[int, int]]]:
@@ -84,20 +88,22 @@ def _dots(data: dict) -> list[dict]:
 
 
 def _shelve(groups: list[dict[str, tuple[int, int]]], maps: rommaps.RomMaps):
-    """Group bounding boxes in rows, each shifted so its top left is its origin."""
-    out = []
-    x = y = shelf = 0
+    """Group bounding boxes in one horizontal band, in BAND order, each group vertically centered."""
+    boxes = []
     for placed in groups:
         left = min(px for px, _ in placed.values())
         top = min(py for _, py in placed.values())
         width = max(px + maps.tileData[name]["widthTiles"] for name, (px, _) in placed.items()) - left
         height = max(py + maps.tileData[name]["heightTiles"] for name, (_, py) in placed.items()) - top
-        if x and x + width > SHELF:
-            x, y, shelf = 0, y + shelf + GAP, 0
+        boxes.append((placed, left, top, width, height, _label(sorted(placed))))
+    boxes.sort(key=lambda b: BAND.index(b[5]) if b[5] in BAND else len(BAND))
+    row = max(b[4] for b in boxes)
+    out, x = [], 0
+    for placed, left, top, width, height, _ in boxes:
+        y = (row - height) // 2
         out.append(({name: (px - left + x, py - top + y) for name, (px, py) in placed.items()},
                     (x, y), width, height))
         x += width + GAP
-        shelf = max(shelf, height)
     return out
 
 
@@ -118,6 +124,22 @@ def build() -> dict:
             px, py = placed[name]
             out_maps.append({"name": friendlyMapName(name), "bank": bank, "number": number, "x": px, "y": py,
                              "w": data["widthTiles"], "h": data["heightTiles"],
+                             "img": f"/atlas/map/{bank}/{number}.png",
+                             "border": f"/atlas/border/{bank}/{number}.png",
                              "tiles": "".join(CHARS.get(tile, "?") for row in data["tiles"] for tile in row),
                              "dots": _dots(data)})
-    return {"width": width, "height": height, "groups": out_groups, "maps": out_maps}
+    return {"width": width, "height": height, "groups": out_groups, "maps": out_maps, "ext": EXTEND}
+
+
+def border(bank: int, number: int) -> bytes | None:
+    """The map's 2x2 border blocks as a PNG, or None when that map is not in the atlas."""
+    if (bank, number) not in {(m["bank"], m["number"]) for m in build()["maps"]}:
+        return None
+    return tileart.border(bank, number)
+
+
+def image(bank: int, number: int) -> bytes | None:
+    """The map's ROM art as a PNG, or None when that map is not in the atlas."""
+    if (bank, number) not in {(m["bank"], m["number"]) for m in build()["maps"]}:
+        return None
+    return tileart.png(bank, number)

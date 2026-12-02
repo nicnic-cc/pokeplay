@@ -49,6 +49,8 @@ SAVESTATE = ("127.0.0.1", 54322)
 MGBA = ("127.0.0.1", 54321)  # upstream's mgba_server.lua takes any number of clients
 BUTTONS = {"up", "down", "left", "right", "a", "b", "start", "select"}
 NAME = re.compile(r"[A-Za-z0-9_-]+")
+ATLAS_MAP = re.compile(r"/atlas/map/(\d+)/(\d+)\.png")  # harness/atlas.py's img field
+ATLAS_BORDER = re.compile(r"/atlas/border/(\d+)/(\d+)\.png")  # its border field
 SETTLE_SECONDS = 120  # a model turn in flight can take this long before a load may touch the emulator
 TURNS = 20
 TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll would grow with the run
@@ -366,6 +368,28 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(200, atlas.build())
             except (OSError, RuntimeError, ValueError) as e:
                 self.json(502, {"error": f"no atlas from the ROM: {e}"})
+        elif (found := ATLAS_BORDER.fullmatch(path)):
+            bank, number = found.group(1), found.group(2)
+            try:
+                art = atlas.border(int(bank), int(number))
+            except (OSError, RuntimeError, ValueError) as e:
+                self.json(502, {"error": f"no map border from the ROM: {e}"})
+            else:
+                if art is None:
+                    self.json(404, {"error": f"no map {bank}-{number} in the atlas"})
+                else:
+                    self.send(200, "image/png", art)
+        elif (found := ATLAS_MAP.fullmatch(path)):
+            bank, number = found.group(1), found.group(2)
+            try:
+                art = atlas.image(int(bank), int(number))
+            except (OSError, RuntimeError, ValueError) as e:
+                self.json(502, {"error": f"no map art from the ROM: {e}"})
+            else:
+                if art is None:
+                    self.json(404, {"error": f"no map {bank}-{number} in the atlas"})
+                else:
+                    self.send(200, "image/png", art)
         elif path == "/control":
             self.json(200, self.control())
         elif path == "/objectives":
