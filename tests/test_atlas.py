@@ -19,6 +19,8 @@ def test_layout():
     data = atlas.build()
     assert len(data["groups"]) == 8
     assert len(data["maps"]) == 60
+    # The legend names only these marks: NPC, mart, center and PC dots stay off the atlas.
+    assert {p["kind"] for m in data["maps"] for p in m["dots"]} == {"trainer", "item"}
     assert sorted(g["label"] for g in data["groups"]) == ["Five Island", "Indigo Plateau", "Kanto", "One Island",
                                                           "Seven Island", "Six Island", "Three Island", "Two Island"]
     seen = set()

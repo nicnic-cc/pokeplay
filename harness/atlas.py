@@ -76,11 +76,13 @@ def _label(names: list[str]) -> str:
 
 
 def _dots(data: dict) -> list[dict]:
-    """People, trainers and item balls, in the map's own tiles."""
+    """Trainers and item balls, in the map's own tiles. Other people and counters stay off the atlas."""
     out = []
     for key, label in data["objects"].items():
+        if data["objectCategories"].get(key) != "trainer":
+            continue
         y, x = map(int, key.split(","))
-        out.append({"x": x, "y": y, "kind": data["objectCategories"].get(key, "npc"), "label": label})
+        out.append({"x": x, "y": y, "kind": "trainer", "label": label})
     for key, label in data["items"].items():
         y, x = map(int, key.split(","))
         out.append({"x": x, "y": y, "kind": "item", "label": label})
