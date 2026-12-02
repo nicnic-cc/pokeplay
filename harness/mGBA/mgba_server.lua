@@ -19,6 +19,10 @@
 --
 -- Memory inspection / address discovery commands:
 --   PEEK|<hex_addr>|<len>            - Hex dump of a memory range
+--   READ|<spec>,<spec>...            - Raw bytes for ranges in one frame: OK|<n>\n then n bytes
+--                                      spec is <addr>:<len> or @<ptr>:<off>:<len>, hex, EWRAM/IWRAM only
+--   PARITY|<spec>,...                - READ blob and legacy GAME_STATE JSON from one frame:
+--                                      OK|<blob_len>|<json_len>\n then the blob, then the JSON
 --   POKE|<hex_addr>|<hexbytes>       - Write bytes into EWRAM/IWRAM, for making test states
 --   FIND|<hex_start>|<len>|<hexpat>  - Search a range for a byte pattern
 --   FINDTEXT|<hex_start>|<len>|<str> - Search for ASCII encoded as Gen3 text
@@ -86,6 +90,8 @@ local SCREENSHOT_DIR = os.getenv("TEMP") or os.getenv("TMP")
 local SCREENSHOT_PATH = SCREENSHOT_DIR .. "/mgba_server_screenshot.png"
 local MAX_RECV_BYTES = 256        -- max bytes per read (commands are short)
 local MAX_PEEK_BYTES = 4096       -- max bytes per PEEK (response is hex, so 2x)
+local MAX_READ_BYTES = 65536      -- max bytes per READ, raw (one snapshot is under 4 KiB)
+local MAX_REQUEST_BYTES = 1024    -- max READ/PARITY spec line; keeps a snapshot one packet-ish
 
 ---------------------------------------------------------------------------
 -- Logging
@@ -1448,6 +1454,84 @@ local function handlePeek(args)
     return "OK|" .. toHexString(emu:readRange(addr, len)) .. "\n"
 end
 
+--- True if [addr, addr+len) sits in EWRAM or IWRAM. READ never sends ROM.
+local function isRamRange(addr, len)
+    if not addr or not len or len <= 0 then return false end
+    local last = addr + len - 1
+    if addr >= EWRAM_START and last < EWRAM_START + EWRAM_SIZE then return true end
+    if addr >= IWRAM_START and last < IWRAM_START + IWRAM_SIZE then return true end
+    return false
+end
+
+--- One spec: <addr>:<len>, or @<ptr>:<off>:<len> (u32 at ptr, then value + off).
+--- Returns the bytes, or nil and a reason.
+local function readSpec(spec)
+    spec = spec:gsub("^%s+", ""):gsub("%s+$", "")
+    if spec:sub(1, 1) == "@" then
+        local ptr, off, len = spec:sub(2):match("^([^:]+):([^:]+):([^:]+)$")
+        if not ptr then return nil, "Bad spec: " .. spec end
+        local ptrAddr, offset, length = parseAddr(ptr), parseAddr(off), parseAddr(len)
+        if not ptrAddr or not offset or not length then return nil, "Bad spec: " .. spec end
+        if not isRamRange(ptrAddr, 4) then return nil, "Pointer not in EWRAM/IWRAM" end
+        local base = emu:read32(ptrAddr)
+        if base == 0 then return nil, "Null pointer in " .. spec end
+        local target = base + offset
+        if not isRamRange(target, length) then return nil, "Range not in EWRAM/IWRAM" end
+        return emu:readRange(target, length)
+    end
+    local addr, len = spec:match("^([^:]+):([^:]+)$")
+    if not addr then return nil, "Bad spec: " .. spec end
+    local start, length = parseAddr(addr), parseAddr(len)
+    if not start or not length then return nil, "Bad spec: " .. spec end
+    if not isRamRange(start, length) then return nil, "Range not in EWRAM/IWRAM" end
+    return emu:readRange(start, length)
+end
+
+--- The READ blob for a spec line, or nil and a reason. Runs inside the caller's frame.
+local function buildRead(specLine)
+    if not specLine or #specLine == 0 then return nil, "Missing specs" end
+    if #specLine > MAX_REQUEST_BYTES then
+        return nil, "Request exceeds max of " .. MAX_REQUEST_BYTES .. " bytes"
+    end
+    if specLine:find("^,") or specLine:find(",$") or specLine:find(",,", 1, true) then
+        return nil, "Empty spec"
+    end
+    local chunks, total = {}, 0
+    for spec in specLine:gmatch("[^,]+") do
+        local data, err = readSpec(spec)
+        if not data then return nil, err end
+        total = total + #data
+        if total > MAX_READ_BYTES then
+            return nil, "Read exceeds max of " .. MAX_READ_BYTES .. " bytes"
+        end
+        chunks[#chunks + 1] = data
+    end
+    return table.concat(chunks)
+end
+
+--- READ|<spec>,... -> OK|<n>\n then n raw bytes. One processCommand gives one frame cut.
+local function handleRead(client, args)
+    local blob, err = buildRead(args[2])
+    if not blob then return "ERR|" .. err .. "\n" end
+    sendToClient(client, "OK|" .. #blob .. "\n")
+    sendToClient(client, blob)
+    return nil
+end
+
+--- PARITY|<spec>,... -> OK|<blob_len>|<json_len>\n then the blob, then legacy GAME_STATE JSON.
+--- Both come from this one call, so they are the same frame. Removed when the migration ends.
+local function handleParity(client, args)
+    local blob, err = buildRead(args[2])
+    if not blob then return "ERR|" .. err .. "\n" end
+    local state = handleGameState()
+    if state:sub(1, 3) ~= "OK|" then return state end
+    local json = state:sub(4):gsub("\n$", "")
+    sendToClient(client, "OK|" .. #blob .. "|" .. #json .. "\n")
+    sendToClient(client, blob)
+    sendToClient(client, json)
+    return nil
+end
+
 --- FIND|<hex_start>|<len>|<hex_pattern> -> OK|<json list of addresses>
 local function handleFind(args)
     local startAddr = parseAddr(args[2])
@@ -1613,6 +1697,10 @@ local function processCommand(client, line)
         return handleFlags(args)
     elseif cmd == "PEEK" then
         return handlePeek(args)
+    elseif cmd == "READ" then
+        return handleRead(client, args)
+    elseif cmd == "PARITY" then
+        return handleParity(client, args)
     elseif cmd == "POKE" then
         return handlePoke(args)
     elseif cmd == "FIND" then
@@ -1723,7 +1811,7 @@ local function startServer()
     log("Listening on port " .. PORT)
     log("Commands: TAP|<button>[|<frames>], SCREENSHOT, GAME_STATE, POSITION,")
     log("          SCREEN, DIALOG, TASKS, PING, FRAME")
-    log("Discovery: PEEK, FIND, FINDTEXT, ENCODE, SET_ADDR, ADDRS")
+    log("Discovery: PEEK, READ, PARITY, FIND, FINDTEXT, ENCODE, SET_ADDR, ADDRS")
     log("Buttons: A, B, START, SELECT, UP, DOWN, LEFT, RIGHT" ..
         (keyMap.L and ", L, R" or ""))
 
