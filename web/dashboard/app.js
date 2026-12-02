@@ -380,7 +380,19 @@
         $('atlasSvg').innerHTML=out.join('');
         $('atlasLegend').innerHTML=atlasLegendHtml(d);
         $('atlasLegend').classList.remove('hidden');
-        $('atlasStatus').classList.add('hidden');
+        atlasWaitForImages();
+    }
+    function atlasWaitForImages(){
+        // The status overlay covers the world until every image has fired load or error: no map-by-map paint.
+        var s=$('atlasStatus'), imgs=$('atlasSvg').querySelectorAll('image'), done=0, total=imgs.length;
+        function tick(){ s.textContent='loading the world… '+done+'/'+total; }
+        function one(){
+            done++; tick();
+            if(done>=total) s.classList.add('hidden');
+        }
+        if(!total){ s.classList.add('hidden'); return; }
+        s.classList.remove('hidden'); tick();
+        imgs.forEach(function(im){ im.addEventListener('load', one); im.addEventListener('error', one); });
     }
     function atlasLoadData(){
         if(atlasData) return Promise.resolve(atlasData);

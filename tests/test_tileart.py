@@ -38,10 +38,10 @@ def test_palettes_are_thirteen(rom):
     assert tuple(palettes[0, 0]) == (0, 0, 0)  # the game forces palette 0's colour 0 black
 
 
-def test_png_is_the_maps_native_size(rom):
-    png = tileart.png(*ROUTE1)
-    assert png[:8] == b"\x89PNG\r\n\x1a\n"
-    image = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+def test_webp_is_the_maps_native_size(rom):
+    art = tileart.webp(*ROUTE1)
+    assert art[:4] == b"RIFF" and art[8:12] == b"WEBP"
+    image = cv2.imdecode(np.frombuffer(art, np.uint8), cv2.IMREAD_COLOR)
     assert image is not None
     assert image.shape[:2] == (640, 384)
     assert len(np.unique(image.reshape(-1, 3), axis=0)) > 1

@@ -126,7 +126,7 @@ def build() -> dict:
             px, py = placed[name]
             out_maps.append({"name": friendlyMapName(name), "bank": bank, "number": number, "x": px, "y": py,
                              "w": data["widthTiles"], "h": data["heightTiles"],
-                             "img": f"/atlas/map/{bank}/{number}.png",
+                             "img": f"/atlas/map/{bank}/{number}.webp",
                              "border": f"/atlas/border/{bank}/{number}.png",
                              "tiles": "".join(CHARS.get(tile, "?") for row in data["tiles"] for tile in row),
                              "dots": _dots(data)})
@@ -144,4 +144,4 @@ def image(bank: int, number: int) -> bytes | None:
     """The map's ROM art as a PNG, or None when that map is not in the atlas."""
     if (bank, number) not in {(m["bank"], m["number"]) for m in build()["maps"]}:
         return None
-    return tileart.png(bank, number)
+    return tileart.webp(bank, number)
