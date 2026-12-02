@@ -54,8 +54,8 @@ class _Client:
     def read_range(self, address, length):
         return bytes(length)
 
-    def flags(self, low, high):
-        return {"set": []}
+    def read(self, specs):
+        return bytes(0x120)  # the flags range, every bit clear
 
 
 def _ram(maps, name, tile):

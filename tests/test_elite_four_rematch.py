@@ -7,7 +7,6 @@ Fake client, no emulator: deploy/test-box.sh run tests/test_elite_four_rematch.p
 
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -23,9 +22,15 @@ BROCK_TRAINER = 1
 
 
 def _nav(*flags: int) -> Navigator:
-    def read(first, last):
-        return {"set": [hex(f) for f in flags if first <= f <= last]}
-    return Navigator(connect=False, client=SimpleNamespace(flags=read))
+    blob = bytearray(0x120)  # the flags range, in bit order
+    for flag in flags:
+        blob[flag // 8] |= 1 << flag % 8
+
+    class _Client:
+        def read(self, specs):
+            return bytes(blob)
+
+    return Navigator(connect=False, client=_Client())
 
 
 def test_a_member_whose_room_flag_is_clear_is_not_standing_beaten():

@@ -241,6 +241,7 @@ class Position:
     x: int
     y: int
     facing: str | None
+    in_battle: bool = False
 
 
 @dataclass(frozen=True)
@@ -738,11 +739,18 @@ def read(client: MGBAClient, addrs: ModuleType = addresses, rom: bytes = b"") ->
 
 
 def position(client: MGBAClient, addrs: ModuleType = addresses) -> Position:
-    """The light read: where the player is and faces, without the rest of a snapshot."""
-    specs = {name: addrs.SNAPSHOT_SPECS[name] for name in ("player", "objects")}
+    """The light read: where the player is and faces, and whether a battle holds the screen."""
+    specs = {name: addrs.SNAPSHOT_SPECS[name] for name in ("player", "objects", "gmain")}
     sections = _sections(client.read(tuple(specs.values())), specs)
     x, y, map_bank, map_number = struct.unpack_from("<HHBB", sections["player"])
-    return Position(map_bank=map_bank, map_number=map_number, x=x, y=y, facing=_facing(sections["objects"]))
+    return Position(map_bank=map_bank, map_number=map_number, x=x, y=y,
+                    facing=_facing(sections["objects"]), in_battle=_screen(sections["gmain"], None).in_battle)
+
+
+def flags(client: MGBAClient, addrs: ModuleType = addresses) -> frozenset[int]:
+    """The set story flags (0x000-0x8FF), from the flags range alone: the light read for polling."""
+    specs = {"flags": addrs.SNAPSHOT_SPECS["flags"]}
+    return _flags(_sections(client.read(tuple(specs.values())), specs))
 
 
 # ---- shadow log -------------------------------------------------------------
