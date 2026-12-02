@@ -4,6 +4,7 @@ The page fetches one PNG at a time: Safari shows a broken image for an MJPEG str
 """
 
 import contextlib
+import hashlib
 import importlib
 import json
 import os
@@ -48,7 +49,7 @@ SAVESTATE = ("127.0.0.1", 54322)
 MGBA = ("127.0.0.1", 54321)  # upstream's mgba_server.lua takes any number of clients
 BUTTONS = {"up", "down", "left", "right", "a", "b", "start", "select"}
 NAME = re.compile(r"[A-Za-z0-9_-]+")
-ATLAS_MAP = re.compile(r"/atlas/map/(\d+)/(\d+)\.png")  # harness/atlas.py's img field
+ATLAS_MAP = re.compile(r"/atlas/map/(\d+)/(\d+)\.webp")  # harness/atlas.py's img field
 ATLAS_BORDER = re.compile(r"/atlas/border/(\d+)/(\d+)\.png")  # its border field
 SETTLE_SECONDS = 120  # a model turn in flight can take this long before a load may touch the emulator
 TURNS = 20
@@ -340,7 +341,7 @@ class Handler(BaseHTTPRequestHandler):
                 if art is None:
                     self.json(404, {"error": f"no map {bank}-{number} in the atlas"})
                 else:
-                    self.send(200, "image/png", art)
+                    self.send(200, "image/png", art, cache=True)
         elif (found := ATLAS_MAP.fullmatch(path)):
             bank, number = found.group(1), found.group(2)
             try:
@@ -351,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
                 if art is None:
                     self.json(404, {"error": f"no map {bank}-{number} in the atlas"})
                 else:
-                    self.send(200, "image/png", art)
+                    self.send(200, "image/webp", art, cache=True)
         elif path == "/control":
             self.json(200, self.control())
         elif path == "/objectives":
@@ -553,11 +554,20 @@ class Handler(BaseHTTPRequestHandler):
     def json(self, code: int, body: dict):
         self.send(code, "application/json", json.dumps(body).encode())
 
-    def send(self, code: int, kind: str, body: bytes):
+    def send(self, code: int, kind: str, body: bytes, cache: bool = False):
+        """Write one response. Art sets cache: the browser keeps it and revalidates it with the ETag."""
+        tag = f'"{hashlib.sha1(body).hexdigest()}"' if cache else None
+        if tag and self.headers.get("If-None-Match") == tag:
+            self.send_response(304)
+            self.send_header("ETag", tag)
+            self.end_headers()
+            return
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-cache" if cache else "no-store")
+        if tag:
+            self.send_header("ETag", tag)
         self.end_headers()
         self.wfile.write(body)
 

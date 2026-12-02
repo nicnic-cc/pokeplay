@@ -130,14 +130,15 @@ _cache: dict[tuple[int, int], bytes] = {}
 _lock = threading.Lock()  # one render of a map at a time: two page requests share the bytes
 
 
-def png(bank: int, number: int) -> bytes:
-    """The map's art as PNG bytes from $ROM, rendered once and kept: the atlas asks for each map when it opens."""
+def webp(bank: int, number: int) -> bytes:
+    """The map's art as lossless WebP bytes from $ROM, rendered once and kept: the atlas asks for each map on open."""
     with _lock:
         if (bank, number) not in _cache:
             image = cv2.cvtColor(render(tiles._rom(), bank, number), cv2.COLOR_RGB2BGR)
-            ok, buf = cv2.imencode(".png", image)
+            # Quality 101 is OpenCV's lossless WebP: the same pixels, about a twentieth of the PNG bytes.
+            ok, buf = cv2.imencode(".webp", image, [cv2.IMWRITE_WEBP_QUALITY, 101])
             if not ok:
-                raise ValueError(f"cv2 could not encode map {bank}-{number} as a PNG")
+                raise ValueError(f"cv2 could not encode map {bank}-{number} as WebP")
             _cache[bank, number] = buf.tobytes()
         return _cache[bank, number]
 
