@@ -368,6 +368,43 @@ class MGBAClient:
             offset += size
         return b"".join(chunks)
 
+    def _recv_exact(self, prefix: bytes, length: int) -> bytes:
+        """Read `length` bytes, starting with what the header read left over."""
+        data = prefix
+        while len(data) < length:
+            chunk = self._require_sock().recv(min(65536, length - len(data)))
+            if not chunk:
+                raise ConnectionError("Server closed connection during transfer")
+            data += chunk
+        return data[:length]
+
+    def read(self, specs) -> bytes:
+        """Read ranges in one frame. Each spec is "<addr>:<len>" or "@<ptr>:<off>:<len>", hex.
+
+        Unlike peek(), the server reads every range in one call, so the bytes
+        are one cut of the game's memory. The blob is the specs' concatenation,
+        in the order asked.
+        """
+        header, remainder = self.send_raw("READ|" + ",".join(specs))
+        if header.startswith("ERR"):
+            raise MGBAError(header.split("|", 1)[-1] if "|" in header else header)
+        parts = header.split("|")
+        if len(parts) != 2 or not parts[1].isdigit():
+            raise MGBAError(f"Unexpected READ response: {header}")
+        return self._recv_exact(remainder, int(parts[1]))
+
+    def parity(self, specs) -> tuple[bytes, dict]:
+        """The READ blob and the legacy GAME_STATE JSON, both from one frame."""
+        header, remainder = self.send_raw("PARITY|" + ",".join(specs))
+        if header.startswith("ERR"):
+            raise MGBAError(header.split("|", 1)[-1] if "|" in header else header)
+        parts = header.split("|")
+        if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
+            raise MGBAError(f"Unexpected PARITY response: {header}")
+        blob_len, json_len = int(parts[1]), int(parts[2])
+        data = self._recv_exact(remainder, blob_len + json_len)
+        return data[:blob_len], json.loads(data[blob_len:blob_len + json_len])
+
     def find(self, start: int, length: int, pattern: bytes) -> list:
         """Search a memory range for a literal byte pattern.
 
