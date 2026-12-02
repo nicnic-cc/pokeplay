@@ -1,0 +1,69 @@
+"""Every RAM address pokeplay reads, and the ranges one GameSnapshot reads in one frame.
+
+A spec is `<addr>:<len>` or `@<ptr>:<off>:<len>`, all hex. Lua only moves bytes; this table says which.
+The player decoder needs `player`, `trainer`, `money`, `security_key`, `flags` and `objects`.
+"""
+
+# Save blocks sit behind DMA pointers, so every read of them goes through the pointer.
+SAVEBLOCK1_PTR = 0x03005008
+SAVEBLOCK2_PTR = 0x0300500C
+
+# Offsets within SaveBlock1 (pokefirered include/global.h).
+SB1_X, SB1_Y = 0x0000, 0x0002
+SB1_MAP_BANK, SB1_MAP_NUMBER = 0x0004, 0x0005
+SB1_MONEY = 0x0290
+SB1_BAG = 0x0310
+SB1_FLAGS = 0x0EE0
+SB1_VARS = 0x1000
+
+# Offsets within SaveBlock2.
+SB2_PLAYER_NAME, SB2_TRAINER_ID = 0x0000, 0x000A
+SB2_SECURITY_KEY = 0x0F20
+
+# Fixed addresses.
+PARTY_COUNT = 0x02024029      # gPlayerPartyCount, live: a mon caught since the last save is missing from SB1's copy
+PARTY = 0x02024284            # six 100-byte party structs
+ENEMY_PARTY = 0x0202402C
+BATTLE_MONS = 0x02023BE4      # four 0x58-byte battle structs
+OBJECT_EVENTS = 0x02036E38    # sixteen 0x24-byte object structs
+OBJECT_SLOT = 0x24
+GMAIN = 0x030030F0
+
+# Sizes: enough for every section a snapshot carries.
+PARTY_BYTES, ENEMY_PARTY_BYTES = 0x258, 0x258
+BATTLE_BYTES, OBJECT_BYTES, GMAIN_BYTES = 0x160, 0x240, 0x440
+BAG_BYTES, FLAGS_BYTES, VARS_BYTES = 0x400, 0x120, 0x200
+
+# Badge flags are 0x820-0x827, in the flag bitfield that starts SB1_FLAGS bytes into SaveBlock1.
+BADGE_FLAG_START = 0x0820
+
+
+def _absolute(addr: int, length: int) -> str:
+    return f"0x{addr:08X}:0x{length:X}"
+
+
+def _indirect(ptr: int, offset: int, length: int) -> str:
+    return f"@{ptr:08X}:0x{offset:X}:0x{length:X}"
+
+
+# The one list of ranges. game.read sends them in this order, and decode splits the blob by it.
+SNAPSHOT_SPECS = {
+    "party_count": _absolute(PARTY_COUNT, 1),
+    "party": _absolute(PARTY, PARTY_BYTES),
+    "enemy_party": _absolute(ENEMY_PARTY, ENEMY_PARTY_BYTES),
+    "battle_mons": _absolute(BATTLE_MONS, BATTLE_BYTES),
+    "objects": _absolute(OBJECT_EVENTS, OBJECT_BYTES),
+    "gmain": _absolute(GMAIN, GMAIN_BYTES),
+    "player": _indirect(SAVEBLOCK1_PTR, SB1_X, SB1_MAP_NUMBER + 1),
+    "money": _indirect(SAVEBLOCK1_PTR, SB1_MONEY, 4),
+    "bag": _indirect(SAVEBLOCK1_PTR, SB1_BAG, BAG_BYTES),
+    "flags": _indirect(SAVEBLOCK1_PTR, SB1_FLAGS, FLAGS_BYTES),
+    "vars": _indirect(SAVEBLOCK1_PTR, SB1_VARS, VARS_BYTES),
+    "trainer": _indirect(SAVEBLOCK2_PTR, SB2_PLAYER_NAME, SB2_TRAINER_ID + 2),
+    "security_key": _indirect(SAVEBLOCK2_PTR, SB2_SECURITY_KEY, 4),
+}
+
+
+def specs() -> tuple[str, ...]:
+    """The spec line one snapshot asks for, in the order decode reads it."""
+    return tuple(SNAPSHOT_SPECS.values())
