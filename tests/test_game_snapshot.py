@@ -1,6 +1,7 @@
-"""Decode the player, party, bag, flags, vars and battle from golden READ blobs, no emulator.
+"""Decode the player, party, bag, flags, vars, battle, screen, dialog and objects from golden READ blobs, no emulator.
 
-Each is compared with what the legacy GAME_STATE reports for the same state.
+Each is compared with what the legacy readers report for the same state: GAME_STATE, FLAGS, readVars, SCREEN,
+DIALOG and the object table.
 Capture or refresh the blobs in a test box: docker exec -w /repo pp-test-1 python3 tests/capture_blobs.py
 Then: deploy/test-box.sh run tests/test_game_snapshot.py
 """
@@ -22,6 +23,8 @@ BLOBS = HERE / "states" / "blobs"
 STATES = sorted(path.stem for path in (HERE / "states").glob("*.ss0"))
 SHORT_FLAGS = json.loads((REPO / "harness" / "flag_ids.json").read_text())["short"]
 PLAYER_FIELDS = ("name", "trainer_id", "money", "badges", "badge_names", "map_bank", "map_number", "x", "y")
+SCREEN_FIELDS = ("callback1", "callback2", "saved_callback", "main_state", "in_battle", "held_keys")
+OBJECT_FIELDS = ("local_id", "x", "y", "facing", "sprite", "active")
 POCKETS = ("items", "key_items", "poke_balls", "tms_hms", "berries")
 STAT_STAGES = ("attack", "defense", "speed", "sp_attack", "sp_defense", "accuracy", "evasion")
 
@@ -47,6 +50,15 @@ def captured(state: str) -> tuple[bytes, dict]:
 def fieldsOf(player: game.Player) -> dict:
     return {name: list(getattr(player, name)) if name == "badge_names" else getattr(player, name)
             for name in PLAYER_FIELDS}
+
+
+def screenOf(screen: game.Screen) -> dict:
+    return {name: list(getattr(screen, name)) if name == "held_keys" else getattr(screen, name)
+            for name in SCREEN_FIELDS}
+
+
+def objectsOf(objects: tuple[game.ObjectEvent, ...]) -> list:
+    return [{name: getattr(o, name) for name in OBJECT_FIELDS} for o in objects if o.active]
 
 
 def statsOf(stats: game.Stats) -> dict:
@@ -170,12 +182,43 @@ def test_battle_matches_the_legacy_state(state, rom):
 
 
 @pytest.mark.noemu
+@pytest.mark.parametrize("state", STATES)
+def test_screen_matches_the_legacy_state(state, rom):
+    blob, legacy = captured(state)
+    snapshot = game.decode(blob, addresses, rom, legacy)
+    assert screenOf(snapshot.screen) == {name: legacy["screen"][name] for name in SCREEN_FIELDS}
+    assert snapshot.screen.task_fingerprint == legacy["screen"]["task_fingerprint"]
+
+
+@pytest.mark.noemu
+@pytest.mark.parametrize("state", STATES)
+def test_dialog_matches_the_legacy_state(state, rom):
+    blob, legacy = captured(state)
+    snapshot = game.decode(blob, addresses, rom, legacy)
+    old = legacy["dialog"]
+    assert snapshot.dialog is not None
+    assert snapshot.dialog.text == old["text"]
+    assert snapshot.dialog.active == old["active"]
+    assert snapshot.dialog.placeholders == old["placeholders"]
+    assert snapshot.dialog.pages == (old["page_breaks"] + old["scrolls"] + 1 if old["active"] else 0)
+
+
+@pytest.mark.noemu
+@pytest.mark.parametrize("state", STATES)
+def test_objects_match_the_legacy_state(state, rom):
+    blob, legacy = captured(state)
+    snapshot = game.decode(blob, addresses, rom, legacy)
+    expected = [{**o, "facing": None if o["facing"] == "?" else o["facing"]} for o in legacy["objects"]]
+    assert objectsOf(snapshot.objects) == expected
+
+
+@pytest.mark.noemu
 def test_snapshot_specs_cover_every_migrated_section():
-    assert {"player", "trainer", "money", "security_key", "flags", "vars", "objects",
-            "party_count", "party", "bag", "enemy_party", "battle_mons", "battle_type_flags",
+    assert {"player", "trainer", "money", "security_key", "flags", "vars", "objects", "gmain", "gtasks",
+            "dialog_text", "party_count", "party", "bag", "enemy_party", "battle_mons", "battle_type_flags",
             "battler_party_indexes", "absent_battlers", "battle_input", "chosen_moves",
             "battle_struct"} <= addresses.SNAPSHOT_SPECS.keys()
-    assert {"player", "party", "bag", "flags", "vars", "battle"} <= game.MIGRATED
+    assert {"player", "party", "bag", "flags", "vars", "battle", "screen", "objects"} <= game.MIGRATED
     lengths = [int(spec.rsplit(":", 1)[1], 16) for spec in addresses.SNAPSHOT_SPECS.values()]
     assert sum(lengths) <= 64 * 1024
     assert len(",".join(addresses.specs())) <= 1024
