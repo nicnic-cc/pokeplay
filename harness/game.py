@@ -1,7 +1,8 @@
 """RAM bytes -> a typed GameSnapshot.
 
 Python owns every game fact; Lua only moves bytes. addresses.py says which ranges, and this module decodes them.
-Player, party and bag are decoded so far. The rest still comes from the legacy GAME_STATE, per MIGRATED.
+Player, party, bag, flags, vars and battle are decoded so far. The rest still comes from the legacy GAME_STATE,
+per MIGRATED.
 """
 
 from __future__ import annotations
@@ -14,13 +15,19 @@ from types import ModuleType
 from typing import Any
 
 import addresses
-from mgba_client import MGBAClient, gen3_decode
+from mgba_client import MGBAClient, MGBAError, gen3_decode
 
-MIGRATED = frozenset({"player", "party", "bag"})   # sections decoded here; each other one stays legacy until its own change
+MIGRATED = frozenset({"player", "party", "bag", "flags", "vars", "battle"})   # sections decoded here; each other one stays legacy until its own change
 BADGE_NAMES = ("Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth")
 FACING_NAMES = {1: "Down", 2: "Up", 3: "Left", 4: "Right"}
 PLAYER_LOCAL_ID = 255
 PARTY_SLOTS = 6
+
+# gBattleMons: 0x58 bytes per battler; our left, foe left, our right, foe right.
+BATTLE_MON_SIZE = 0x58
+STAT_STAGE_NAMES = ("attack", "defense", "speed", "sp_attack", "sp_defense", "accuracy", "evasion")
+BATTLE_TYPE_DOUBLE = 0x01
+INPUT_TAKEN = 3   # gBattleCommunication[battler] at 3 and up: its choice is taken
 
 # ROM table addresses for FireRed v1.0, which every other release shifts by its own offset.
 ROM_BASE = 0x08000000
@@ -117,6 +124,68 @@ class Bag:
 
 
 @dataclass(frozen=True)
+class BattleMove:
+    name: str
+    id: int
+    pp: int
+
+
+@dataclass(frozen=True)
+class StatStages:
+    attack: int
+    defense: int
+    speed: int
+    sp_attack: int
+    sp_defense: int
+    accuracy: int
+    evasion: int
+
+
+@dataclass(frozen=True)
+class BattleMon:
+    """One live battler from gBattleMons: stats and types as the battle has changed them, not the party struct."""
+    species: str
+    species_id: int
+    nickname: str
+    level: int
+    hp: int
+    max_hp: int
+    attack: int
+    defense: int
+    speed: int
+    sp_attack: int
+    sp_defense: int
+    type1: str
+    type2: str
+    ability: str
+    held_item: str
+    status: str
+    stat_stages: StatStages
+    moves: tuple[BattleMove, ...]
+
+
+@dataclass(frozen=True)
+class Battler:
+    """One of the four battler slots a double battle tracks, whether or not a mon stands in it."""
+    battler: int
+    party_index: int
+    absent: bool
+    mon: BattleMon | None = None
+    chosen_move: str | None = None
+    chosen_target: int | None = None
+
+
+@dataclass(frozen=True)
+class Battle:
+    player_active: BattleMon | None
+    enemy_active: BattleMon | None
+    enemy_party: tuple[Pokemon, ...] = ()
+    double: bool = False
+    asking: int | None = None
+    battlers: tuple[Battler, ...] = ()
+
+
+@dataclass(frozen=True)
 class Player:
     name: str
     trainer_id: int
@@ -145,10 +214,10 @@ class GameSnapshot:
     player: Player
     party: tuple[Pokemon, ...] = ()
     bag: Bag = field(default_factory=Bag)
-    # Legacy GAME_STATE values until their own decoders land.
-    flags: Mapping[str, bool] = field(default_factory=dict)
+    flags: frozenset[int] = frozenset()
     vars: Mapping[int, int] = field(default_factory=dict)
-    battle: Mapping[str, Any] | None = None
+    battle: Battle | None = None
+    # Legacy GAME_STATE values until their own decoders land.
     screen: Mapping[str, Any] = field(default_factory=dict)
     objects: tuple[Mapping[str, Any], ...] = ()
     menu: Mapping[str, Any] | None = None
@@ -363,6 +432,98 @@ def _bag(sections: Mapping[str, bytes], names: RomNames) -> Bag:
                   for name, offset, slots in addresses.BAG_POCKETS})
 
 
+def _flags(sections: Mapping[str, bytes]) -> frozenset[int]:
+    """Every set flag id in 0x000-0x8FF, low id in the low bit of each byte."""
+    raw = sections["flags"]
+    return frozenset(i for i in range(min(len(raw) * 8, addresses.FLAG_COUNT))
+                     if raw[i >> 3] >> (i & 7) & 1)
+
+
+def _vars(sections: Mapping[str, bytes]) -> dict[int, int]:
+    """The u16 saved vars, id 0x4000 up, in the order SaveBlock1 keeps them."""
+    return {addresses.VAR_START + i: value
+            for i, (value,) in enumerate(struct.iter_unpack("<H", sections["vars"]))}
+
+
+def _battle_mon(raw: bytes, names: RomNames) -> BattleMon | None:
+    """One live battler; None while the slot has no mon in it."""
+    species_id = struct.unpack_from("<H", raw, 0)[0]
+    if species_id == 0 or species_id > 439:
+        return None
+    moves = []
+    for slot in range(4):
+        move_id = struct.unpack_from("<H", raw, 0x0C + slot * 2)[0]
+        if move_id:
+            moves.append(BattleMove(names.move(move_id), move_id, raw[0x24 + slot]))
+    ability = raw[0x20]
+    return BattleMon(
+        species=names.species(species_id),
+        species_id=species_id,
+        nickname=gen3_decode(raw[0x30:0x3A]),
+        level=raw[0x2A],
+        hp=struct.unpack_from("<H", raw, 0x28)[0],
+        max_hp=struct.unpack_from("<H", raw, 0x2C)[0],
+        attack=struct.unpack_from("<H", raw, 0x02)[0],
+        defense=struct.unpack_from("<H", raw, 0x04)[0],
+        speed=struct.unpack_from("<H", raw, 0x06)[0],
+        sp_attack=struct.unpack_from("<H", raw, 0x08)[0],
+        sp_defense=struct.unpack_from("<H", raw, 0x0A)[0],
+        type1=TYPE_NAMES.get(raw[0x21], "???"),
+        type2=TYPE_NAMES.get(raw[0x22], "???"),
+        ability=ABILITY_NAMES[ability] if ability < len(ABILITY_NAMES) else "Unknown",
+        held_item=names.item(struct.unpack_from("<H", raw, 0x2E)[0]),
+        status=_status(struct.unpack_from("<I", raw, 0x4C)[0]),
+        stat_stages=StatStages(**{name: raw[0x19 + i] - 6
+                                  for i, name in enumerate(STAT_STAGE_NAMES)}),
+        moves=tuple(moves),
+    )
+
+
+def _battler(sections: Mapping[str, bytes], names: RomNames, slot: int, absent: int) -> Battler:
+    taken = slot % 2 == 0 and sections["battle_input"][slot] >= INPUT_TAKEN
+    mon = _battle_mon(sections["battle_mons"][slot * BATTLE_MON_SIZE:(slot + 1) * BATTLE_MON_SIZE], names)
+    chosen = struct.unpack_from("<H", sections["chosen_moves"], slot * 2)[0] if taken else 0
+    return Battler(
+        battler=slot,
+        party_index=struct.unpack_from("<H", sections["battler_party_indexes"], slot * 2)[0],
+        absent=bool(absent >> slot & 1),
+        mon=mon,
+        chosen_move=names.move(chosen) if taken else None,
+        chosen_target=sections["battle_struct"][slot] if taken else None,
+    )
+
+
+def _asked_battler(sections: Mapping[str, bytes], absent: int) -> int:
+    """The battler the game asks for a choice: 0, or 2 once 0's is taken or 0 is gone for good."""
+    if absent >> 2 & 1:
+        return 0
+    if absent >> 0 & 1:
+        return 2
+    if sections["battle_input"][0] >= INPUT_TAKEN and sections["battle_input"][2] < INPUT_TAKEN:
+        return 2
+    return 0
+
+
+def _battle(sections: Mapping[str, bytes], names: RomNames) -> Battle | None:
+    """The battle on now, or None outside one. Enemy party RAM outlives its battle, so in_battle gates it."""
+    gmain = sections["gmain"]
+    if not gmain[addresses.GMAIN_IN_BATTLE] >> addresses.GMAIN_IN_BATTLE_BIT & 1:
+        return None
+    enemy_party = tuple(mon for slot in range(PARTY_SLOTS)
+                        if (mon := _mon(sections["enemy_party"][slot * 100:(slot + 1) * 100], names)))
+    enemy_active = _battle_mon(sections["battle_mons"][BATTLE_MON_SIZE:2 * BATTLE_MON_SIZE], names)
+    if not struct.unpack_from("<I", sections["battle_type_flags"])[0] & BATTLE_TYPE_DOUBLE:
+        player_active = _battle_mon(sections["battle_mons"][:BATTLE_MON_SIZE], names)
+        return Battle(player_active=player_active, enemy_active=enemy_active, enemy_party=enemy_party)
+    absent = sections["absent_battlers"][0]
+    asked = _asked_battler(sections, absent)
+    player_active = _battle_mon(sections["battle_mons"][asked * BATTLE_MON_SIZE:(asked + 1) * BATTLE_MON_SIZE], names)
+    return Battle(player_active=player_active, enemy_active=enemy_active, enemy_party=enemy_party,
+                  double=True, asking=asked,
+                  battlers=tuple(_battler(sections, names, slot, absent)
+                                 for slot in range(addresses.BATTLER_COUNT)))
+
+
 def decode(blob: bytes, addrs: ModuleType = addresses, rom: bytes = b"",
            legacy: Mapping[str, Any] | None = None) -> GameSnapshot:
     """Pure: decode every section in MIGRATED from the blob, and take the others from the legacy GAME_STATE."""
@@ -374,15 +535,30 @@ def decode(blob: bytes, addrs: ModuleType = addresses, rom: bytes = b"",
         player=_player(sections),
         party=_party(sections, names) if "party" in MIGRATED else tuple(old.get("party") or ()),
         bag=_bag(sections, names) if "bag" in MIGRATED else old.get("bag") or Bag(),
-        flags=old.get("flags") or {},
-        battle=old.get("battle"),
+        flags=_flags(sections),
+        vars=_vars(sections),
+        battle=_battle(sections, names),
         screen={"in_battle": bool(old.get("in_battle"))} if old else {},
     )
 
 
+def specs(client: MGBAClient, addrs: ModuleType = addresses) -> tuple[str, ...]:
+    """The spec line for one read. READ refuses a null pointer, so with no gBattleStruct its slot reads the
+    pointer's own bytes instead; the decoder only looks at that slot inside a double battle."""
+    if struct.unpack("<I", client.peek(addrs.BATTLE_STRUCT_PTR, 4))[0]:
+        return addrs.specs()
+    placeholder = f"0x{addrs.BATTLE_STRUCT_PTR:08X}:0x{addrs.BATTLER_COUNT:X}"
+    return tuple(placeholder if name == "battle_struct" else spec
+                 for name, spec in addrs.SNAPSHOT_SPECS.items())
+
+
 def read(client: MGBAClient, addrs: ModuleType = addresses, rom: bytes = b"") -> GameSnapshot:
     """One frame: the blob and the legacy state, so the migrated sections and the rest share one cut."""
-    blob, legacy = client.parity(addrs.specs())
+    try:
+        blob, legacy = client.parity(specs(client, addrs))
+    except MGBAError:
+        # A battle that ended between the pointer peek and the read makes READ refuse gBattleStruct; re-peek.
+        blob, legacy = client.parity(specs(client, addrs))
     return decode(blob, addrs, rom, legacy)
 
 
