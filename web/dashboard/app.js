@@ -333,16 +333,19 @@
     var ATLAS_PAD=22, ATLAS_TILE_MAX=16;  // map units are 16 px of ROM art, so 16 is 1:1
     var ATLAS_DOT={npc:'dot-npc',trainer:'dot-trainer',item:'dot-item',mart:'dot-mart',pokemon_center:'dot-heal',pc:'dot-pc'};
     var ATLAS_LEGEND=[
-        ['dot-npc','NPC'],['dot-trainer','trainer'],['dot-item','item ball'],
-        ['dot-mart','mart'],['dot-heal','Pokémon Center'],['dot-pc','PC']
+        ['npc','NPC'],['trainer','trainer'],['item','item ball'],
+        ['mart','mart'],['pokemon_center','Pokémon Center'],['pc','PC']
     ];
     function atlasEsc(s){
         return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
-    function atlasLegendHtml(){
+    function atlasLegendHtml(d){
+        var kinds={};
+        d.maps.forEach(function(m){ (m.dots||[]).forEach(function(p){ kinds[p.kind]=true; }); });
         var out=['<div class="leg-title">LEGEND</div>'];
         ATLAS_LEGEND.forEach(function(r){
-            out.push('<div class="leg-row"><span class="sw '+r[0]+'"></span>'+atlasEsc(r[1])+'</div>');
+            if(!kinds[r[0]]) return;  // a row for a mark the world does not have reads as a missing mark
+            out.push('<div class="leg-row"><span class="sw '+ATLAS_DOT[r[0]]+'"></span>'+atlasEsc(r[1])+'</div>');
         });
         return out.join('');
     }
@@ -384,7 +387,7 @@
         out.push('</g>');
         out.push('<g id="atlasMarker" class="atlas-marker"><circle class="halo"/><circle class="dot"/><circle class="core"/></g>');
         $('atlasSvg').innerHTML=out.join('');
-        $('atlasLegend').innerHTML=atlasLegendHtml();
+        $('atlasLegend').innerHTML=atlasLegendHtml(d);
         $('atlasLegend').classList.remove('hidden');
         $('atlasStatus').classList.add('hidden');
     }
