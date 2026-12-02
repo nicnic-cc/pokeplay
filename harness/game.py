@@ -1,8 +1,8 @@
 """RAM bytes -> a typed GameSnapshot.
 
 Python owns every game fact; Lua only moves bytes. addresses.py says which ranges, and this module decodes them.
-Player, party, bag, flags, vars and battle are decoded so far. The rest still comes from the legacy GAME_STATE,
-per MIGRATED.
+Player, party, bag, flags, vars, battle, screen, dialog, objects and live tiles decode here. Menu still comes
+from the legacy read, per MIGRATED.
 """
 
 from __future__ import annotations
@@ -15,12 +15,24 @@ from types import ModuleType
 from typing import Any
 
 import addresses
-from mgba_client import MGBAClient, MGBAError, gen3_decode
+import tiles
+from mgba_client import (
+    GEN3_DECODE,
+    GEN3_EXT_CTRL,
+    GEN3_EXT_CTRL_ARGS,
+    GEN3_NEWLINE,
+    GEN3_PAGE_BREAK,
+    GEN3_PLACEHOLDER,
+    GEN3_SCROLL,
+    GEN3_TERMINATOR,
+    MGBAClient,
+    MGBAError,
+    gen3_decode,
+)
 
-MIGRATED = frozenset({"player", "party", "bag", "flags", "vars", "battle"})   # sections decoded here; each other one stays legacy until its own change
+MIGRATED = frozenset({"player", "party", "bag", "flags", "vars", "battle", "screen", "objects"})   # sections decoded here; each other one stays legacy until its own change
 BADGE_NAMES = ("Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth")
 FACING_NAMES = {1: "Down", 2: "Up", 3: "Left", 4: "Right"}
-PLAYER_LOCAL_ID = 255
 PARTY_SLOTS = 6
 
 # gBattleMons: 0x58 bytes per battler; our left, foe left, our right, foe right.
@@ -209,6 +221,46 @@ class Position:
 
 
 @dataclass(frozen=True)
+class Screen:
+    """gMain's callbacks and keys, plus the active-task fingerprint that names the UI overlay."""
+    callback1: str = ""
+    callback2: str = ""
+    saved_callback: str = ""
+    main_state: int = 0
+    in_battle: bool = False
+    held_keys: tuple[str, ...] = ()
+    task_fingerprint: str | None = None
+
+
+@dataclass(frozen=True)
+class Dialog:
+    """gStringVar4's message: text, whether it holds any, and its page count (one plus each A-wait) and slots."""
+    text: str = ""
+    active: bool = False
+    pages: int = 0
+    placeholders: int = 0
+
+
+@dataclass(frozen=True)
+class ObjectEvent:
+    """One gObjectEvents slot on the player's map, coords as RAM tiles; active is the slot's on flag."""
+    local_id: int
+    x: int
+    y: int
+    facing: str | None
+    sprite: int
+    active: bool
+
+
+@dataclass(frozen=True)
+class TileChange:
+    """One map tile the live map holds differently from the ROM's: its metatile (block) now."""
+    x: int
+    y: int
+    metatile: int
+
+
+@dataclass(frozen=True)
 class GameSnapshot:
     rom: str
     player: Player
@@ -217,12 +269,11 @@ class GameSnapshot:
     flags: frozenset[int] = frozenset()
     vars: Mapping[int, int] = field(default_factory=dict)
     battle: Battle | None = None
-    # Legacy GAME_STATE values until their own decoders land.
-    screen: Mapping[str, Any] = field(default_factory=dict)
-    objects: tuple[Mapping[str, Any], ...] = ()
-    menu: Mapping[str, Any] | None = None
-    dialog: Mapping[str, Any] | None = None
-    live_tiles: tuple[Mapping[str, Any], ...] = ()
+    screen: Screen = field(default_factory=Screen)
+    objects: tuple[ObjectEvent, ...] = ()
+    menu: Mapping[str, Any] | None = None   # menus.py draws its lines from window pixels, which no READ range holds
+    dialog: Dialog | None = None
+    live_tiles: tuple[TileChange, ...] = ()
 
 
 class RomNames:
@@ -303,7 +354,7 @@ def _sections(blob: bytes, specs: Mapping[str, str]) -> dict[str, bytes]:
 
 def _facing(objects: bytes) -> str | None:
     for at in range(0, len(objects) - addresses.OBJECT_SLOT + 1, addresses.OBJECT_SLOT):
-        if objects[at] & 1 and objects[at + 8] == PLAYER_LOCAL_ID:
+        if objects[at] & 1 and objects[at + 8] == addresses.PLAYER_LOCAL_ID:
             return FACING_NAMES.get(objects[at + 0x18] & 0xF)
     return None
 
@@ -524,21 +575,125 @@ def _battle(sections: Mapping[str, bytes], names: RomNames) -> Battle | None:
                                  for slot in range(addresses.BATTLER_COUNT)))
 
 
+def _u16(raw: bytes, at: int) -> int:
+    return struct.unpack_from("<H", raw, at)[0]
+
+
+def _u32(raw: bytes, at: int) -> int:
+    return struct.unpack_from("<I", raw, at)[0]
+
+
+def _keys(mask: int) -> tuple[str, ...]:
+    """The button names a gMain key bitfield holds, in the game's own bit order."""
+    return tuple(name for bit, name in addresses.KEY_BITS if mask & bit)
+
+
+def _fingerprint(gtasks: bytes | None) -> str | None:
+    """The active task func pointers, sorted and joined, as the legacy SCREEN reports them."""
+    if gtasks is None:
+        return None
+    funcs = [f"{_u32(gtasks, slot * addresses.TASK_SIZE + addresses.TASK_FUNC):08X}"
+             for slot in range(addresses.TASK_COUNT)
+             if gtasks[slot * addresses.TASK_SIZE + addresses.TASK_ACTIVE] == 1]
+    return ",".join(sorted(funcs))
+
+
+def _screen(gmain: bytes, gtasks: bytes | None) -> Screen:
+    flags = gmain[addresses.GMAIN_BATTLE_BYTE]
+    return Screen(
+        callback1=f"{_u32(gmain, addresses.GMAIN_CALLBACK1):08X}",
+        callback2=f"{_u32(gmain, addresses.GMAIN_CALLBACK2):08X}",
+        saved_callback=f"{_u32(gmain, addresses.GMAIN_SAVED_CALLBACK):08X}",
+        main_state=gmain[addresses.GMAIN_STATE],
+        in_battle=bool(flags >> addresses.GMAIN_IN_BATTLE_BIT & 1),
+        held_keys=_keys(_u16(gmain, addresses.GMAIN_HELD_KEYS)),
+        task_fingerprint=_fingerprint(gtasks),
+    )
+
+
+def _dialog(raw: bytes) -> Dialog:
+    """Decode gStringVar4 as the Lua readGen3Text does, counting the page waits and variable slots."""
+    out, breaks, scrolls, placeholders = [], 0, 0, 0
+    i = 0
+    while i < len(raw):
+        b = raw[i]
+        if b == GEN3_TERMINATOR:
+            break
+        if b == GEN3_PAGE_BREAK:
+            out.append("\n")
+            breaks += 1
+        elif b == GEN3_SCROLL:
+            out.append("\n")
+            scrolls += 1
+        elif b == GEN3_NEWLINE:
+            out.append("\n")
+        elif b == GEN3_PLACEHOLDER:
+            out.append("{VAR}")
+            placeholders += 1
+            i += 1
+        elif b == GEN3_EXT_CTRL:
+            code = raw[i + 1] if i + 1 < len(raw) else 0
+            i += 1 + (GEN3_EXT_CTRL_ARGS[code] if code < len(GEN3_EXT_CTRL_ARGS) else 0)
+        else:
+            out.append(GEN3_DECODE.get(b, "?"))
+        i += 1
+    text = "".join(out)
+    return Dialog(text=text, active=bool(text), pages=breaks + scrolls + 1 if text else 0,
+                  placeholders=placeholders)
+
+
+def _objects(raw: bytes, player: Player) -> tuple[ObjectEvent, ...]:
+    """Every gObjectEvents slot on the player's map but their own, as npcs.parse reads people and things."""
+    out = []
+    for slot in range(min(addresses.OBJECT_COUNT, len(raw) // addresses.OBJECT_SLOT)):
+        at = slot * addresses.OBJECT_SLOT
+        flags = _u32(raw, at + addresses.OBJECT_FLAGS)
+        local_id = raw[at + addresses.OBJECT_LOCAL_ID]
+        if flags & addresses.OBJECT_IS_PLAYER or local_id == addresses.PLAYER_LOCAL_ID:
+            continue
+        bank, number = raw[at + addresses.OBJECT_MAP_BANK], raw[at + addresses.OBJECT_MAP_NUMBER]
+        if (bank, number) != (player.map_bank, player.map_number):
+            continue
+        _, _, x, y = struct.unpack_from("<4h", raw, at + addresses.OBJECT_COORDS)
+        out.append(ObjectEvent(
+            local_id=local_id,
+            x=x - addresses.OBJECT_COORD_BIAS,
+            y=y - addresses.OBJECT_COORD_BIAS,
+            facing=FACING_NAMES.get(raw[at + addresses.OBJECT_FACING] & 0xF),
+            sprite=raw[at + addresses.OBJECT_SPRITE],
+            active=bool(flags & 1),
+        ))
+    return tuple(out)
+
+
+def _live_tiles(live: tuple[tuple[int, int], Mapping[tuple[int, int], int]] | None) -> tuple[TileChange, ...]:
+    """The tiles tiles.readLive reports changed, as typed changes."""
+    if not live:
+        return ()
+    return tuple(TileChange(x, y, block) for (x, y), block in sorted(live[1].items()))
+
+
 def decode(blob: bytes, addrs: ModuleType = addresses, rom: bytes = b"",
-           legacy: Mapping[str, Any] | None = None) -> GameSnapshot:
-    """Pure: decode every section in MIGRATED from the blob, and take the others from the legacy GAME_STATE."""
+           legacy: Mapping[str, Any] | None = None,
+           live: tuple[tuple[int, int], Mapping[tuple[int, int], int]] | None = None) -> GameSnapshot:
+    """Pure: decode every section in MIGRATED from the blob, and take the others from the legacy GAME_STATE.
+    live is tiles.readLive's ((bank, number), {tile: block}), which the READ blob cannot carry."""
     sections = _sections(blob, addrs.SNAPSHOT_SPECS)
     names = rom_names(rom)
     old = legacy or {}
+    player = _player(sections)
     return GameSnapshot(
         rom=names.game or str(old.get("game") or ""),
-        player=_player(sections),
+        player=player,
         party=_party(sections, names) if "party" in MIGRATED else tuple(old.get("party") or ()),
         bag=_bag(sections, names) if "bag" in MIGRATED else old.get("bag") or Bag(),
         flags=_flags(sections),
         vars=_vars(sections),
         battle=_battle(sections, names),
-        screen={"in_battle": bool(old.get("in_battle"))} if old else {},
+        screen=_screen(sections["gmain"], sections.get("gtasks")),
+        objects=_objects(sections["objects"], player),
+        dialog=_dialog(sections["dialog_text"]) if "dialog_text" in sections else None,
+        live_tiles=_live_tiles(live),
     )
 
 
@@ -553,13 +708,21 @@ def specs(client: MGBAClient, addrs: ModuleType = addresses) -> tuple[str, ...]:
 
 
 def read(client: MGBAClient, addrs: ModuleType = addresses, rom: bytes = b"") -> GameSnapshot:
-    """One frame: the blob and the legacy state, so the migrated sections and the rest share one cut."""
+    """One frame: the blob and the legacy state, so the migrated sections and the rest share one cut.
+    Live tiles come from tiles.readLive after it: their range's size is the map's, not a fixed spec."""
     try:
         blob, legacy = client.parity(specs(client, addrs))
     except MGBAError:
         # A battle that ended between the pointer peek and the read makes READ refuse gBattleStruct; re-peek.
         blob, legacy = client.parity(specs(client, addrs))
-    return decode(blob, addrs, rom, legacy)
+    live = None
+    if rom:
+        try:
+            save_block = struct.unpack("<I", client.peek(addrs.SAVEBLOCK1_PTR, 4))[0]
+            live = tiles.readLive(client, save_block, rom)
+        except (MGBAError, OSError, ValueError, struct.error):
+            live = None
+    return decode(blob, addrs, rom, legacy, live)
 
 
 def position(client: MGBAClient, addrs: ModuleType = addresses) -> Position:

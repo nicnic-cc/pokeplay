@@ -1,6 +1,7 @@
 """Capture a READ blob and the legacy GAME_STATE from one frame, for tests/test_game_snapshot.py.
 
-The state also carries the set flags and vars the legacy FLAGS command and readVars report, read right after.
+The state also carries the set flags and vars the legacy readers report, the legacy SCREEN and DIALOG
+reads made right after, and the object table from the blob's own cut.
 In a test box, from the repo root:
   docker exec -w /repo pp-test-1 python3 tests/capture_blobs.py            # every tests/states/*.ss0
   docker exec -w /repo pp-test-1 python3 tests/capture_blobs.py bedroom    # only these
@@ -15,13 +16,22 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path[:0] = ["/app", "/app/mGBA", str(HERE)]
 
+import addresses
 import game
 import gametime
+import npcs
 import objectives
 from conftest import stateCommand
 from mgba_client import MGBAClient, MGBAError
 
 STATES, BOX_STATES, BLOBS = HERE / "states", Path("/data/states"), HERE / "states" / "blobs"
+
+
+def people(raw: bytes, player: dict) -> list[dict]:
+    """The active, on-map, non-player object slots as npcs.parse reads them."""
+    return [{"local_id": p.localId, "x": p.tile[0], "y": p.tile[1], "facing": p.facing,
+             "sprite": p.gfx, "active": True}
+            for p in npcs.parse(raw, player["map_bank"], player["map_number"])]
 
 
 def capture(client: MGBAClient, state: str) -> tuple[bytes, dict]:
@@ -30,8 +40,13 @@ def capture(client: MGBAClient, state: str) -> tuple[bytes, dict]:
         raise RuntimeError(f"LOAD test_{state} failed")
     gametime.sleep(client, 0.5)
     blob, legacy = client.parity(game.specs(client))
+    sections = game._sections(blob, addresses.SNAPSHOT_SPECS)
     legacy["set_flags"] = sorted(objectives.readSetFlags(client))
     legacy["vars"] = objectives.readVars(client)
+    legacy["screen"] = client.screen()
+    legacy["dialog"] = client.dialog()
+    # The object table from the blob's own cut: NPCs turn between frames, and the legacy read runs later.
+    legacy["objects"] = people(sections["objects"], legacy["player"])
     return blob, legacy
 
 
@@ -39,6 +54,7 @@ def main(names: list[str]) -> int:
     BLOBS.mkdir(parents=True, exist_ok=True)
     failed = []
     with MGBAClient() as client:
+        client.load_addrs({"gStringVar4": addresses.GSTRINGVAR4, "gTasks": addresses.GTASKS})
         for state in names:
             try:
                 blob, legacy = capture(client, state)
