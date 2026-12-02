@@ -1,5 +1,6 @@
 """Capture a READ blob and the legacy GAME_STATE from one frame, for tests/test_game_snapshot.py.
 
+The state also carries the set flags and vars the legacy FLAGS command and readVars report, read right after.
 In a test box, from the repo root:
   docker exec -w /repo pp-test-1 python3 tests/capture_blobs.py            # every tests/states/*.ss0
   docker exec -w /repo pp-test-1 python3 tests/capture_blobs.py bedroom    # only these
@@ -14,8 +15,9 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path[:0] = ["/app", "/app/mGBA", str(HERE)]
 
-import addresses
+import game
 import gametime
+import objectives
 from conftest import stateCommand
 from mgba_client import MGBAClient, MGBAError
 
@@ -27,7 +29,10 @@ def capture(client: MGBAClient, state: str) -> tuple[bytes, dict]:
     if stateCommand(f"LOAD test_{state}") != "OK":
         raise RuntimeError(f"LOAD test_{state} failed")
     gametime.sleep(client, 0.5)
-    return client.parity(addresses.specs())
+    blob, legacy = client.parity(game.specs(client))
+    legacy["set_flags"] = sorted(objectives.readSetFlags(client))
+    legacy["vars"] = objectives.readVars(client)
+    return blob, legacy
 
 
 def main(names: list[str]) -> int:

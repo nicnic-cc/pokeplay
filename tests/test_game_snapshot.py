@@ -1,5 +1,6 @@
-"""Decode the player, party and bag from golden READ blobs and compare them with the legacy GAME_STATE, no emulator.
+"""Decode the player, party, bag, flags, vars and battle from golden READ blobs, no emulator.
 
+Each is compared with what the legacy GAME_STATE reports for the same state.
 Capture or refresh the blobs in a test box: docker exec -w /repo pp-test-1 python3 tests/capture_blobs.py
 Then: deploy/test-box.sh run tests/test_game_snapshot.py
 """
@@ -19,8 +20,10 @@ HERE = Path(__file__).parent
 REPO = HERE.parent
 BLOBS = HERE / "states" / "blobs"
 STATES = sorted(path.stem for path in (HERE / "states").glob("*.ss0"))
+SHORT_FLAGS = json.loads((REPO / "harness" / "flag_ids.json").read_text())["short"]
 PLAYER_FIELDS = ("name", "trainer_id", "money", "badges", "badge_names", "map_bank", "map_number", "x", "y")
 POCKETS = ("items", "key_items", "poke_balls", "tms_hms", "berries")
+STAT_STAGES = ("attack", "defense", "speed", "sp_attack", "sp_defense", "accuracy", "evasion")
 
 
 @pytest.fixture(scope="module")
@@ -70,6 +73,44 @@ def bagOf(bag: game.Bag) -> dict:
                     for i in getattr(bag, name)] for name in POCKETS}
 
 
+def battleMonOf(mon: game.BattleMon) -> dict:
+    return {
+        "species": mon.species, "species_id": mon.species_id, "nickname": mon.nickname,
+        "level": mon.level, "hp": mon.hp, "max_hp": mon.max_hp,
+        "attack": mon.attack, "defense": mon.defense, "speed": mon.speed,
+        "sp_attack": mon.sp_attack, "sp_defense": mon.sp_defense,
+        "type1": mon.type1, "type2": mon.type2, "ability": mon.ability,
+        "held_item": mon.held_item, "status": mon.status,
+        "stat_stages": {name: getattr(mon.stat_stages, name) for name in STAT_STAGES},
+        "moves": [{"name": m.name, "id": m.id, "pp": m.pp} for m in mon.moves],
+    }
+
+
+def battlerOf(battler: game.Battler) -> dict:
+    out = {"battler": battler.battler, "party_index": battler.party_index, "absent": battler.absent}
+    if battler.mon is not None:
+        out.update(battleMonOf(battler.mon))
+    if battler.chosen_move is not None:
+        out["chosen_move"] = battler.chosen_move
+    if battler.chosen_target is not None:
+        out["chosen_target"] = battler.chosen_target
+    return out
+
+
+def battleOf(battle: game.Battle) -> dict:
+    """The battle as the legacy GAME_STATE writes it, which leaves out every field that has no value."""
+    out = {}
+    if battle.player_active is not None:
+        out["player_active"] = battleMonOf(battle.player_active)
+    if battle.enemy_active is not None:
+        out["enemy_active"] = battleMonOf(battle.enemy_active)
+    if battle.double:
+        out["double"] = True
+        out["asking"] = battle.asking
+        out["battlers"] = [battlerOf(battler) for battler in battle.battlers]
+    return out
+
+
 @pytest.mark.noemu
 @pytest.mark.parametrize("state", STATES)
 def test_player_matches_the_legacy_state(state, rom):
@@ -97,10 +138,44 @@ def test_bag_matches_the_legacy_state(state, rom):
 
 
 @pytest.mark.noemu
+@pytest.mark.parametrize("state", STATES)
+def test_flags_match_the_legacy_state(state, rom):
+    blob, legacy = captured(state)
+    snapshot = game.decode(blob, addresses, rom, legacy)
+    assert snapshot.flags == frozenset(legacy["set_flags"])
+    named = {name: any(flag in snapshot.flags for flag in ids) for name, ids in SHORT_FLAGS.items()}
+    assert named == legacy["flags"]
+
+
+@pytest.mark.noemu
+@pytest.mark.parametrize("state", STATES)
+def test_vars_match_the_legacy_state(state, rom):
+    blob, legacy = captured(state)
+    snapshot = game.decode(blob, addresses, rom, legacy)
+    assert snapshot.vars == {int(i): value for i, value in legacy["vars"].items()}
+
+
+@pytest.mark.noemu
+@pytest.mark.parametrize("state", STATES)
+def test_battle_matches_the_legacy_state(state, rom):
+    blob, legacy = captured(state)
+    snapshot = game.decode(blob, addresses, rom, legacy)
+    if not legacy["in_battle"]:
+        assert snapshot.battle is None
+        return
+    assert snapshot.battle is not None
+    assert battleOf(snapshot.battle) == legacy["battle"]
+    assert [monOf(mon) for mon in snapshot.battle.enemy_party] == legacy["enemy_party"]
+    assert len(snapshot.battle.enemy_party) == legacy["enemy_party_count"]
+
+
+@pytest.mark.noemu
 def test_snapshot_specs_cover_every_migrated_section():
-    assert {"player", "trainer", "money", "security_key", "flags", "objects",
-            "party_count", "party", "bag"} <= addresses.SNAPSHOT_SPECS.keys()
-    assert {"player", "party", "bag"} <= game.MIGRATED
+    assert {"player", "trainer", "money", "security_key", "flags", "vars", "objects",
+            "party_count", "party", "bag", "enemy_party", "battle_mons", "battle_type_flags",
+            "battler_party_indexes", "absent_battlers", "battle_input", "chosen_moves",
+            "battle_struct"} <= addresses.SNAPSHOT_SPECS.keys()
+    assert {"player", "party", "bag", "flags", "vars", "battle"} <= game.MIGRATED
     lengths = [int(spec.rsplit(":", 1)[1], 16) for spec in addresses.SNAPSHOT_SPECS.values()]
     assert sum(lengths) <= 64 * 1024
     assert len(",".join(addresses.specs())) <= 1024

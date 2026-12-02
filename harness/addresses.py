@@ -1,8 +1,7 @@
 """Every RAM address pokeplay reads, and the ranges one GameSnapshot reads in one frame.
 
 A spec is `<addr>:<len>` or `@<ptr>:<off>:<len>`, all hex. Lua only moves bytes; this table says which.
-The player, party and bag decoders need `player`, `trainer`, `money`, `security_key`, `flags`, `objects`,
-`party_count`, `party` and `bag`.
+The decoders need each range named in SNAPSHOT_SPECS below.
 """
 
 # Save blocks sit behind DMA pointers, so every read of them goes through the pointer.
@@ -39,13 +38,28 @@ OBJECT_EVENTS = 0x02036E38    # sixteen 0x24-byte object structs
 OBJECT_SLOT = 0x24
 GMAIN = 0x030030F0
 
+# Battle RAM: gBattleTypeFlags, each battler's party slot and input state, and the turn's picks.
+BATTLE_TYPE_FLAGS = 0x02022B4C
+BATTLER_PARTY_INDEXES = 0x02023BCE   # u16 per battler
+ABSENT_BATTLERS = 0x02023D70         # bit n: battler n is gone with nobody to replace it
+BATTLE_INPUT = 0x02023E82            # one byte per battler: 3 and up once its choice is taken
+CHOSEN_MOVES = 0x02023DC4            # gChosenMoveByBattler, u16 per battler
+BATTLE_STRUCT_PTR = 0x02023FE8       # gBattleStruct; its moveTarget[4] sits at +0x0C
+BATTLE_STRUCT_MOVE_TARGET = 0x0C
+
 # Sizes: enough for every section a snapshot carries.
 PARTY_BYTES, ENEMY_PARTY_BYTES = 0x258, 0x258
 BATTLE_BYTES, OBJECT_BYTES, GMAIN_BYTES = 0x160, 0x240, 0x440
 BAG_BYTES, FLAGS_BYTES, VARS_BYTES = 0x400, 0x120, 0x200
+BATTLER_COUNT = 4
+
+# gMain's inBattle bit: byte 0x439, bit 1.
+GMAIN_IN_BATTLE, GMAIN_IN_BATTLE_BIT = 0x439, 1
 
 # Badge flags are 0x820-0x827, in the flag bitfield that starts SB1_FLAGS bytes into SaveBlock1.
 BADGE_FLAG_START = 0x0820
+FLAG_COUNT = 0x900   # flag ids 0x000-0x8FF, the range the legacy FLAGS command reads
+VAR_START = 0x4000   # the first saved var's id; VARS_BYTES holds 0x100 of them
 
 
 def _absolute(addr: int, length: int) -> str:
@@ -62,6 +76,12 @@ SNAPSHOT_SPECS = {
     "party": _absolute(PARTY, PARTY_BYTES),
     "enemy_party": _absolute(ENEMY_PARTY, ENEMY_PARTY_BYTES),
     "battle_mons": _absolute(BATTLE_MONS, BATTLE_BYTES),
+    "battle_type_flags": _absolute(BATTLE_TYPE_FLAGS, 4),
+    "battler_party_indexes": _absolute(BATTLER_PARTY_INDEXES, 2 * BATTLER_COUNT),
+    "absent_battlers": _absolute(ABSENT_BATTLERS, 1),
+    "battle_input": _absolute(BATTLE_INPUT, BATTLER_COUNT),
+    "chosen_moves": _absolute(CHOSEN_MOVES, 2 * BATTLER_COUNT),
+    "battle_struct": _indirect(BATTLE_STRUCT_PTR, BATTLE_STRUCT_MOVE_TARGET, BATTLER_COUNT),
     "objects": _absolute(OBJECT_EVENTS, OBJECT_BYTES),
     "gmain": _absolute(GMAIN, GMAIN_BYTES),
     "player": _indirect(SAVEBLOCK1_PTR, SB1_X, SB1_MAP_NUMBER + 1),
