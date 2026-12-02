@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=pp2">
+    <link rel="stylesheet" href="style.css?v=pp14">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=pp3">
 </head>
 <body>
@@ -74,6 +74,7 @@
                     <div class="stage-toggles">
                         <button class="tog active" id="togGame" data-mode="game">SCREEN</button>
                         <button class="tog" id="togGrid" data-mode="grid">GRID MAP</button>
+                        <button class="tog" id="togMap" data-mode="map">MAP</button>
                     </div>
                     <span id="stagePlace">—</span>
                 </div>
@@ -281,6 +282,29 @@
     </footer>
 
 </div>
+<div class="modal atlas-modal hidden" id="atlasModal" role="dialog" aria-modal="true" aria-labelledby="atlasTitle">
+    <div class="atlas-sheet">
+        <div class="atlas-bar">
+            <span class="atlas-title" id="atlasTitle">WORLD ATLAS</span>
+            <span class="atlas-place" id="atlasPlace">—</span>
+            <div class="atlas-tools">
+                <button class="ghost-btn" id="atlasZoomOut" type="button" title="Zoom out">−</button>
+                <button class="ghost-btn" id="atlasZoomIn" type="button" title="Zoom in">+</button>
+                <button class="ghost-btn" id="atlasReset" type="button" title="Show the whole world">RESET</button>
+                <button class="ghost-btn" id="atlasLocate" type="button" title="Center on the agent">LOCATE</button>
+                <button class="ghost-btn active" id="atlasLabels" type="button" title="Show or hide map names">LABELS</button>
+                <button class="ghost-btn active" id="atlasLegendBtn" type="button" title="Show or hide the legend">LEGEND</button>
+                <button class="ghost-btn" id="atlasClose" type="button" title="Close">CLOSE</button>
+            </div>
+        </div>
+        <div class="atlas-view" id="atlasView">
+            <svg id="atlasSvg" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="atlas-tip hidden" id="atlasTip"></div>
+            <div class="atlas-legend hidden" id="atlasLegend"></div>
+            <div class="atlas-status hidden" id="atlasStatus"></div>
+        </div>
+    </div>
+</div>
 <div class="modal hidden" id="actionModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-sheet">
         <h2 id="modalTitle"></h2>
@@ -292,6 +316,6 @@
         </div>
     </div>
 </div>
-<script src="app.js?v=pp2"></script>
+<script src="app.js?v=pp15"></script>
 </body>
 </html>

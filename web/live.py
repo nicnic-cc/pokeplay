@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness" / "mGBA"))
+import atlas
 import notes as notebook
 from mgba_client import MGBAClient
 
@@ -48,6 +49,8 @@ SAVESTATE = ("127.0.0.1", 54322)
 MGBA = ("127.0.0.1", 54321)  # upstream's mgba_server.lua takes any number of clients
 BUTTONS = {"up", "down", "left", "right", "a", "b", "start", "select"}
 NAME = re.compile(r"[A-Za-z0-9_-]+")
+ATLAS_MAP = re.compile(r"/atlas/map/(\d+)/(\d+)\.png")  # harness/atlas.py's img field
+ATLAS_BORDER = re.compile(r"/atlas/border/(\d+)/(\d+)\.png")  # its border field
 SETTLE_SECONDS = 120  # a model turn in flight can take this long before a load may touch the emulator
 TURNS = 20
 TAIL_BYTES = 512 * 1024  # a turn is a few KB; reading the whole log every poll would grow with the run
@@ -238,7 +241,8 @@ def dashState() -> dict:
             "player": {"position": {"x": p.get("x"), "y": p.get("y")}, "money": p.get("money"), "badge_count": p.get("badges", 0),
                        "badges": p.get("badge_names") or [], "facing": pos.get("facing"),
                        "play_time": f"{int.from_bytes(played[:2], 'little')}:{played[2]:02}:{played[3]:02}"},
-            "map": {"map_name": mapName(p.get("map_bank"), p.get("map_number"))},
+            "map": {"map_name": mapName(p.get("map_bank"), p.get("map_number")),
+                    "bank": p.get("map_bank"), "number": p.get("map_number")},
             "party": party,
         }
         if s.get("in_battle"):
@@ -359,6 +363,33 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(502, {"error": f"no game state from mGBA: {e}"})
         elif path == "/screenshot/grid":
             self.send(200, "image/svg+xml", gridSvg())
+        elif path == "/atlas":
+            try:
+                self.json(200, atlas.build())
+            except (OSError, RuntimeError, ValueError) as e:
+                self.json(502, {"error": f"no atlas from the ROM: {e}"})
+        elif (found := ATLAS_BORDER.fullmatch(path)):
+            bank, number = found.group(1), found.group(2)
+            try:
+                art = atlas.border(int(bank), int(number))
+            except (OSError, RuntimeError, ValueError) as e:
+                self.json(502, {"error": f"no map border from the ROM: {e}"})
+            else:
+                if art is None:
+                    self.json(404, {"error": f"no map {bank}-{number} in the atlas"})
+                else:
+                    self.send(200, "image/png", art)
+        elif (found := ATLAS_MAP.fullmatch(path)):
+            bank, number = found.group(1), found.group(2)
+            try:
+                art = atlas.image(int(bank), int(number))
+            except (OSError, RuntimeError, ValueError) as e:
+                self.json(502, {"error": f"no map art from the ROM: {e}"})
+            else:
+                if art is None:
+                    self.json(404, {"error": f"no map {bank}-{number} in the atlas"})
+                else:
+                    self.send(200, "image/png", art)
         elif path == "/control":
             self.json(200, self.control())
         elif path == "/objectives":
