@@ -5,6 +5,7 @@ tests/states/bruno_room (the locked Elite Four room, no wild Pokemon to reach):
 deploy/test-box.sh run tests/test_train_member.py
 """
 
+import game
 import menus
 import player_ai
 import pytest
@@ -30,7 +31,7 @@ def _spy(ai) -> tuple[list, list]:
 
 
 def _lead(ai) -> str:
-    return ai.client.game_state()["party"][0]["species"]
+    return game.state(ai.client, rom=ai.maps.rom)["party"][0]["species"]
 
 
 @pytest.mark.parametrize("words", [["2"], ["zubat"]])
@@ -40,7 +41,7 @@ def test_train_swaps_the_member_to_slot_1_and_walks_from_the_map(words):
     seen = []
     walk = ai.nav.goTrain
     ai.nav.goTrain = lambda *a, **k: seen.append(
-        ai.client.screen().get("callback2") in FIELD_SCREENS and menus.read(ai.client) is None) or walk(*a, **k)
+        game.screen(ai.client).get("callback2") in FIELD_SCREENS and menus.read(ai.client) is None) or walk(*a, **k)
     result = _train(ai, *words)
     assert _lead(ai) == "ZUBAT" and seen == [True], result
     assert "NOODLE (ZUBAT) Lv9 leads now" in result, result
@@ -70,7 +71,7 @@ def test_no_train_where_no_wild_pokemon_can_be_reached():
         result = _train(ai, *words)
         assert "can be reached from here" in result and "leads now" not in result and len(result) < 200, result
         assert _lead(ai) == lead
-    party = ai.client.game_state()["party"]
+    party = game.state(ai.client, rom=ai.maps.rom)["party"]
     losses = {"ELITE FOUR BRUNO": {"n": 1, "turn": 1, "levels": [p["level"] for p in party]}}
     block = player_ai.lossBlock(losses, party, wild=ai.actions.wildReachable)
     assert "can be reached from here" in block and "Train with" not in block, block

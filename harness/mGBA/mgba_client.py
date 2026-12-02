@@ -8,9 +8,8 @@ As a library:
         gba.ping()
         gba.tap("A")
         gba.tap_sequence(["DOWN", "DOWN", "A"], frames=8)
-        state = gba.game_state()
+        blob = gba.read(specs)        # raw RAM, one frame
         gba.screenshot("shot.png")
-        gba.screen()                   # what screen/menu is up right now
 
     # or without the context manager
     gba = MGBAClient(host="127.0.0.1", port=54321)
@@ -18,21 +17,17 @@ As a library:
     ...
     gba.close()
 
+Game state is decoded in game.py; this module only moves bytes and taps.
 As a script:
     python mgba_client.py              # interactive mode
     python mgba_client.py tap A        # tap A button (default hold)
     python mgba_client.py tap A 16     # tap A button for 16 frames
     python mgba_client.py screenshot   # save screenshot to screenshot.png
-    python mgba_client.py game_state   # print full game state
-    python mgba_client.py screen       # print current screen/UI state
     python mgba_client.py ping         # health check
-
-Address discovery (locating gStringVar4, gTasks, ...) lives in discover.py.
 
 Multiple clients can connect simultaneously.
 """
 
-import json
 import socket
 import sys
 import time
@@ -47,17 +42,11 @@ EWRAM_START, EWRAM_SIZE = 0x02000000, 0x40000   # 256 KB, save blocks & party
 IWRAM_START, IWRAM_SIZE = 0x03000000, 0x08000   # 32 KB, gMain & gTasks
 ROM_START = 0x08000000
 
-# Symbols the server will accept via SET_ADDR
-KNOWN_SYMBOLS = ("gTasks", "gStringVar1", "gStringVar2", "gStringVar3",
-                 "gStringVar4", "gPaletteFade")
-
-
 # -------------------------------------------------------------------------
 # Gen 3 text codec
 #
-# Mirrors GEN3_CHARS in mgba_server.lua. Kept here too so offline tools (the
-# discovery harness, textAnalysis) can encode search needles and decode raw
-# memory dumps without a live emulator connection.
+# The one copy: game.py decodes dialog and names with it, and offline tools
+# encode search needles and decode memory dumps without a live connection.
 # -------------------------------------------------------------------------
 
 GEN3_DECODE = {0x00: " "}
@@ -84,7 +73,7 @@ GEN3_PLACEHOLDER = 0xFD   # gStringVarN slot; consumes 1 argument byte
 GEN3_EXT_CTRL = 0xFC      # colour/font/delay; consumes argument bytes
 # Argument bytes after each 0xFC code 0x00-0x18, from GetExtCtrlCodeLength in
 # pokefirered's string_util.c (its table counts the code byte too). Codes past
-# the table take none, as there. Mirrored as EXT_CTRL_ARGS in mgba_server.lua.
+# the table take none, as there.
 GEN3_EXT_CTRL_ARGS = (0, 1, 1, 1, 3, 1, 1, 0, 1, 0, 0, 2, 1, 1, 1, 0, 2, 1, 1, 1, 1, 0, 0, 0, 0)
 GEN3_PAGE_BREAK = 0xFB    # wait for A, clear box
 GEN3_SCROLL = 0xFA        # wait for A, scroll up
@@ -120,8 +109,7 @@ def gen3_decode(data: bytes, stop_at_terminator: bool = True) -> str:
 def gen3_decode_text(data: bytes) -> str:
     """Gen 3 message text -> ASCII, translating control codes to whitespace.
 
-    Mirrors readGen3Text() in mgba_server.lua. A 0xFC control and its
-    arguments (GEN3_EXT_CTRL_ARGS) print nothing.
+    A 0xFC control and its arguments (GEN3_EXT_CTRL_ARGS) print nothing.
     """
     out, i = [], 0
     while i < len(data):
@@ -279,80 +267,7 @@ class MGBAClient:
                 f.write(png_data)
         return png_data
 
-    def game_state(self) -> dict:
-        """Return the full game state as a dict."""
-        header, _ = self.send("GAME_STATE")
-        parts = header.split("|", 1)
-        if len(parts) < 2:
-            raise MGBAError(f"Unexpected GAME_STATE response: {header}")
-        return json.loads(parts[1])
-
-    def position(self) -> dict:
-        """Return just {map_bank, map_number, x, y, facing, in_battle}.
-
-        `facing` is "Up", "Down", "Left" or "Right", missing when the player
-        object is not loaded.
-
-        Cheap enough to poll after every button press, unlike game_state(),
-        which serializes the party, the whole bag and any live battle.
-        """
-        header, _ = self.send("POSITION")
-        parts = header.split("|", 1)
-        if len(parts) < 2:
-            raise MGBAError(f"Unexpected POSITION response: {header}")
-        return json.loads(parts[1])
-
-    def _send_json(self, command: str) -> dict:
-        """Send a command whose OK response carries a JSON payload."""
-        header, _ = self.send(command)
-        parts = header.split("|", 1)
-        if len(parts) < 2:
-            raise MGBAError(f"Unexpected {command.split('|')[0]} response: {header}")
-        return json.loads(parts[1])
-
-    # ---- screen / UI state ------------------------------------------------
-
-    def screen(self) -> dict:
-        """What is on screen right now, read from gMain.
-
-        Returns callback1/callback2/saved_callback as hex strings, plus
-        main_state, in_battle and the currently held buttons.
-
-        `callback2` is the screen identity — a distinct ROM function pointer
-        per screen (overworld, battle, bag, party menu, naming screen...).
-        It does NOT change when a dialog box or the START menu opens, since
-        those run as tasks under the overworld callback; use tasks() for
-        those. Once gTasks/gStringVar4 are registered via set_addr(), this
-        also returns `tasks`, `task_fingerprint` and `dialog_text`.
-        """
-        return self._send_json("SCREEN")
-
-    def dialog(self) -> dict:
-        """Current dialog text from gStringVar4: {text, active, vars}.
-
-        Raises MGBAError until gStringVar4 has been located and registered —
-        see discover.py.
-        """
-        return self._send_json("DIALOG")
-
-    def tasks(self) -> dict:
-        """Active gTasks entries: {count, tasks: [{slot, func, data}]}.
-
-        The set of active `func` pointers fingerprints which UI overlays are
-        running. Raises MGBAError until gTasks is registered.
-        """
-        return self._send_json("TASKS")
-
-    def flags(self, first: int = 0x000, last: int = 0x8FF) -> dict:
-        """Story flags: {named: {name: bool}, count, set: ["0x566", ...]}.
-
-        `named` is the same block game_state() carries. `set` is every flag id
-        turned on in the range, which is how the next name is found: read this
-        either side of the event you care about and diff the two lists.
-        """
-        return self._send_json(f"FLAGS|{first:X}|{last:X}")
-
-    # ---- memory inspection / address discovery ----------------------------
+    # ---- memory inspection ------------------------------------------------
 
     def peek(self, addr: int, length: int = 16) -> bytes:
         """Read up to 4096 bytes of emulator memory."""
@@ -393,74 +308,21 @@ class MGBAClient:
             raise MGBAError(f"Unexpected READ response: {header}")
         return self._recv_exact(remainder, int(parts[1]))
 
-    def parity(self, specs) -> tuple[bytes, dict]:
-        """The READ blob and the legacy GAME_STATE JSON, both from one frame."""
-        header, remainder = self.send_raw("PARITY|" + ",".join(specs))
-        if header.startswith("ERR"):
-            raise MGBAError(header.split("|", 1)[-1] if "|" in header else header)
-        parts = header.split("|")
-        if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
-            raise MGBAError(f"Unexpected PARITY response: {header}")
-        blob_len, json_len = int(parts[1]), int(parts[2])
-        data = self._recv_exact(remainder, blob_len + json_len)
-        return data[:blob_len], json.loads(data[blob_len:blob_len + json_len])
-
     def find(self, start: int, length: int, pattern: bytes) -> list:
         """Search a memory range for a literal byte pattern.
 
         Returns a list of absolute addresses (capped at 64 matches).
         """
-        cmd = f"FIND|{start:08X}|{length}|{pattern.hex().upper()}"
-        return [int(a, 16) for a in self._send_json(cmd)["matches"]]
+        header, _ = self.send(f"FIND|{start:08X}|{length}|{pattern.hex().upper()}")
+        parts = header.split("|")
+        if len(parts) < 2 or not parts[1].isdigit():
+            raise MGBAError(f"Unexpected FIND response: {header}")
+        return [int(a, 16) for a in parts[2].split(",") if a]
 
     def find_text(self, text: str, start: int = EWRAM_START,
                   length: int = EWRAM_SIZE) -> list:
-        """Search for ASCII text encoded as Gen 3 characters.
-
-        Defaults to scanning all of EWRAM. This is how you locate
-        gStringVar4: trigger a dialog with distinctive wording, then search
-        for a phrase from it.
-        """
-        result = self._send_json(f"FINDTEXT|{start:08X}|{length}|{text}")
-        return [int(a, 16) for a in result["matches"]]
-
-    def set_addr(self, name: str, addr: int | None = None):
-        """Register a discovered symbol address (or clear it with None)."""
-        if name not in KNOWN_SYMBOLS:
-            raise ValueError(
-                f"Unknown symbol {name!r}; expected one of {', '.join(KNOWN_SYMBOLS)}")
-        self.send(f"SET_ADDR|{name}|" + (f"{addr:08X}" if addr is not None else "-"))
-
-    def addrs(self) -> dict:
-        """Which symbols are registered, and which are still missing."""
-        return self._send_json("ADDRS")
-
-    def load_addrs(self, mapping: dict):
-        """Register several symbols at once, e.g. from a saved JSON file."""
-        for name, addr in mapping.items():
-            if name in KNOWN_SYMBOLS:
-                self.set_addr(name, int(addr, 16) if isinstance(addr, str) else addr)
-
-    # ---- convenience accessors -------------------------------------------
-
-    def player(self) -> dict:
-        """Player block from the game state (name, money, badges, map, x/y)."""
-        return self.game_state().get("player", {})
-
-    def party(self) -> list:
-        """The player's party as a list of Pokemon dicts."""
-        return self.game_state().get("party", [])
-
-    def bag(self) -> dict:
-        """Bag contents keyed by pocket name."""
-        return self.game_state().get("bag", {})
-
-    def in_battle(self) -> bool:
-        return bool(self.game_state().get("in_battle"))
-
-    def print_game_state(self):
-        """Pretty-print the current game state to stdout."""
-        print_game_state(self.game_state())
+        """Search for text encoded as Gen 3 characters. The encoding is here; the server searches bytes."""
+        return self.find(start, length, gen3_encode(text))
 
 
 # -------------------------------------------------------------------------
@@ -500,14 +362,6 @@ def ping(sock: socket.socket):
         print("PING: OK")
     except MGBAError as e:
         print(f"PING: ERR|{e}")
-
-
-def game_state(sock: socket.socket):
-    """Request the full game state and pretty-print it."""
-    try:
-        print_game_state(_wrap(sock).game_state())
-    except MGBAError as e:
-        print(f"GAME_STATE failed: {e}")
 
 
 # -------------------------------------------------------------------------
@@ -586,7 +440,7 @@ def _print_battle_mon(label: str, mon: dict | None):
 
 
 def print_game_state(state: dict):
-    """Pretty-print a GAME_STATE dict."""
+    """Pretty-print a state dict dict."""
     p = state.get("player", {})
     print(f"Game:    {state.get('game', '?')}")
     print(f"Player:  {p.get('name')}  (ID: {p.get('trainer_id')})")
@@ -625,16 +479,13 @@ def print_game_state(state: dict):
 # -------------------------------------------------------------------------
 
 def interactive(client: MGBAClient):
-    """Simple interactive REPL."""
+    """Simple interactive REPL for the wire protocol. Game state is game.py's job."""
     print("Connected to mGBA server. Commands:")
     print("  tap <button> [frames]   - e.g. tap A, tap START 16")
     print("  screenshot [filename]   - save screenshot")
-    print("  game_state              - print full game state")
-    print("  screen                  - current screen/UI state")
-    print("  dialog                  - current dialog text")
-    print("  tasks                   - active task fingerprint")
     print("  peek <hex_addr> [len]   - hex dump memory")
-    print("  addrs                   - registered symbol addresses")
+    print("  read <spec>,<spec>...   - one-frame read, hex dump")
+    print("  find <hex_addr> <len> <hexbytes> - search a range")
     print("  ping                    - health check")
     print("  quit                    - exit")
     print()
@@ -665,16 +516,6 @@ def interactive(client: MGBAClient):
             elif cmd == "ping":
                 client.ping()
                 print("PING: OK")
-            elif cmd == "game_state":
-                client.print_game_state()
-            elif cmd == "screen":
-                print(json.dumps(client.screen(), indent=2))
-            elif cmd == "dialog":
-                print(json.dumps(client.dialog(), indent=2))
-            elif cmd == "tasks":
-                print(json.dumps(client.tasks(), indent=2))
-            elif cmd == "addrs":
-                print(json.dumps(client.addrs(), indent=2))
             elif cmd == "peek":
                 if len(parts) < 2:
                     print("Usage: peek <hex_addr> [len]")
@@ -682,6 +523,15 @@ def interactive(client: MGBAClient):
                 addr = int(parts[1], 16)
                 length = int(parts[2]) if len(parts) > 2 else 16
                 print(_format_hexdump(addr, client.peek(addr, length)))
+            elif cmd == "read":
+                specs = [s for s in line[4:].replace(" ", "").split(",") if s]
+                print(_format_hexdump(0, client.read(specs)))
+            elif cmd == "find":
+                if len(parts) < 4:
+                    print("Usage: find <hex_addr> <len> <hexbytes>")
+                    continue
+                hits = client.find(int(parts[1], 16), int(parts[2]), bytes.fromhex(parts[3]))
+                print(" ".join(f"{h:08X}" for h in hits) or "(no hits)")
             elif cmd in ("quit", "exit", "q"):
                 break
             else:
@@ -712,10 +562,6 @@ def main():
                 elif cmd == "ping":
                     client.ping()
                     print("PING: OK")
-                elif cmd == "game_state":
-                    client.print_game_state()
-                elif cmd in ("screen", "dialog", "tasks", "addrs"):
-                    print(json.dumps(getattr(client, cmd)(), indent=2))
                 else:
                     print(f"Unknown command: {cmd}")
             except (MGBAError, ValueError) as e:

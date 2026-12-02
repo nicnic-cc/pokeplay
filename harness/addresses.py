@@ -44,7 +44,7 @@ GMAIN_HELD_KEYS = 0x02C
 GMAIN_STATE = 0x438
 GMAIN_BATTLE_BYTE = 0x439
 GMAIN_IN_BATTLE_BIT = 1
-# gMain.heldKeys bits, in the order the legacy SCREEN lists them.
+# gMain.heldKeys bits, in the order screen_view lists them.
 KEY_BITS = ((0x0001, "A"), (0x0002, "B"), (0x0004, "SELECT"), (0x0008, "START"),
             (0x0010, "RIGHT"), (0x0020, "LEFT"), (0x0040, "UP"), (0x0080, "DOWN"),
             (0x0100, "R"), (0x0200, "L"))
@@ -87,7 +87,7 @@ GMAIN_IN_BATTLE, GMAIN_IN_BATTLE_BIT = 0x439, 1
 
 # Badge flags are 0x820-0x827, in the flag bitfield that starts SB1_FLAGS bytes into SaveBlock1.
 BADGE_FLAG_START = 0x0820
-FLAG_COUNT = 0x900   # flag ids 0x000-0x8FF, the range the legacy FLAGS command reads
+FLAG_COUNT = 0x900   # flag ids 0x000-0x8FF, every flag id a snapshot carries
 VAR_START = 0x4000   # the first saved var's id; VARS_BYTES holds 0x100 of them
 
 

@@ -6,7 +6,9 @@ import sys
 
 sys.path.insert(0, "/app/mGBA")
 sys.path.insert(0, "/app")
+import game
 import gametime
+import rommaps
 from mgba_client import MGBAClient
 from naming_screen import isOpen
 from offmap import INTRO_RAM, ramOf
@@ -21,7 +23,7 @@ def save(name):
 done = set()
 with MGBAClient() as gba:
     for step in range(800):
-        screen, state = gba.screen(), gba.game_state()
+        screen, state = game.screen(gba), game.state(gba, rom=rommaps.rom())
         if ramOf(state) == INTRO_RAM:
             # Twenty-odd presses in is past the title and menu, inside Oak's speech.
             if step >= 25 and not isOpen(screen) and "intro_oak" not in done:

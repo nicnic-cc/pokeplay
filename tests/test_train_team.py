@@ -5,13 +5,14 @@ goTrain is stubbed and the level gain faked: what stays unchecked here is the re
 deploy/test-box.sh run tests/test_train_team.py
 """
 
+import game
 import pytest
 from one_turn import loadState, newPlayer  # puts the harness and battle/ on the path
 from test_train_member import _train
 
 
 def _order(ai) -> list:
-    return [mon["species"] for mon in ai.client.game_state()["party"]]
+    return [mon["species"] for mon in game.state(ai.client, rom=ai.maps.rom)["party"]]
 
 
 def _stubWalk(ai, status: str) -> list:
@@ -36,12 +37,12 @@ def test_the_old_lead_goes_back_when_the_training_ends(status, backAt):
     assert _order(ai) == ["IVYSAUR", "ZUBAT"] and "NOODLE (IVYSAUR) Lv30 leads now" in result, result
 
 
-def test_train_team_swaps_each_member_in_and_ends_in_the_starting_order():
+def test_train_team_swaps_each_member_in_and_ends_in_the_starting_order(monkeypatch):
     ai = newPlayer()
     loadState(ai, "moon_b2f_hm01")
     calls = _stubWalk(ai, "encountered")
     gained = []
-    real = ai.client.game_state
+    real = game.state
 
     def game_state(*a, **kw):
         state = real(*a, **kw)
@@ -50,7 +51,7 @@ def test_train_team_swaps_each_member_in_and_ends_in_the_starting_order():
                 mon["level"] = 12
         return state
 
-    ai.client.game_state = game_state
+    monkeypatch.setattr(game, "state", game_state)
     first = _train(ai, "team", "12")
     assert _order(ai) == ["ZUBAT", "IVYSAUR"] and len(calls) == 1, first
     gained.append(True)

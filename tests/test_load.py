@@ -13,6 +13,7 @@ import pytest
 
 sys.path.insert(0, "/app")
 sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
+import game
 import player_ai
 from run import Runner
 from test_screens import BOX_STATES, load, stateCommand
@@ -30,7 +31,7 @@ def ai(tmp_path):
 def test_load_puts_the_objective_back_where_the_game_is(ai):
     load("bedroom")
     mem = ai.memory
-    tid = ai.client.game_state()["player"]["trainer_id"]
+    tid = game.state(ai.client, rom=ai.maps.rom)["player"]["trainer_id"]
     mem.data.update(trainer_id=tid, objective_index=5, objective_id="ahead", objective_title="Ahead",
                     completed=[{"id": f"o{i}", "title": f"O{i}", "turn": i} for i in range(5)])
     mem.data["notes"] = [{"turn": 3, "text": "the lighthouse key opens the north gate", "time": "2000-01-01T00:00:00"}]
@@ -52,7 +53,7 @@ def test_load_past_mt_moon_lands_past_its_objectives(ai):
     """In Cerulean's gym neither Mt Moon objective's `done` holds, so only their skip_if gets past them."""
     load("cerulean_gym")
     mem = ai.memory
-    mem.data.update(trainer_id=ai.client.game_state()["player"]["trainer_id"], objective_index=0)
+    mem.data.update(trainer_id=game.state(ai.client, rom=ai.maps.rom)["player"]["trainer_id"], objective_index=0)
     mem.save()
 
     Runner(ai).loaded("test_cerulean_gym")

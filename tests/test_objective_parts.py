@@ -6,7 +6,6 @@ The sweep over objectives.json needs no emulator; the Vermilion Gym pair loads s
 import contextlib
 import io
 import json
-import re
 import shutil
 import socket
 import sys
@@ -16,6 +15,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/mGBA")]
+import game
 import gametime
 import player_ai
 from objectives import OBJECTIVES_FILE, Context, ObjectiveBook, isSatisfied, readVars
@@ -25,10 +25,7 @@ SWITCHES = "the lock on his door opens when you find two switches"
 
 
 def _namedFlags() -> set:
-    lua = (REPO / "harness/mGBA/mgba_server.lua").read_text()
-    table = re.search(r"local NAMED_FLAGS = \{(.*?)\n\}", lua, re.DOTALL)
-    assert table
-    return set(re.findall(r"^\s*(\w+) = \{", table.group(1), re.MULTILINE))
+    return set(game.NAMED_FLAGS)
 
 
 @pytest.mark.noemu
@@ -151,7 +148,7 @@ def test_aVarConditionReadsTheSavedGame(ai, state, value):
     """Oak sets VAR_MAP_SCENE_PALLET_TOWN_OAK to 1 when he stops the player in the grass: 0 in pallet_out, 1 in lab_starters.
     No saved state is past the Pokemon Tower ghost (route12_snorlax_flute has the flute without FLAG_RESCUED_MR_FUJI), so its var is 0 in both."""
     load(ai, state)
-    ctx = Context(ai.client.game_state(), setVars=lambda: readVars(ai.client))
+    ctx = Context(game.state(ai.client, rom=ai.maps.rom), setVars=lambda: readVars(ai.client))
     warnings = io.StringIO()
     with contextlib.redirect_stdout(warnings):
         assert isSatisfied({"var": {"VAR_MAP_SCENE_PALLET_TOWN_OAK": 1}}, ctx) == value

@@ -13,6 +13,7 @@ import pytest
 
 sys.path.insert(0, "/app")
 sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
+import game
 import player_ai
 from battle_ram import DEX_OWNED, KANTO_DEX
 from objectives import VARS_AT, VARS_START, Context, describeCondition, flagIds, isSatisfied, varId
@@ -70,7 +71,7 @@ def ai(tmp_path):
 def landsOn(ai) -> str | None:
     """The objective a load of the game as it is now catches up to, from a fresh memory."""
     mem = ai.memory
-    mem.data.update(trainer_id=ai.client.game_state()["player"]["trainer_id"], objective_index=0)
+    mem.data.update(trainer_id=game.state(ai.client, rom=ai.maps.rom)["player"]["trainer_id"], objective_index=0)
     mem.save()
     Runner(ai).loaded("test_cerulean_two_badges")
     return getattr(ai.book.at(mem.data["objective_index"]), "id", None)
@@ -89,7 +90,7 @@ def test_a_load_with_the_ticket_and_hm01_lands_on_teaching_cut(ai):
     assert ticket
     setFlag(ai.client, ticket[0])
     giveItem(ai.client, HM01)
-    assert ai.client.game_state()["player"]["badges"] == 2
+    assert game.state(ai.client, rom=ai.maps.rom)["player"]["badges"] == 2
     assert landsOn(ai) == "teach-cut"
 
 

@@ -7,6 +7,7 @@ Actions keeps the words through this module: in each press result, and in a bloc
 import struct
 import time
 
+import game
 import gametime
 import menus
 
@@ -112,7 +113,7 @@ def awaitChange(actions, mark, wasUp) -> None:
 def battleStarting(client) -> bool:
     """The A on a challenge's last page leaves the box drawn and in_battle unset while the battle fades in."""
     try:
-        return client.screen().get("callback2") in BATTLE_START
+        return game.screen(client).get("callback2") in BATTLE_START
     except (RuntimeError, OSError, ValueError):
         return False
 
@@ -164,7 +165,7 @@ class Conversation:
     @staticmethod
     def read(client) -> str:
         try:
-            return words(client, client.screen().get("dialog_text") or "")
+            return words(client, game.screen(client).get("dialog_text") or "")
         except (RuntimeError, OSError, ValueError):  # MGBAError is a RuntimeError; a refused read must not fail the press
             return ""
 

@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
+import game
 import gametime
 import player_ai  # noqa: F401  (puts locationTracking on sys.path for navigator)
 from navigator import Navigator
@@ -59,7 +60,7 @@ def nav():
 def test_a_refused_step_is_learned_and_walked_round(nav):
     result = nav.goToTile(BEDROOM, (2, 5))
     assert result["status"] == "arrived", result
-    p = nav.client.position()
+    p = vars(game.position(nav.client))
     assert (p["x"], p["y"]) == (2, 5)
     assert HIDDEN in nav.pf.tileData[BEDROOM]["blockedSteps"]
     downstairs = next(c for c in nav.pf.connections[BEDROOM] if c["toMap"] != BEDROOM)
@@ -121,7 +122,7 @@ def test_a_walk_across_warp_pads_of_one_map_fires_them():
         gametime.sleep(n.client, 0.5)
         result = n.goToTile("14-3-SaffronCity_Gym", (15, 10))
         assert result["status"] == "arrived", result
-        p = n.client.position()
+        p = vars(game.position(n.client))
         assert (p["x"], p["y"]) == (15, 10)
     finally:
         if n.client is not None:

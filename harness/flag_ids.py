@@ -2,9 +2,9 @@
 
 `flags` is the decomp name -> id, FLAG_* from flags.h with its START and SYS_FLAGS offsets resolved, and TRAINER_*
 from opponents.h at TRAINER_FLAGS_START + the trainer's id (beating a trainer sets that bit, and flags.h names none).
-Unnamed ids (FLAG_0x...) and the special flags at 0x4000 are left out: FLAGS in mgba_server.lua reads 0x000-0x8FF.
+Unnamed ids (FLAG_0x...) and the special flags at 0x4000 are left out: game.flags reads 0x000-0x8FF.
 `vars` is the decomp name -> id of every saved VAR_* in vars.h, 0x4000-0x40FF (the save's vars[]), unnamed VAR_0x... left out.
-`short` is NAMED_FLAGS from mgba_server.lua, the names the objectives already use, name -> ids (any one set counts).
+`short` is game.NAMED_FLAGS, the names the objectives already use, name -> ids (any one set counts).
 Run from the repo root, with pokefirered cloned in .research/repos: python3 harness/flag_ids.py
 """
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 CONSTANTS = REPO / ".research/repos/pokefirered/include/constants"
-LUA = Path(__file__).with_name("mGBA") / "mgba_server.lua"
+GAME = Path(__file__).with_name("game.py")
 OUT = Path(__file__).with_name("flag_ids.json")
 FLAGS_COUNT = 0x900
 VARS_START, VARS_END = 0x4000, 0x40FF
@@ -53,12 +53,12 @@ def resolve(table: dict) -> dict:
     return done
 
 
-def luaShortNames() -> dict:
-    table = re.search(r"local NAMED_FLAGS = \{(.*?)\n\}", LUA.read_text(), re.DOTALL)
+def shortNames() -> dict:
+    table = re.search(r"^NAMED_FLAGS = \{(.*?)^\}", GAME.read_text(), re.DOTALL | re.MULTILINE)
     if not table:
-        raise SystemExit("NAMED_FLAGS not found in mgba_server.lua")
+        raise SystemExit("NAMED_FLAGS not found in game.py")
     return {name: [int(i, 16) for i in re.findall(r"0x[0-9A-Fa-f]+", ids)]
-            for name, ids in re.findall(r"^\s*(\w+) = \{([^}]*)\}", table.group(1), re.MULTILINE)}
+            for name, ids in re.findall(r'^\s*"(\w+)": \(([^)]*)\)', table.group(1), re.MULTILINE)}
 
 
 def build() -> dict:
@@ -74,7 +74,7 @@ def build() -> dict:
     saved = {n: v for n, v in varsH.items() if n.startswith("VAR_") and not n.startswith("VAR_0x")
              and VARS_START <= v <= VARS_END}
     return {"flags": dict(sorted(flags.items(), key=lambda kv: (kv[1], kv[0]))),
-            "vars": dict(sorted(saved.items(), key=lambda kv: (kv[1], kv[0]))), "short": luaShortNames()}
+            "vars": dict(sorted(saved.items(), key=lambda kv: (kv[1], kv[0]))), "short": shortNames()}
 
 
 def render(data: dict) -> str:

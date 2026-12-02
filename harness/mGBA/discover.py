@@ -1,39 +1,17 @@
-"""
-discover.py — locate FR/LG memory symbols empirically, instead of trusting
-addresses copied off a forum post.
+"""Memory-dump tools over READ/PEEK, for checking what the fixed addresses in addresses.py see.
 
-Everything in mgba_server.lua's GAME_STATE is anchored to addresses that are
-either published constants or derived from a known struct layout. The symbols
-this tool hunts (gStringVar4, gTasks, gPaletteFade) are the ones worth having
-but easy to get subtly wrong — a near-miss address reads plausible garbage
-rather than failing loudly. So: find them by observation on YOUR ROM, confirm
-them, then save them.
-
-Discovered addresses are written to addresses.json next to this file and
-re-registered on later runs via MGBAClient.load_addrs().
+The game's addresses are constants in harness/addresses.py now, so nothing here registers anything:
+these commands only read RAM, search it, and diff two snapshots.
 
 Usage:
-    python discover.py watch            # log screens as you move around
+    python discover.py watch            # log gMain's callback2 as you move around
     python discover.py label            # name the screen showing right now
     python discover.py stringvar "<text on screen right now>"
     python discover.py tasks            # scan IWRAM for the gTasks array
-    python discover.py diff             # snapshot/compare memory between states
-    python discover.py verify           # re-check saved addresses still work
-    python discover.py show             # print saved addresses
-
-Typical first session:
-    1. python discover.py watch
-       Walk into a battle, open the bag, open the party menu, name a Pokemon.
-       Then `label` to name the ones you care about.
-    2. Stand in a dialog box, then:
-       python discover.py stringvar "the exact words on screen"
-    3. python discover.py tasks
-    4. python discover.py verify
-
-A note on what callback2 can and cannot do: it identifies SCREENS. Dialog
-boxes and the START menu are tasks running under the overworld callback, so
-they do not change it. Steps 2 and 3 are what cover those, and they are the
-steps that matter most for an AI player.
+    python discover.py snap <name>      # dump EWRAM+IWRAM
+    python discover.py diff <a> <b>     # what changed between two dumps
+    python discover.py show             # the fixed addresses and screen labels
+    python discover.py verify           # check gStringVar4 and gTasks decode now
 """
 
 import json
@@ -42,7 +20,10 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import addresses
+import game
 from mgba_client import (
     EWRAM_SIZE,
     EWRAM_START,
@@ -57,7 +38,6 @@ from mgba_client import (
 )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ADDRESS_FILE = os.path.join(HERE, "addresses.json")
 SCREEN_FILE = os.path.join(HERE, "screens.json")
 SNAPSHOT_DIR = os.path.join(HERE, ".snapshots")
 
@@ -83,20 +63,9 @@ def save_json(path: str, data):
     print(f"  -> saved {os.path.relpath(path, HERE)}")
 
 
-def save_address(name: str, addr: int):
-    addrs = load_json(ADDRESS_FILE, {})
-    addrs[name] = f"{addr:08X}"
-    save_json(ADDRESS_FILE, addrs)
-
-
 def connect() -> MGBAClient:
-    """Connect and re-register any previously discovered addresses."""
-    client = MGBAClient()
-    saved = load_json(ADDRESS_FILE, {})
-    if saved:
-        client.load_addrs(saved)
-        print(f"Registered {len(saved)} saved address(es): {', '.join(sorted(saved))}")
-    return client
+    """Connect to the server in the running emulator."""
+    return MGBAClient()
 
 
 # -------------------------------------------------------------------------
@@ -107,7 +76,7 @@ DEFAULT_MIN_DWELL = 0.4     # seconds a callback2 must hold to count as a screen
 
 
 def cmd_watch(client: MGBAClient, args):
-    """Poll SCREEN and report screens as they settle.
+    """Poll gMain's callback2 and report screens as they settle.
 
     callback2 needs no discovery — gMain's layout pins it — but it needs
     LABELS, and only you know what was on screen when it changed.
@@ -141,7 +110,7 @@ def cmd_watch(client: MGBAClient, args):
 
     try:
         while True:
-            s = client.screen()
+            s = game.screen(client)
             key = (s["callback2"], s["saved_callback"])
             now = time.time()
 
@@ -229,7 +198,7 @@ def cmd_label(client: MGBAClient, args):
             # Sample briefly so we capture the settled state, not a fade frame
             samples = []
             for _ in range(6):
-                samples.append(client.screen()["callback2"])
+                samples.append(game.screen(client)["callback2"])
                 time.sleep(0.05)
             if len(set(samples)) > 1:
                 print(f"    Screen is still changing ({', '.join(sorted(set(samples)))})"
@@ -237,7 +206,7 @@ def cmd_label(client: MGBAClient, args):
                 continue
 
             cb2 = samples[0]
-            s = client.screen()
+            s = game.screen(client)
             existing = labels.get(cb2)
             print(f"    callback2={cb2}  saved_cb={s['saved_callback']}  "
                   f"state={s['main_state']}  in_battle={s['in_battle']}")
@@ -308,8 +277,7 @@ def cmd_stringvar(client: MGBAClient, args):
     print("\nTo confirm which hit is gStringVar4, advance the dialog (tap A) "
           "and re-run this with the NEW text. The address that changes to "
           "follow the message box is gStringVar4; ROM hits will not move.")
-    print("\nThen register it:")
-    print(f"  python discover.py set gStringVar4 {hits[0]:08X}")
+    print(f"\nAddresses.py fixes gStringVar4 at {addresses.GSTRINGVAR4:08X}.")
 
 
 # -------------------------------------------------------------------------
@@ -370,8 +338,8 @@ def cmd_tasks(client: MGBAClient, args):
     best = candidates[0][1]
     print(f"\nMost likely gTasks base: {best:08X}")
     print("Confirm it: open the START menu, re-run this, and check that an "
-          "extra task appears at the same base. Then register it:")
-    print(f"  python discover.py set gTasks {best:08X}")
+          "extra task appears at the same base.")
+    print(f"Addresses.py fixes gTasks at {addresses.GTASKS:08X}.")
 
 
 # -------------------------------------------------------------------------
@@ -461,22 +429,13 @@ def _list_snapshots():
 
 
 # -------------------------------------------------------------------------
-# set / show / verify
+# show / verify
 # -------------------------------------------------------------------------
 
-def cmd_set(client: MGBAClient, args):
-    """Register and persist a symbol address."""
-    if len(args) < 2:
-        print("Usage: python discover.py set <symbol> <hex_addr>")
-        return
-    name, addr = args[0], int(args[1], 16)
-    client.set_addr(name, addr)            # raises if the name is unknown
-    save_address(name, addr)
-    print(f"Registered {name} = {addr:08X}")
-
-
 def cmd_show(client: MGBAClient, args):
-    print(json.dumps(client.addrs(), indent=2))
+    print(f"gStringVar4  {addresses.GSTRINGVAR4:08X}")
+    print(f"gTasks       {addresses.GTASKS:08X}")
+    print(f"gMain        {addresses.GMAIN:08X}")
     labels = load_json(SCREEN_FILE, {})
     if labels:
         print("\nScreen labels (screens.json):")
@@ -485,45 +444,16 @@ def cmd_show(client: MGBAClient, args):
 
 
 def cmd_verify(client: MGBAClient, args):
-    """Sanity-check every saved address against live memory."""
-    saved = load_json(ADDRESS_FILE, {})
-    if not saved:
-        print("No saved addresses yet.")
-        return
-
-    print("Checking saved addresses against live memory...\n")
-    ok = True
-
-    if "gStringVar4" in saved:
-        try:
-            d = client.dialog()
-            text = d.get("text", "")
-            printable = all(ch.isprintable() for ch in text)
-            verdict = "OK" if (text and printable) else "SUSPECT"
-            ok &= verdict == "OK"
-            print(f"  gStringVar4 {saved['gStringVar4']}  [{verdict}]")
-            print(f"    reads: {text[:70]!r}")
-            if not text:
-                print("    (empty — open a dialog box and re-run to confirm)")
-        except MGBAError as e:
-            ok = False
-            print(f"  gStringVar4  [FAIL] {e}")
-
-    if "gTasks" in saved:
-        try:
-            t = client.tasks()
-            verdict = "OK" if 0 < t["count"] <= TASK_COUNT else "SUSPECT"
-            ok &= verdict == "OK"
-            print(f"  gTasks {saved['gTasks']}  [{verdict}] "
-                  f"{t['count']} active task(s)")
-            for task in t["tasks"]:
-                print(f"    slot {task['slot']:2d}: func={task['func']}")
-        except MGBAError as e:
-            ok = False
-            print(f"  gTasks  [FAIL] {e}")
-
-    print("\nAll checks passed." if ok else
-          "\nSomething looks wrong — re-run discovery for the SUSPECT symbols.")
+    """Decode gStringVar4 and gTasks now, and say whether each reads as expected."""
+    snap = game.read(client)
+    text = snap.dialog.text if snap.dialog is not None else ""
+    printable = bool(text) and all(ch.isprintable() for ch in text)
+    print(f"  gStringVar4 {addresses.GSTRINGVAR4:08X}  [{('OK' if printable else 'SUSPECT')}]")
+    print(f"    reads: {text[:70]!r}")
+    if not text:
+        print("    (empty - open a dialog box and re-run to confirm)")
+    fingerprint = snap.screen.task_fingerprint
+    print(f"  gTasks {addresses.GTASKS:08X}  [{('OK' if fingerprint else 'SUSPECT')}]  {fingerprint or '(none active)'}")
 
 
 # -------------------------------------------------------------------------
@@ -535,7 +465,6 @@ COMMANDS = {
     "tasks": cmd_tasks,
     "snap": cmd_snap,
     "diff": cmd_diff,
-    "set": cmd_set,
     "show": cmd_show,
     "verify": cmd_verify,
 }

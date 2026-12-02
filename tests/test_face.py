@@ -1,4 +1,4 @@
-"""POSITION's facing and Navigator._face: the turn before an interact press keeps the player on the approach tile.
+"""The position read's facing and Navigator._face: the turn before an interact press keeps the player on the approach tile.
 
 Runs in the box against the live emulator, from tests/states/pallet_out.ss0:
 deploy/test-box.sh run tests/test_face.py
@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
+import game
 import gametime
 import player_ai  # noqa: F401  (puts locationTracking on sys.path for navigator)
 from navigator import Navigator
@@ -43,16 +44,16 @@ def nav():
     for _ in range(4):
         client.tap("Left", 16)
         gametime.sleep(client, REST)
-        if client.position()["x"] <= START[0]:
+        if vars(game.position(client))["x"] <= START[0]:
             break
-    p = client.position()
+    p = vars(game.position(client))
     assert ((p["x"], p["y"]), p["facing"]) == (START, "Left")
     yield n
     client.close()
 
 
 def here(nav):
-    p = nav.client.position()
+    p = vars(game.position(nav.client))
     return (p["x"], p["y"]), p["facing"]
 
 

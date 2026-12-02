@@ -3,9 +3,9 @@ Trainer extractor for Pokemon FireRed / LeafGreen ROMs.
 
 Reads every trainer NPC straight out of the ROM: which map it stands on, where,
 which way it can see, and - the point of the exercise - its trainer id. Beating
-trainer N sets story flag 0x500 + N (TRAINER_FLAGS_START in mgba_server.lua), so
+trainer N sets story flag 0x500 + N (TRAINER_FLAGS_START in navigator.py), so
 the id is what lets the navigator drop a trainer from its destination list once
-FLAGS says it has been beaten.
+the story flag says it has been beaten.
 
 How it finds them:
 
@@ -23,7 +23,7 @@ How it finds them:
 
 What it does NOT find: battles started by stepping on a tile rather than talking
 to someone (the Route 22 / Cerulean rival fights). Those have no NPC to place,
-and mgba_server.lua's NAMED_FLAGS covers them.
+and game.py's NAMED_FLAGS covers them.
 
 Table addresses are located by scanning for their shape, so any FR/LG version
 works; the scan is cached per version in KNOWN_ADDRS once verified.
@@ -39,7 +39,7 @@ import os
 import struct
 import sys
 
-# ── Gen 3 character decode (matches mgba_server.lua GEN3_CHARS) ───────────────
+# ── Gen 3 character decode (matches GEN3_DECODE in mgba_client.py) ───────────────
 _GEN3 = {0x00: " "}
 for _i in range(26):
     _GEN3[0xBB + _i] = chr(65 + _i)   # A-Z

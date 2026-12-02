@@ -52,7 +52,7 @@ def wildLevelsTooLow(lead_level: int, met_ranges) -> bool:
     return bool(levels) and max(levels) < lead_level - TRAIN_LEVEL_MARGIN
 
 
-# How many characters of an open text box the report quotes: all mgba_server.lua's readDialogText reads.
+# How many characters of an open text box the report quotes: the whole gStringVar4 buffer (0x200 bytes).
 DIALOG_TEXT_CAP = 512
 
 # The full screens the model can open from START or a PC, measured from each: what to call it, and
@@ -95,7 +95,7 @@ def takenMark(count: int, notBeen: bool = False) -> str:
 @dataclass
 class Observation:
     turn: int
-    state: dict                         # full GAME_STATE
+    state: dict                         # full state dict
     fix: dict | None                    # locationTracker fix, None if unknown
     screen: dict = field(default_factory=dict)
     inBattle: bool = False

@@ -16,6 +16,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/mGBA")]
+import game
 import gametime
 import player_ai
 import tiles
@@ -41,7 +42,7 @@ def test_a_tile_left_to_the_live_map_keeps_its_live_block_from_the_next_map(ai):
     assert stateCommand("LOAD test_vermilion_city_gym") == "OK"
     gametime.sleep(ai.client, 0.5)
     ai.observe()
-    pos = ai.client.position()
+    pos = vars(game.position(ai.client))
     way = next(w for w in ("Left", "Right", "Up") if tiles.blockedBy((*GYM, pos["x"], pos["y"]), w) is None)  # not the door's way
     x, y = pos["x"] + tiles.STEP[way][0], pos["y"] + tiles.STEP[way][1]
     pf, gym = ai.nav.pf, ai.maps.names[GYM]

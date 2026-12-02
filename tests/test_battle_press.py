@@ -22,6 +22,7 @@ deploy/test-box.sh run tests/test_battle_press.py
 
 import re
 
+import game
 import pytest
 from one_turn import gametime, loadState, newPlayer, play, player_ai, report
 
@@ -84,7 +85,7 @@ def test_blackout_presses_report_the_battle_moving_on():
         obs = ai.observe()
         ai.actions.observation = obs
         results.append(ai._perform("press", ["a"], obs))
-        if not ai.client.game_state().get("in_battle"):
+        if not game.state(ai.client, rom=ai.maps.rom).get("in_battle"):
             break
     assert "battle moved on" in results[0], results
     assert "battle is over" in results[-1], results
@@ -129,7 +130,7 @@ def test_the_last_battle_page_is_pressed_but_no_a_lands_on_the_map():
         assert said in result, result
     gametime.sleep(ai.client, 1.5)  # run.py --delay
     assert ai.client.peek(0x03000EB1, 1)[0] == 0, result  # dialog.FIELD_BOX: the nurse's box is not up
-    assert player_ai.offmap.scurryState(ai.client) is not None or ai.client.screen().get("callback2") == player_ai.offmap.WHITEOUT_CB2
+    assert player_ai.offmap.scurryState(ai.client) is not None or game.screen(ai.client).get("callback2") == player_ai.offmap.WHITEOUT_CB2
 
 
 def test_a_level_up_is_pressed_through_its_stats_window():
@@ -152,7 +153,7 @@ def test_a_trainers_question_is_never_pressed():
             break
     assert "EXP. Points!" in result and '"TEAM ROCKET GRUNT is about to use DROWZEE."' in result, result
     assert player_ai.battleChoice(ai.client)["open"], result
-    assert player_ai.battleMenu(ai.client.screen().get("callback2")) == "", result  # no party menu
+    assert player_ai.battleMenu(game.screen(ai.client).get("callback2")) == "", result  # no party menu
     assert "change POKéMON?" in report(ai)
 
 
@@ -185,7 +186,7 @@ def test_the_a_that_ends_the_battle_says_so():
         ai.actions.observation = obs
         results.append(ai._perform("press", ["a"], obs))
         gametime.sleep(ai.client, 2.5)
-        if not ai.client.game_state().get("in_battle"):
+        if not game.state(ai.client, rom=ai.maps.rom).get("in_battle"):
             break
     assert "battle is over" in results[-1], results
 
@@ -221,7 +222,7 @@ def test_a_on_the_scurried_screen_opens_the_nurse(delay):
     ai = newPlayer()
     loadState(ai, "party_wiped")
     for _ in range(10):
-        if not ai.client.game_state().get("in_battle"):
+        if not game.state(ai.client, rom=ai.maps.rom).get("in_battle"):
             break
         ai.client.tap("A")
         gametime.sleep(ai.client, 1.5)
@@ -245,7 +246,7 @@ def test_the_nurse_after_a_blackout_heals_then_lets_go():
         if "First, you should restore" in results[-1] or len(results) > 9:
             break
     assert "healed to perfect health" in results[-1] and "her box is gone" in results[-1], results[-3:]
-    party = ai.client.game_state()["party"]
+    party = game.state(ai.client, rom=ai.maps.rom)["party"]
     assert all(p["hp"] == p["max_hp"] for p in party), party
 
 

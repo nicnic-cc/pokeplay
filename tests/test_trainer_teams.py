@@ -15,6 +15,7 @@ from one_turn import loadState, newPlayer
 ROOT = Path(__file__).parent.parent
 for p in (ROOT / "harness", ROOT / "harness/battle", ROOT / "harness/locationTracking", ROOT / "harness/mGBA"):
     sys.path.insert(0, str(p))
+import game
 import trainer_dump
 from damage_calc import GameData
 from matchup import Roster, assess
@@ -52,7 +53,7 @@ def test_every_team_loads_for_every_starter_and_its_moves_are_in_the_calculator(
 def test_the_calculator_judges_misty_and_the_champion_for_the_saved_party():
     ai = newPlayer()
     loadState(ai, "cerulean_two_badges")
-    party = ai.client.game_state()["party"]
+    party = game.state(ai.client, rom=ai.maps.rom)["party"]
     starter = starterOf(party)
     assert starter, party
     roster, data = Roster.load(), GameData.load()

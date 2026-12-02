@@ -9,6 +9,7 @@ list with an A already pressed on it, so NOODLE's SHIFT / SUMMARY menu is open):
 deploy/test-box.sh run tests/test_switch.py
 """
 
+import game
 import pytest
 from one_turn import gametime, loadState, newPlayer, player_ai
 
@@ -156,7 +157,7 @@ def test_a_command_leaves_a_question_unanswered():
     ai.actions.observation = obs
     result = ai._perform("use", ["supersonic"], obs)
     assert "yes/no question" in result, result
-    assert player_ai.battleMenu(ai.client.screen().get("callback2")) == ""
+    assert player_ai.battleMenu(game.screen(ai.client).get("callback2")) == ""
     assert player_ai.battlePages(ai.client) == (["Use next POKéMON?"], 0)
 
 

@@ -4,6 +4,7 @@ Live, on tests/states/route6_underground_loop (Route 6, on the way to Vermilion 
 Vermilion City into its Pokemon Center. deploy/test-box.sh run tests/test_passed_map.py
 """
 
+import game
 import player_ai
 from one_turn import loadState, play
 
@@ -14,7 +15,7 @@ def test_a_goto_through_the_objectives_town_ticks_it(tmp_path):
     ai = player_ai.PlayerAI(cfg)
     loadState(ai, "route6_underground_loop")
     at = ai.book.indexOf("reach-vermilion")
-    ai.memory.data.update(trainer_id=ai.client.game_state()["player"]["trainer_id"], objective_index=at,
+    ai.memory.data.update(trainer_id=game.state(ai.client, rom=ai.maps.rom)["player"]["trainer_id"], objective_index=at,
                           objective_id="reach-vermilion", fresh=False,
                           completed=[{"id": o.id, "title": o.title} for o in ai.book.objectives[:at]])
     ai.observe()

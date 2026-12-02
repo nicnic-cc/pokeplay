@@ -11,6 +11,7 @@ from one_turn import loadState, newPlayer
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "harness/battle"))
+import game
 from damage_calc import GameData
 from matchup import Roster, assess, projectToLevel, waysToReady
 from rommaps import Mart
@@ -21,7 +22,7 @@ SUPER_POTION = 22
 def _koga():
     ai = newPlayer()
     loadState(ai, "safari_center_koga")
-    party = ai.client.game_state()["party"]
+    party = game.state(ai.client, rom=ai.maps.rom)["party"]
     return ai, party, Roster.load().team("koga"), GameData.load()
 
 

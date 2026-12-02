@@ -50,7 +50,7 @@ carry on.
 Usage:
     from naming_screen import Keyboard, isOpen, currentName
 
-    if isOpen(client.screen()):
+    if isOpen(game.screen(client)):
         print(Keyboard(client).enter("SPROUT"))
 
     python naming_screen.py                # report what the screen holds
@@ -64,6 +64,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "mGBA"))
 
+import game
 import gametime
 from mgba_client import MGBAClient, gen3_decode
 
@@ -318,7 +319,7 @@ class Keyboard:
         self._tap("START")
         self._tap("A")
         gametime.sleep(self.client, CONFIRM_WAIT)
-        return not isOpen(self.client.screen())
+        return not isOpen(game.screen(self.client))
 
     def enter(self, text: str, confirm: bool = True) -> dict:
         """Clear the screen, type `text`, and press OK. Returns what happened."""
@@ -381,7 +382,7 @@ def findBuffer(client, hint: str = "") -> list:
     text = hint or (currentName(client) or "")
     if not text:
         return []
-    # Gen 3 FINDTEXT gets unreliable on long needles; the first few characters
+    # Gen 3 FIND gets unreliable with a long needle on long needles; the first few characters
     # are distinctive enough and anchor the same place.
     return client.find_text(text[:6].upper())
 
@@ -391,7 +392,7 @@ def main():
     where = "--where" in args
     wanted = " ".join(a for a in args if a != "--where")
     with MGBAClient() as client:
-        screen = client.screen()
+        screen = game.screen(client)
         if not isOpen(screen):
             print(f"The naming screen is not up (callback2 {screen['callback2']}, "
                   f"expected {NAMING_CALLBACK}).")

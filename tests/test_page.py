@@ -14,6 +14,7 @@ import pytest
 from conftest import runnerStatus
 
 sys.path.insert(0, "/app")
+import game
 import gametime
 
 PAGE = "http://127.0.0.1:8090"
@@ -57,18 +58,18 @@ def test_save_then_load_returns_to_the_same_tile(pageUnlocked):
     assert page("/games/test_bedroom/load")[0] == 200
     with MGBAClient() as client:
         gametime.sleep(client, 0.3)
-        before = client.position()
+        before = vars(game.position(client))
         assert page("/games/new", {"name": "test_page"})[0] == 200
         assert (Path("/data/states") / "test_page.ss0").exists()
         for _ in range(3):
             client.tap("DOWN")
             gametime.sleep(client, 0.4)
-        assert client.position() != before, "the walk should have moved the player"
+        assert vars(game.position(client)) != before, "the walk should have moved the player"
         code, status = page("/games/test_page/load")
         assert code == 200 and status["paused"] and status["held"], "a load inside the run's hold leaves it held"
         assert "test_page" in status["notice"], "the model's next report should say a save was loaded"
         gametime.sleep(client, 0.3)
-        assert client.position() == before
+        assert vars(game.position(client)) == before
 
 
 def test_request_reaches_the_runner():

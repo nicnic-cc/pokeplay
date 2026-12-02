@@ -8,6 +8,7 @@ battle order (slot 2 first, slot 1 out) until the party menu opens: a confusion 
 pokefirered src/data/pokemon/item_effects.h: deploy/test-box.sh run tests/test_bag_items.py
 """
 
+import game
 from one_turn import gametime, loadState, newPlayer
 from player_ai import BATTLER_STATUS2, STATUS2_CONFUSION, battleMenu, battleOrder, medicineTargets, readItemEffects
 
@@ -98,7 +99,7 @@ def _refusal(item: str, itemId: int) -> str:
     obs.state["bag"]["items"] = [{"name": item, "id": itemId, "quantity": 1, "battle_usage": 1}]
     ai.actions.observation = obs
     result = ai._perform("bag", [item.lower()], obs)
-    assert battleMenu(ai.client.screen().get("callback2")) == "", "the bag opened"
+    assert battleMenu(game.screen(ai.client).get("callback2")) == "", "the bag opened"
     return result
 
 

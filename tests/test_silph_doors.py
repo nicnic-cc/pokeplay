@@ -11,6 +11,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/mGBA")]
+import game
 import player_ai
 import rommaps
 import tiles
@@ -35,7 +36,7 @@ def test_the_11f_card_key_door_is_shut_until_its_flag_is_set(ai):
     (as the Card Key sets it) the planner has it open and a step through says nothing."""
     load(ai, "silph_11f_east")
     ai.observe()
-    assert ai.client.flags(DOOR_FLAG, DOOR_FLAG)["set"] == []
+    assert DOOR_FLAG not in game.flags(ai.client)
     grid, pf = ai.maps.names[ELEVENTH], ai.nav.pf
     try:
         for flags, solid in (({*()}, True), ({DOOR_FLAG}, False)):

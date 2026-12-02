@@ -17,7 +17,9 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/mGBA")]
 import flag_ids
+import game
 import gametime
+import rommaps
 from mgba_client import MGBAClient
 from objectives import OBJECTIVES_FILE, Context, flagIds, isSatisfied, readSetFlags
 
@@ -55,11 +57,9 @@ def test_namesResolveToIds(name, ids):
 
 
 @pytest.mark.noemu
-def test_everyShortNameInTheLuaServerResolvesToItsIds():
-    lua = (REPO / "harness/mGBA/mgba_server.lua").read_text()
-    table = re.search(r"local NAMED_FLAGS = \{(.*?)\n\}", lua, re.DOTALL).group(1)
-    for name, ids in re.findall(r"^\s*(\w+) = \{([^}]*)\}", table, re.MULTILINE):
-        assert flagIds(name) == [int(i, 16) for i in re.findall(r"0x[0-9A-Fa-f]+", ids)], name
+def test_everyShortNameInTheGameModuleResolvesToItsIds():
+    for name, ids in game.NAMED_FLAGS.items():
+        assert flagIds(name) == list(ids), name
 
 
 @pytest.mark.noemu
@@ -122,7 +122,7 @@ def load(client, name: str):
 def test_decompNamesAndShortNamesReadTheSameSavedGame(client):
     """cerulean_two_badges: two badges and the SS Ticket are set, and nothing past them."""
     load(client, "cerulean_two_badges")
-    state = client.game_state()
+    state = game.state(client, rom=rommaps.rom())
     assert state["player"]["badges"] == 2
     ctx = Context(state, setFlags=lambda: readSetFlags(client))
     got, said = warnings_of(lambda: {n: ctx.flagSet(n) for n in [
@@ -134,13 +134,13 @@ def test_decompNamesAndShortNamesReadTheSameSavedGame(client):
 
 
 def test_aDecompNameAgreesWithTheShortNameForTheSameFlag(client):
-    """The short name is the game's own answer and the decomp name comes from FLAGS: they must say the same."""
+    """The short name is the game's own answer and the decomp name comes from the flag table: they must say the same."""
     load(client, "cerulean_two_badges")
-    ctx = Context(client.game_state(), setFlags=lambda: readSetFlags(client))
+    ctx = Context(game.state(client, rom=rommaps.rom()), setFlags=lambda: readSetFlags(client))
     assert ctx.flagSet("FLAG_GOT_SS_TICKET") == ctx.flags["got_ss_ticket"] is True
     assert ctx.flagSet("FLAG_BEAT_RIVAL_IN_OAKS_LAB") == ctx.flags["rival_oaks_lab"] is True
     load(client, "vermilion_city_gym")
-    ctx = Context(client.game_state(), setFlags=lambda: readSetFlags(client))
+    ctx = Context(game.state(client, rom=rommaps.rom()), setFlags=lambda: readSetFlags(client))
     assert ctx.flagSet("FLAG_GOT_HM01")  # the captain's gift, after the rival on the ship
     assert ctx.flagSet("TRAINER_RIVAL_SS_ANNE_SQUIRTLE") or ctx.flagSet("TRAINER_RIVAL_SS_ANNE_BULBASAUR") \
         or ctx.flagSet("TRAINER_RIVAL_SS_ANNE_CHARMANDER")

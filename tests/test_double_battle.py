@@ -12,6 +12,7 @@ asked):
 deploy/test-box.sh run tests/test_double_battle.py
 """
 
+import game
 import pytest
 from one_turn import loadState, newPlayer, report
 
@@ -35,7 +36,7 @@ def test_use_acts_for_the_pokemon_the_game_asks(state, command, said, asked, tar
     result = ai._perform("use", command.split(), obs)
     assert said in result, result
     if asked is not None:
-        battle = ai.client.game_state().get("battle") or {}
+        battle = game.state(ai.client, rom=ai.maps.rom).get("battle") or {}
         assert battle.get("asking") == asked, result
         assert "then the battle said" not in result, result
         if target is not None:
@@ -71,4 +72,4 @@ def test_switch_acts_for_the_pokemon_the_game_asks(state, member, said, slot):
     result = ai._perform("switch", member.split(), obs)
     assert said in result, result
     if slot is not None:
-        assert ai.client.game_state()["battle"]["battlers"][2]["party_index"] == slot, result
+        assert game.state(ai.client, rom=ai.maps.rom)["battle"]["battlers"][2]["party_index"] == slot, result

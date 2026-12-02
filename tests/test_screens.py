@@ -3,6 +3,7 @@
 Runs against a test box's emulator: deploy/test-box.sh run tests
 """
 
+import dataclasses
 import shutil
 import socket
 import struct
@@ -12,6 +13,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, "/app")
+import game
 import gametime
 import menus
 import naming_screen
@@ -76,7 +78,7 @@ def test_intro_keyboard_names_a_person_and_name_types_it(ai):
     ai.actions.observation = obs
     result = ai.actions.execute("name", ["red"])
     assert "confirmed" in result, result
-    assert not naming_screen.isOpen(ai.client.screen())
+    assert not naming_screen.isOpen(game.screen(ai.client))
 
 
 def test_rival_keyboard_refuses_the_name_the_player_took(ai):
@@ -140,15 +142,15 @@ def test_text_speed_is_kept_on_fast(ai):
 
 def test_save_then_load_returns_to_same_position(ai):
     load("bedroom")
-    before = ai.client.game_state()["player"]
+    before = game.state(ai.client, rom=ai.maps.rom)["player"]
     assert stateCommand("SAVE test_roundtrip") == "OK"
     for _ in range(3):
         ai.client.tap("DOWN")
         gametime.sleep(ai.client, 0.4)
-    assert ai.client.game_state()["player"] != before, "the walk should have moved the player"
+    assert game.state(ai.client, rom=ai.maps.rom)["player"] != before, "the walk should have moved the player"
     assert stateCommand("LOAD test_roundtrip") == "OK"
     gametime.sleep(ai.client, 0.3)
-    assert ai.client.game_state()["player"] == before
+    assert game.state(ai.client, rom=ai.maps.rom)["player"] == before
 
 
 @pytest.mark.parametrize(("state", "count", "names"), [
@@ -156,9 +158,9 @@ def test_save_then_load_returns_to_same_position(ai):
     ("fuchsia_after_koga", 5, ["Boulder", "Cascade", "Thunder", "Rainbow", "Soul"]),
 ])
 def test_game_state_names_the_badges_earned(ai, state, count, names):
-    """GAME_STATE keeps the count for objectives and names the flags for the dashboard."""
+    """The state dict keeps the count for objectives and names the flags for the dashboard."""
     load(state)
-    player = ai.client.game_state()["player"]
+    player = game.state(ai.client, rom=ai.maps.rom)["player"]
     assert player["badges"] == count
     assert player["badge_names"] == names
 
@@ -174,15 +176,10 @@ def test_dash_state_carries_badge_names(ai):
 
 
 def test_box_text_decodes_e_acute(ai):
-    """Box text read POK?MON: 0x1B (é) was missing from the server's character table."""
+    """Box text read POK?MON: 0x1B (é) was missing from the text table."""
     word = bytes.fromhex("cac9c51bc7c9c8")  # POKéMON as the ROM stores it
     hit = ai.client.find(0x08000000, 0x400000, word)[0]
-    home = int(ai.client.addrs()["registered"]["gStringVar4"], 16)
-    try:
-        ai.client.set_addr("gStringVar4", hit)  # read the box buffer from the ROM's own text
-        assert ai.client.screen()["dialog_text"].startswith("POKéMON")
-    finally:
-        ai.client.set_addr("gStringVar4", home)
+    assert game._dialog(ai.client.peek(hit, len(word))).text.startswith("POKéMON")
 
 
 @pytest.mark.parametrize("state, exits", [
@@ -227,8 +224,13 @@ def test_an_item_picked_up_leaves_places_and_comes_back_after_a_load(ai, monkeyp
     load("pewter")
     listed = lambda: {(e["map"], tuple(e["tile"])) for e in ai.observe().destinations if e["kind"] == "item"}
     assert potion in listed()
-    flags = ai.nav.client.flags
-    monkeypatch.setattr(ai.nav.client, "flags", lambda *a: {"set": flags(*a)["set"] + [hex(flag)]})
+    real = game.read
+
+    def read_with_flag(*a, **kw):
+        snap = real(*a, **kw)
+        return dataclasses.replace(snap, flags=snap.flags | {flag})
+
+    monkeypatch.setattr(game, "read", read_with_flag)
     assert potion not in listed()
     monkeypatch.undo()  # a Load to a save before the pickup
     assert potion in listed()
@@ -239,11 +241,11 @@ def test_bag_potion_is_used_when_the_bag_reopens_on_another_pocket(ai):
     from ITEMS closed it and the Potion stayed in the bag."""
     load("battle_bag_on_key_items")
     ai.actions.observation = ai.observe()
-    before = ai.client.game_state()
+    before = game.state(ai.client, rom=ai.maps.rom)
     hp = before["party"][0]["hp"]
     ai.actions.execute("bag", ["potion"])
     gametime.sleep(ai.client, 3)
-    after = ai.client.game_state()
+    after = game.state(ai.client, rom=ai.maps.rom)
     potions = [i["quantity"] for i in after["bag"]["items"] if i["name"] == "POTION"]
     assert not potions and after["party"][0]["hp"] > hp, (potions, after["party"][0]["hp"])
 
@@ -349,7 +351,7 @@ def test_an_a_that_fades_to_a_screen_not_in_field_menus_says_a_full_screen_is_op
     ai.actions.observation = ai.observe()
     result = ai.actions.execute("press", ["a"])
     assert "a full screen over the map is open" in result, result
-    assert ai.client.screen()["callback2"] not in player_ai.FIELD_MENUS
+    assert game.screen(ai.client)["callback2"] not in player_ai.FIELD_MENUS
 
 
 def test_storage_box_is_a_menu_until_the_harness_closes_it(ai):
@@ -461,7 +463,7 @@ def test_the_box_read_off_its_window_is_a_page_of_gstringvar4(ai, state):
     """menus.boxText reads the box's pixels: on a box from gStringVar4 it must read that box's page back."""
     load(state)
     drawn = menus.boxText(ai.client)
-    stored = " ".join(ai.client.screen()["dialog_text"].split())
+    stored = " ".join(game.screen(ai.client)["dialog_text"].split())
     assert drawn and drawn in stored, (drawn, stored)
 
 
@@ -480,7 +482,7 @@ def test_the_box_is_read_from_ram_as_its_frame_shows_it(ai, state, box):
     """The picture missed some boxes and took scenery for others: RAM says, and the report follows it."""
     load(state)
     gametime.sleep(ai.client, 2.0)  # a page that loads mid-print (Oak's) has printed
-    screen, inBattle = ai.client.screen(), bool(ai.client.game_state().get("in_battle"))
+    screen, inBattle = game.screen(ai.client), bool(game.state(ai.client, rom=ai.maps.rom).get("in_battle"))
     assert player_ai.ramBox(ai.client, screen.get("callback2"), inBattle) == box
     if box is not None and screen.get("callback2") in player_ai.FIELD_SCREENS:  # the intro is a box turn (offmap)
         obs = ai.observe()
@@ -500,10 +502,10 @@ def test_a_walk_cuts_a_tree_on_its_path(ai):
     ended the walk "people are in the way"."""
     load("route2_above_cut_tree")
     ai.observe()
-    assert ai.nav.inferCapabilities(ai.client.game_state()) == {"cut"}
+    assert ai.nav.inferCapabilities(game.state(ai.client, rom=ai.maps.rom)) == {"cut"}
     result = ai.nav.goToTile("3-20-Route2", (13, 15), maxSteps=40)
     assert result["status"] == "arrived", result
-    assert ai.client.flags(0x15, 0x15)["set"]  # the tree's hide flag: removeobject ran
+    assert 0x15 in game.flags(ai.client)  # the tree's hide flag: removeobject ran
 
 
 def test_teach_reaches_the_tm_case_and_the_party_member_named(ai):
@@ -515,10 +517,10 @@ def test_teach_reaches_the_tm_case_and_the_party_member_named(ai):
     ai.actions.observation = obs
     with pytest.raises(player_ai.ActionError, match="more than one party member"):
         ai.actions.execute("teach", ["cut", "noodle"])
-    items = [i["name"] for i in ai.client.game_state()["bag"]["items"]]
+    items = [i["name"] for i in game.state(ai.client, rom=ai.maps.rom)["bag"]["items"]]
     assert "taught TOXIC" in ai.actions.execute("teach", ["toxic", "2"])
     assert "taught CUT" in ai.actions.execute("teach", ["cut", "1", "forget", "vine", "whip"])
-    state = ai.client.game_state()
+    state = game.state(ai.client, rom=ai.maps.rom)
     moves = [[m["name"] for m in mon["moves"]] for mon in state["party"]]
     assert moves == [["RAZOR LEAF", "SLEEP POWDER", "LEECH SEED", "CUT"], ["LEECH LIFE", "ASTONISH", "TOXIC"]]
     assert [i["name"] for i in state["bag"]["items"]] == items
@@ -558,7 +560,7 @@ def test_a_walk_surfs_across_water(ai):
     teach(ai.client, 57)  # MOVE_SURF
     setFlag(ai.client, 0x824)  # FLAG_BADGE05_GET
     ai.observe()
-    assert "surf" in ai.nav.inferCapabilities(ai.client.game_state())
+    assert "surf" in ai.nav.inferCapabilities(game.state(ai.client, rom=ai.maps.rom))
     for tile in ((21, 26), (24, 25)):
         result = {}
         for _ in range(6):  # wild TENTACOOL swim here: flee and walk on
@@ -573,7 +575,7 @@ def test_a_walk_surfs_across_water(ai):
                     ai.client.tap("A")
                     gametime.sleep(ai.client, 0.5)
         assert result["status"] == "arrived", result
-        pos = ai.client.position()
+        pos = vars(game.position(ai.client))
         assert (pos["map_bank"], pos["map_number"], pos["x"], pos["y"]) == (3, 5, *tile), pos
 
 
@@ -584,7 +586,7 @@ def test_a_walk_smashes_a_rock_on_its_path(ai):
     teach(ai.client, 249)  # MOVE_ROCK_SMASH
     setFlag(ai.client, 0x825)  # FLAG_BADGE06_GET
     ai.observe()
-    assert "rocksmash" in ai.nav.inferCapabilities(ai.client.game_state())
+    assert "rocksmash" in ai.nav.inferCapabilities(game.state(ai.client, rom=ai.maps.rom))
     result = {}
     for _ in range(6):
         result = ai.nav.goToTile("1-82-RockTunnel_B1F", (40, 26), maxSteps=40)
@@ -598,7 +600,7 @@ def test_a_walk_smashes_a_rock_on_its_path(ai):
                 ai.client.tap("A")
                 gametime.sleep(ai.client, 0.5)
     assert result["status"] == "arrived", result
-    assert ai.client.flags(0x16, 0x16)["set"]  # the rock at (39, 26): removeobject ran
+    assert 0x16 in game.flags(ai.client)  # the rock at (39, 26): removeobject ran
 
 
 def test_a_field_move_climbs_a_waterfall(ai):
@@ -606,9 +608,9 @@ def test_a_field_move_climbs_a_waterfall(ai):
     Water encounters cut a goto short before the climb, so this checks the walk's handler on the saved spot."""
     load("waterfall_facing")
     ai.observe()
-    assert "waterfall" in ai.nav.inferCapabilities(ai.client.game_state())
+    assert "waterfall" in ai.nav.inferCapabilities(game.state(ai.client, rom=ai.maps.rom))
     assert ai.nav._waterfallAhead("Up")
-    pos = ai.client.position()
+    pos = vars(game.position(ai.client))
     assert (pos["map_bank"], pos["map_number"], pos["x"], pos["y"]) == (1, 110, 16, 13), pos
 
 
@@ -619,7 +621,7 @@ def test_apply_uses_a_field_move_on_the_spot(ai):
     obs = ai.observe()
     assert "apply" in obs.legalVerbs()
     assert ai.actions.execute("apply", ["cut", "here"]) == "used CUT here"
-    assert ai.client.flags(0x2E3, 0x2E3)["set"]  # FLAG_USED_CUT_ON_RUIN_VALLEY_BRAILLE
+    assert 0x2E3 in game.flags(ai.client)  # FLAG_USED_CUT_ON_RUIN_VALLEY_BRAILLE
 
 
 def test_a_battles_yes_no_is_read_from_ram(ai):
@@ -702,7 +704,7 @@ def test_every_named_letter_reads_back_in_every_font(fontId, spacing):
 def test_a_battle_turn_keeps_the_map_and_tile_ram_gives(ai, state):
     """RAM holds the map and tile through a battle: the log, the page and notes name the place."""
     load(state)
-    pos = ai.client.position()
+    pos = vars(game.position(ai.client))
     obs = ai.observe()
     assert obs.inBattle
     assert (obs.fix["mapName"], tuple(obs.fix["tile"])) == (ai.nav.tracker._mapFromState(pos), (pos["x"], pos["y"]))

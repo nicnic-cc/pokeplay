@@ -15,9 +15,11 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+import addresses
 import dialog
 import evolve
 import follow
+import game
 import gametime
 import menus
 import notes
@@ -113,7 +115,9 @@ from move_learn import (
     TEXT_PRINTER_CHAR,
     MoveBook,
     battlePages,
+    battlePagesAt,
     battleText,
+    battleTextAt,
     readCursor,
 )
 from move_learn import TEXT_END as BATTLE_TEXT_END
@@ -129,6 +133,12 @@ from pursuit import TRAIN_FIGHTS
 
 if TYPE_CHECKING:
     from player_ai import Config
+
+
+def _rom() -> bytes:
+    """The ROM game.py decodes names with; empty before rommaps has it, which only loses names."""
+    return rommaps.rom()
+
 
 # Every wait below is in game seconds (gametime).
 
@@ -310,7 +320,7 @@ class Actions:
         try:
             client = self.client
             windowId = client.peek(menus.MENU + 5, 1)[0]
-            return {"screen": client.screen().get("callback2"),
+            return {"screen": game.screen(client).get("callback2"),
                     "fade": bool(client.peek(PALETTE_FADE + 7, 1)[0] & 0x80),
                     "printing": bool(client.peek(dialog.PRINTER_IDLE, 1)[0]),
                     "box": client.peek(dialog.FIELD_BOX, 1)[0],
@@ -388,7 +398,7 @@ class Actions:
             expired = self._gameDeadline(BOX_WAIT)
             while True:
                 try:
-                    menu = battleMenu(self.client.screen().get("callback2"))
+                    menu = battleMenu(game.screen(self.client).get("callback2"))
                     text = battleText(self.client)
                 except (MGBAError, ValueError):
                     return  # no witness: tap as before, the next turn's checks say what landed
@@ -430,7 +440,7 @@ class Actions:
             raise ActionError(f"the move menu is still open after "
                               f"{BACK_OUT_PRESSES} presses of B")
         with contextlib.suppress(MGBAError, ValueError):
-            if not self.client.game_state().get("in_battle"):
+            if not game.state(self.client, rom=_rom()).get("in_battle"):
                 raise ActionError("the battle is over")
         raise ActionError("the battle is still showing a message, not \"What "
                           f"will ... do?\"; {NOTHING_USED} - `press a` moves it on, then try again")
@@ -457,9 +467,9 @@ class Actions:
         while not expired():
             time.sleep(MENU_TAP_DELAY)
             try:
-                if not self.client.game_state().get("in_battle"):
+                if not game.state(self.client, rom=_rom()).get("in_battle"):
                     return
-                if battleMenu(self.client.screen().get("callback2")) != "" or battleText(self.client).startswith(
+                if battleMenu(game.screen(self.client).get("callback2")) != "" or battleText(self.client).startswith(
                         ("What will", "TYPE/")):
                     return
                 now = mark()
@@ -548,14 +558,13 @@ class Actions:
         """The two things a button press can change: where you are, and whether
         there is a box on screen."""
         try:
-            state = self.client.game_state()
+            mark = game.mark(self.client)
         except (MGBAError, ValueError):
             return None
-        player = state.get("player", {}) or {}
+        callback2 = mark["callback2"]
         dialog = False
-        if self.cfg.detectDialog and not state.get("in_battle"):
+        if self.cfg.detectDialog and not mark["in_battle"]:
             try:
-                callback2 = self.client.screen().get("callback2") if self.client is not None else None
                 dialog = bool(ramBox(self.client, callback2, False)) or (
                     self.nav.controlsLocked() and callback2 in FIELD_SCREENS)
             except (MGBAError, ValueError):
@@ -566,30 +575,18 @@ class Actions:
         # responded" - the bluntest wrong answer the harness can give, because
         # it tells the model to stop doing the thing that was working. The
         # battle's own message buffer is the witness the other branches have.
-        inBattle = bool(state.get("in_battle"))
-        menu = None
-        if inBattle:
-            try:
-                menu = battleMenu(self.client.screen().get("callback2"))
-            except (MGBAError, ValueError):
-                menu = None
-        cursor = None
-        if inBattle:
-            try:
-                raw = self.client.peek(BATTLE_CURSORS, 8)
-                cursor = (raw[0], raw[4])
-            except (MGBAError, ValueError, IndexError):
-                cursor = None
+        inBattle = mark["in_battle"]
+        reading = self._battleReading() if inBattle else None
+        menu = battleMenu(mark["callback2"]) if inBattle else None
         return {"battle": inBattle,
                 "dialog": dialog,
-                # a direction press can turn the player without a step; GAME_STATE has no facing
+                # a direction press can turn the player without a step; state dict has no facing
                 "facing": None if inBattle else npcs.playerFacing(self.client),
                 "menu": menu,
-                "cursor": cursor,
-                "text": battleText(self.client) if inBattle else "",
-                "pages": battlePages(self.client) if inBattle else ([], None),
-                "ram": (player.get("map_bank"), player.get("map_number"),
-                        player.get("x"), player.get("y"))}
+                "cursor": reading["cursor"] if reading else None,
+                "text": reading["text"] if reading else "",
+                "pages": (reading["pages"], reading["shown"]) if reading else ([], None),
+                "ram": mark["ram"]}
 
     def _pressEffect(self, before: dict | None, after: dict | None = None) -> str:
         """Say what the press actually did.
@@ -681,9 +678,9 @@ class Actions:
         try:
             if self.client is None or not self.client.peek(PALETTE_FADE + 7, 1)[0] & 0x80:
                 return None
-            start = self.client.screen().get("callback2") or ""
+            start = game.screen(self.client).get("callback2") or ""
             expired = self._gameDeadline(MENU_CLOSE)
-            while self.client.screen().get("callback2") == start and not expired():
+            while game.screen(self.client).get("callback2") == start and not expired():
                 time.sleep(MENU_TAP_DELAY)
             now = self._settledScreen()
         except (MGBAError, ValueError, IndexError):
@@ -696,7 +693,7 @@ class Actions:
             return ""
         expired = self._gameDeadline(MENU_CLOSE)
         while True:
-            cb = self.client.screen().get("callback2") or ""
+            cb = game.screen(self.client).get("callback2") or ""
             if cb in FIELD_SCREENS or cb in FIELD_MENUS or expired():
                 return cb
             time.sleep(MENU_TAP_DELAY)
@@ -797,9 +794,9 @@ class Actions:
         while not expired():
             time.sleep(MENU_TAP_DELAY)
             try:
-                if not self.client.game_state().get("in_battle"):
+                if not game.state(self.client, rom=_rom()).get("in_battle"):
                     return {**mark, "battle": False}
-                menu = battleMenu(self.client.screen().get("callback2"))
+                menu = battleMenu(game.screen(self.client).get("callback2"))
             except (MGBAError, ValueError):
                 return mark
             if menu is not None and menu != mark["menu"]:
@@ -814,7 +811,7 @@ class Actions:
         while not expired():
             time.sleep(MENU_TAP_DELAY)
             try:
-                if not self.client.game_state().get("in_battle"):
+                if not game.state(self.client, rom=_rom()).get("in_battle"):
                     return True
             except (MGBAError, ValueError):
                 return False
@@ -824,7 +821,7 @@ class Actions:
         ram = self.nav._ramPos()
         people = npcs.read(self.client, ram)
         try:  # the lock alone also holds the player for a menu with no box (START)
-            boxUp = bool(ramBox(self.client, self.client.screen().get("callback2"), False))
+            boxUp = bool(ramBox(self.client, game.screen(self.client).get("callback2"), False))
         except (MGBAError, ValueError):
             boxUp = False
         self.met.check(self.client, self.memory, people, ram, boxUp)  # who opened it
@@ -1149,7 +1146,7 @@ class Actions:
 
     def _party(self) -> list:
         client, obs = self.client, self.observation
-        return (client.game_state().get("party") if client else None) or (obs.state.get("party") if obs else None) or []
+        return (game.state(client, rom=_rom()).get("party") if client else None) or (obs.state.get("party") if obs else None) or []
 
     def _restoreLead(self) -> str:
         """Put the lead from before the training swap back in slot 1, or say why it stays out."""
@@ -1172,7 +1169,7 @@ class Actions:
     def _leadWith(self, args: list) -> str:
         """Put the party member `args` names in slot 1 through the party screen, and say who leads now."""
         client, obs = self.client, self.observation
-        party = (obs.state.get("party") if obs else None) or (client.game_state().get("party") if client else None) or []
+        party = (obs.state.get("party") if obs else None) or (game.state(client, rom=_rom()).get("party") if client else None) or []
         return self._leadSlot(party, self._partySlot(party, " ".join(args)))
 
     def _leadSlot(self, party: list, slot: int, remember: bool = True) -> str:
@@ -1211,7 +1208,7 @@ class Actions:
         # not the whole entry: the observation's party may be a turn old, and HP or PP can differ since
         same = lambda mon: (mon.get("species_id"), mon.get("nickname"), mon.get("level"))
         expired = self._gameDeadline(SWITCH_WAIT)
-        while same((client.game_state().get("party") or [{}])[0]) != same(party[slot]):
+        while same((game.state(client, rom=_rom()).get("party") or [{}])[0]) != same(party[slot]):
             if expired():
                 giveUp(f"{who} did not move to slot 1")
             self._gameSleep(BAG_SPENT_POLL)
@@ -1275,7 +1272,7 @@ class Actions:
         client = self.client
         if self.moveBook is None or client is None:
             raise ActionError("the move table or the emulator is missing, so nothing can be taught")
-        state = client.game_state()
+        state = game.state(client, rom=_rom())
         party = state.get("party") or []
         words = [w.lower() for w in args]
         at = words.index("forget") if "forget" in words else len(words)
@@ -1312,7 +1309,7 @@ class Actions:
             teaching.run(self, self.moveBook, item, slot, forget)
         except teaching.TeachError as exc:
             raise ActionError(str(exc)) from exc
-        after = (client.game_state().get("party") or [])[slot]
+        after = (game.state(client, rom=_rom()).get("party") or [])[slot]
         if not any(m.get("id") == move["id"] for m in after.get("moves") or []):
             return (f"went through {itemName} for {entry['label']}, but the party does not show {move['name']}: "
                     f"check the screenshot")
@@ -1327,7 +1324,7 @@ class Actions:
         client = self.client
         if client is None:
             raise ActionError("the emulator is missing")
-        party = client.game_state().get("party") or []
+        party = game.state(client, rom=_rom()).get("party") or []
         known = [(i, m.get("name")) for i, mon in enumerate(party) for m in mon.get("moves") or [] if m.get("name")]
         hit = _bestMatch(" ".join(args[:-1]), [(name, (i, name)) for i, name in known], cutoff=0.85)
         if hit is None:
@@ -1386,14 +1383,14 @@ class Actions:
         if client is None:
             return False
         for _ in range(SHOP_EXIT_PRESSES):
-            if client.screen().get("callback2") != BUY_SCREEN and not dialog.Conversation.fieldByte(client):
+            if game.screen(client).get("callback2") != BUY_SCREEN and not dialog.Conversation.fieldByte(client):
                 return True
             mark = self._inputMark()
             self._menuTap("B")
             if mark is not None:
                 self._awaitInput(mark)
             self._gameSleep(teaching.MOVED)
-        return client.screen().get("callback2") != BUY_SCREEN and not dialog.Conversation.fieldByte(client)
+        return game.screen(client).get("callback2") != BUY_SCREEN and not dialog.Conversation.fieldByte(client)
 
     def buy(self, args: list) -> str:
         """`buy <item> [count]` in a mart: walk to the clerk who sells it (rommaps.Mart), BUY, the item's row, the
@@ -1418,7 +1415,7 @@ class Actions:
                                else "name the item, e.g. `buy potion 2`. ") + offer)
         name, (mart, row) = hit
         ware = mart.stock[row]
-        money = int((client.game_state().get("player") or {}).get("money") or 0)
+        money = int((game.state(client, rom=_rom()).get("player") or {}).get("money") or 0)
         if not 1 <= count <= BUY_MAX:
             raise ActionError(f"buy 1 to {BUY_MAX} at a time")
         if ware.price * count > money:
@@ -1433,7 +1430,7 @@ class Actions:
             return f"{talked} - the shop did not open, so nothing was bought"
 
         def giveUp(why: str) -> NoReturn:
-            said = menus.boxText(client, 2) if client.screen().get("callback2") == BUY_SCREEN else ""
+            said = menus.boxText(client, 2) if game.screen(client).get("callback2") == BUY_SCREEN else ""
             self._leaveShop()
             raise ActionError(f"{why}{f' (the clerk said: {said!r})' if said else ''}; nothing was bought")
 
@@ -1457,7 +1454,7 @@ class Actions:
         if self._awaitShopTask(BUY_THANKS) is None:
             giveUp("the clerk did not hand it over")
         left = self._leaveShop()
-        after = client.game_state()
+        after = game.state(client, rom=_rom())
         now = int((after.get("player") or {}).get("money") or 0)
         have = sum(int(e.get("quantity") or 0) for pocket, _ in BAG_POCKETS
                    for e in (after.get("bag") or {}).get(pocket) or [] if e.get("id") == ware.item)
@@ -1682,7 +1679,7 @@ class Actions:
             raise ActionError(f"{name} is already out - name another party member")
 
         try:
-            menu = battleMenu(self.client.screen().get("callback2"))
+            menu = battleMenu(game.screen(self.client).get("callback2"))
             offer = changeOffer(self.client, menu)
             forced = sendOutMenu(self.client, menu) or offer == "list"
         except (MGBAError, ValueError):
@@ -1722,7 +1719,7 @@ class Actions:
             landed = False
             time.sleep(MENU_TAP_DELAY)
             try:
-                state = self.client.game_state()
+                state = game.state(self.client, rom=_rom())
             except (MGBAError, ValueError):
                 continue
             now = (state.get("battle") or {}).get("player_active") or {}
@@ -1752,7 +1749,7 @@ class Actions:
     def _switchMissed(self, out: str) -> str:
         """The result of a switch that did not land, with the menu or message left on screen."""
         try:
-            menu = battleMenu(self.client.screen().get("callback2"))
+            menu = battleMenu(game.screen(self.client).get("callback2"))
         except (MGBAError, ValueError):
             menu = None
         # the buffer also holds the move menu's type pane and the healthbox, which battlePages gives no pages
@@ -1774,7 +1771,7 @@ class Actions:
     def bag(self, args: list) -> str:
         """Open the bag - and, given an item name, use that item in one go.
 
-        The taps are counted from GAME_STATE rather than described to the model:
+        The taps are counted from state dict rather than described to the model:
         the cursor is parked on the first line of ITEMS, then the pocket is
         RIGHT x its index in BAG_POCKETS, and the item is DOWN x its index in
         the pocket's list, the order the game draws it in. Nothing is guessed.
@@ -1965,7 +1962,7 @@ class Actions:
         client = self.client
         if client is None:
             raise ActionError("the emulator is missing, so no item can be used")
-        state = client.game_state()
+        state = game.state(client, rom=_rom())
         party = state.get("party") or []
         table = self._bagIndex(state)
         offer = f"What works on the map: {', '.join(n for n, _, _ in self.mapItems(state)) or 'nothing in your bag'}"
@@ -2034,7 +2031,7 @@ class Actions:
             self._menuTap("A")
         # "<item> was used on <name>." waits for A on a screen of its own, then the result on the party screen
         teaching._aUntil(self, teaching.BAG)
-        after = client.game_state()
+        after = game.state(client, rom=_rom())
         teaching._close(self)
         left = next((int(e.get("quantity") or 0) for e in (after.get("bag") or {}).get("items") or []
                      if e.get("name") == name), 0)
@@ -2062,7 +2059,7 @@ class Actions:
         expired = self._gameDeadline(EVOLVE_WAIT)
         asked = ""
         while not expired():
-            screen = client.screen().get("callback2")
+            screen = game.screen(client).get("callback2")
             if screen == teaching.BAG:
                 break
             if screen != PARTY_SCREEN and yesNoWaiting(client):
@@ -2072,7 +2069,7 @@ class Actions:
             if not (mark and mark["fade"]):
                 client.tap("A", 4)
             self._gameSleep(0.4)
-        now = (client.game_state().get("party") or [])[target]
+        now = (game.state(client, rom=_rom()).get("party") or [])[target]
         if not asked:
             teaching._close(self)
         left = self._bagLeft(entry, name)
@@ -2087,7 +2084,7 @@ class Actions:
                 f"{now.get('species')}.{forgot} {left} {name} left.{said}")
 
     def _lastState(self) -> dict:
-        """The last report's GAME_STATE, for names by id: the bag's items do not change under a press."""
+        """The last report's state dict, for names by id: the bag's items do not change under a press."""
         return self.observation.state if self.observation is not None else {}
 
     def _basePP(self, move: str) -> int:
@@ -2115,7 +2112,7 @@ class Actions:
         if self.client is None:
             return None
         try:
-            return partySubmenu(self.client, self.client.screen().get("callback2"))
+            return partySubmenu(self.client, game.screen(self.client).get("callback2"))
         except (MGBAError, ValueError):
             return None
 
@@ -2129,7 +2126,7 @@ class Actions:
         """How many of an item are in the bag once the game has taken the one used, or what is there at BAG_SPENT_WAIT."""
         gone = self._gameDeadline(BAG_SPENT_WAIT)
         while True:
-            pocket = (self.client.game_state().get("bag") or {}).get(entry["pocket"]) or []
+            pocket = (game.state(self.client, rom=_rom()).get("bag") or {}).get(entry["pocket"]) or []
             left = next((int(e.get("quantity") or 0) for e in pocket if e.get("name") == name), 0)
             if left < entry["quantity"] or gone():
                 return left
@@ -2139,7 +2136,7 @@ class Actions:
         """Whether `effect` no longer has anything to do on party slot `target`, once the game has applied it."""
         gone = self._gameDeadline(BAG_SPENT_WAIT)
         while True:
-            party = self.client.game_state().get("party") or []
+            party = game.state(self.client, rom=_rom()).get("party") or []
             status2 = int.from_bytes(self.client.peek(BATTLER_STATUS2, 4), "little")
             if target not in (medicineTargets(effect, party, out, status2) or []):
                 return True
@@ -2387,7 +2384,7 @@ class Actions:
         for _ in range(tries):
             self._gameSleep(self.LIST_SETTLE / 3)
             try:
-                if self.client.screen().get("callback2") != SUMMARY_CALLBACK:
+                if game.screen(self.client).get("callback2") != SUMMARY_CALLBACK:
                     return True
             except (MGBAError, ValueError):
                 return False
@@ -2505,12 +2502,12 @@ class Actions:
 
     def _readChoice(self, inBattle: bool | None = None) -> dict:
         """The YES/NO menu from RAM: menus.read on the map, the battle's own cursor in a battle.
-        inBattle: the turn's observation's answer, so a snapshot-driven turn needs no GAME_STATE read."""
+        inBattle: the turn's observation's answer, so a snapshot-driven turn needs no state dict read."""
         if self.client is None:
             return {"open": False, "choice": None}
         try:
             if inBattle is None:
-                inBattle = bool(self.client.game_state().get("in_battle"))
+                inBattle = bool(game.state(self.client, rom=_rom()).get("in_battle"))
             if inBattle:
                 return battleChoice(self.client)
             menu = menus.read(self.client)
@@ -2522,10 +2519,10 @@ class Actions:
 
     def _readMenu(self, inBattle: bool | None = None) -> dict | None:
         """The list menu up from RAM (menus.read), or None: none up, a battle (its menus are not sMenu's), or RAM unread.
-        inBattle: the turn's observation's answer, so a snapshot-driven turn needs no GAME_STATE read."""
+        inBattle: the turn's observation's answer, so a snapshot-driven turn needs no state dict read."""
         try:
             if inBattle is None:
-                inBattle = bool(self.client.game_state().get("in_battle"))
+                inBattle = bool(game.state(self.client, rom=_rom()).get("in_battle"))
             if inBattle:
                 return None
             return menus.read(self.client)
@@ -2553,7 +2550,10 @@ class Actions:
             raise ActionError(f"unknown command {verb!r}")
         self._requireContext(verb)
         self.lastForget, self.battleSaid, self.autoPresses = None, [], 0
-        before, page, fought = self._battleText(), self._battlePage(), self._inBattle()
+        reading = self._battleReading()
+        before, fought = reading["text"], reading["in_battle"]
+        page = (reading["pages"][reading["shown"]]
+                if reading["pages"] and reading["shown"] is not None else "")
         back = ""
         if verb in LEAVES_TRAINING and (self.trainLead or self.trainTeam):
             self.trainTeam = None
@@ -2587,7 +2587,7 @@ class Actions:
                 break
             if state == "question" and (menus.read(client) or {}).get("cursor") != 0:
                 break  # the model moved the cursor off YES: the answer is theirs
-            words = " ".join((client.screen().get("dialog_text") or "").split())
+            words = " ".join((game.screen(client).get("dialog_text") or "").split())
             if words and words not in said and f'"{words}"' not in out:
                 said.append(words)
             mark = dialog.boxMark(client)
@@ -2610,7 +2610,7 @@ class Actions:
         try:
             if client is None or not dialog.Conversation.fieldByte(client):
                 return False
-            player = client.game_state().get("player") or {}
+            player = game.state(client, rom=_rom()).get("player") or {}
         except (MGBAError, ValueError):
             return False
         ram = (player.get("map_bank"), player.get("map_number"), player.get("x"), player.get("y"))
@@ -2666,8 +2666,8 @@ class Actions:
         try:
             if not dialog.Conversation.fieldByte(client):
                 return ""
-            player = client.game_state().get("player") or {}
-            said = " ".join((client.screen().get("dialog_text") or "").split())
+            player = game.state(client, rom=_rom()).get("player") or {}
+            said = " ".join((game.screen(client).get("dialog_text") or "").split())
         except (MGBAError, ValueError):
             return ""
         maps, beaten = rommaps.load(), self.nav.standingTrainers()
@@ -2685,22 +2685,42 @@ class Actions:
 
     def _inBattle(self) -> bool:
         try:
-            return bool(self.client.game_state().get("in_battle"))
+            return game.in_battle(self.client)
         except (MGBAError, ValueError, AttributeError):
             return False
 
-    def _battleText(self) -> str:
-        try:
-            return battleText(self.client) if self.client.game_state().get("in_battle") else ""
-        except (MGBAError, ValueError, AttributeError):
-            return ""
+    def _battleReading(self) -> dict:
+        """Whether a battle holds the screen, its text, pages and cursors: one READ, not five.
 
-    def _battlePage(self) -> str:
-        """The battle page on screen, "" for none."""
-        if not self._battleText():
-            return ""
-        pages, shown = battlePages(self.client)
-        return pages[shown] if pages and shown is not None else ""
+        A battle-menu press is timed: the pre-checks, two marks and the watch used to read the party and bag
+        three times over and the message buffer four times to learn this.
+        """
+        empty = {"in_battle": False, "callback2": "", "text": "", "pages": [], "shown": None,
+                 "cursor": None, "raw": b""}
+        if self.client is None:
+            return empty
+        specs = (addresses.SNAPSHOT_SPECS["gmain"],
+                 f"0x{BATTLE_TEXT:08X}:0x{BATTLE_TEXT_LEN:X}",
+                 f"0x{TEXT_PRINTER_CHAR:08X}:4",
+                 f"0x{BATTLE_CURSORS:08X}:8")
+        try:
+            blob = self.client.read(specs)
+        except (MGBAError, ValueError):
+            return empty
+        at = addresses.GMAIN_BYTES
+        screen = game.screen_from_gmain(blob[:at])
+        raw = blob[at:at + BATTLE_TEXT_LEN]
+        printerAt = int.from_bytes(blob[at + BATTLE_TEXT_LEN:at + BATTLE_TEXT_LEN + 4], "little")
+        cursors = blob[at + BATTLE_TEXT_LEN + 4:at + BATTLE_TEXT_LEN + 12]
+        pages, shown = battlePagesAt(raw, printerAt) if screen.in_battle else ([], None)
+        return {"in_battle": screen.in_battle,
+                "callback2": screen.callback2,
+                "text": battleTextAt(raw) if screen.in_battle else "",
+                "pages": pages,
+                "shown": shown,
+                "cursor": (cursors[0], cursors[4]) if len(cursors) >= 8 else None,
+                "raw": raw,
+                "printerAt": printerAt}
 
     def _watchBattle(self, out: str, before: str, page: str = "", fought: bool = False) -> str:
         """The messages that print after the command, until the battle waits for input: each is quoted.
@@ -2719,17 +2739,17 @@ class Actions:
         expired, quiet, last, ended = self._gameDeadline(BATTLE_WATCH), self._gameDeadline(MOVE_MENU_QUIET), None, False
         while not expired():
             try:
-                if not self.client.game_state().get("in_battle"):
+                reading = self._battleReading()
+                if not reading["in_battle"]:
                     # the A on a challenge's last page returns before in_battle is set, while the battle fades in
                     if not fought and dialog.battleStarting(self.client):
                         time.sleep(MENU_TAP_DELAY)
                         continue
                     ended = True
                     break
-                menu = battleMenu(self.client.screen().get("callback2"))
-                text = battleText(self.client)
-                raw = self.client.peek(BATTLE_TEXT, BATTLE_TEXT_LEN)
-                pages, shown = battlePages(self.client)
+                menu = battleMenu(reading["callback2"])
+                text, raw = reading["text"], reading["raw"]
+                pages, shown = reading["pages"], reading["shown"]
             except (MGBAError, ValueError):
                 break
             if menu or (menu == "" and text.startswith("What will")):
@@ -2751,11 +2771,18 @@ class Actions:
                 end = raw.find(BATTLE_TEXT_END)
                 # a message is in the buffer a moment before the printer starts on it, and the report then sees no page
                 body = raw[:len(raw) if end < 0 else end]
-                if shown is not None and (PAGE_BREAK in body or body.endswith(PAUSE_UNTIL_PRESS)
-                                          or yesNoWaiting(self.client)):
-                    if yesNoWaiting(self.client) or self.autoPresses >= AUTO_A_PRESSES:
+                # A question waits for the model: an auto A answers YES. The cursor can draw a moment after the
+                # page's words, so the words ending in "?" (and the change offer's script bytes) say it sooner.
+                asks = (yesNoWaiting(self.client) or (said or "").rstrip().endswith("?")
+                        or changeOffer(self.client, menu) == "question")
+                if shown is not None and (PAGE_BREAK in body or body.endswith(PAUSE_UNTIL_PRESS) or asks):
+                    if asks:
+                        # battleChoice calls the question up only once its text has printed
+                        if not self.client.peek(dialog.PRINTER_IDLE, 1)[0] or self.autoPresses >= AUTO_A_PRESSES:
+                            break
+                    elif self.autoPresses >= AUTO_A_PRESSES:
                         break
-                    if said and self._pagePrinted():  # empty: the moment right after a tap
+                    elif said and self._pagePrinted():  # empty: the moment right after a tap
                         self._turnPage()
                         expired = self._gameDeadline(BATTLE_WATCH)
                         continue

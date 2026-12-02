@@ -100,6 +100,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
+import game
 import notes as notebook
 import rommaps
 from notes import squash as _squash
@@ -183,7 +184,7 @@ def flagIds(name: str) -> list[int] | None:
     """The flag ids behind a name, or None when the name is not one.
 
     A name is a decomp name (FLAG_GOT_HM01, or a trainer's: TRAINER_LEADER_BROCK) with one id, or
-    one of the short names NAMED_FLAGS has in mGBA/mgba_server.lua, with the ids any one of which counts.
+    one of the short names game.NAMED_FLAGS has, with the ids any one of which counts.
     Reads flag_ids.json only, so it needs no running game. Rebuilt by flag_ids.py.
     """
     table = _flagTable()
@@ -201,7 +202,7 @@ def varId(name: str) -> int | None:
 
 def readSetFlags(client) -> set[int]:
     """Every flag id set in the game behind client, 0x000-0x8FF: story, trainer and system flags."""
-    return {int(f, 16) for f in client.flags()["set"]}
+    return set(game.flags(client))
 
 
 def readVars(client) -> dict[int, int]:
@@ -361,7 +362,7 @@ class Context:
         return False
 
     def flagSet(self, name: str) -> bool:
-        """A story flag by name: a short name (NAMED_FLAGS in mGBA/mgba_server.lua) or a decomp name (flag_ids.json).
+        """A story flag by name: a short name (game.NAMED_FLAGS) or a decomp name (flag_ids.json).
 
         This is the only way to ask about an event that leaves no other trace:
         an optional trainer you have already beaten is not visible in the party,
@@ -1064,10 +1065,12 @@ def renderObjective(book: ObjectiveBook, memory: Memory, turn: int,
 
 def _liveState(host="127.0.0.1", port=54321):
     """The game state, with every set flag id under "set_flags" and the saved vars under "vars", for names the state does not carry."""
+    maps = rommaps.load()
     sys.path.insert(0, str(HERE / "mGBA"))
     from mgba_client import MGBAClient
     with MGBAClient(host=host, port=port) as client:
-        return {**client.game_state(), "set_flags": sorted(readSetFlags(client)), "vars": readVars(client)}
+        return {**game.state(client, rom=maps.rom if maps is not None else b""),
+                "set_flags": sorted(readSetFlags(client)), "vars": readVars(client)}
 
 
 def _trainerReadyFn():

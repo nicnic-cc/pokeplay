@@ -8,6 +8,7 @@ deploy/test-box.sh run tests/test_item_balls.py
 
 import struct
 
+import game
 from one_turn import loadState, newPlayer
 
 B3F, ELEVATOR, B4F = "1-44-RocketHideout_B3F", "1-46-RocketHideout_Elevator", "1-45-RocketHideout_B4F"
@@ -42,4 +43,4 @@ def test_the_hideout_lift_is_reached_past_the_moon_stone():
 
     assert result["status"] == "arrived", result
     assert (nav.locate() or {}).get("mapName") == ELEVATOR
-    assert _moonStones(ai.client.game_state()) == stones + 1
+    assert _moonStones(game.state(ai.client, rom=ai.maps.rom)) == stones + 1
