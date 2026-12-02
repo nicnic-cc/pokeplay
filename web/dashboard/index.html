@@ -66,14 +66,13 @@
             </div>
         </section>
 
-        <!-- CENTER: game screen + grid map -->
+        <!-- CENTER: game screen -->
         <section class="col col-stage">
             <div class="stage">
                 <div class="stage-head">
                     <span class="stage-title">LIVE VIEW</span>
                     <div class="stage-toggles">
                         <button class="tog active" id="togGame" data-mode="game">SCREEN</button>
-                        <button class="tog" id="togGrid" data-mode="grid">GRID MAP</button>
                         <button class="tog" id="togMap" data-mode="map">MAP</button>
                     </div>
                     <span id="stagePlace">—</span>
@@ -81,7 +80,6 @@
                 <div class="screen-fit">
                     <div class="screen-shell">
                         <canvas id="gameScreen" class="screen" width="240" height="160"></canvas>
-                        <img id="gridMap" class="screen hidden" alt="grid map">
                         <div class="screen-wait" id="screenOverlay"><span>awaiting signal…</span></div>
                     </div>
                 </div>
@@ -316,6 +314,6 @@
         </div>
     </div>
 </div>
-<script src="app.js?v=pp15"></script>
+<script src="app.js?v=pp16"></script>
 </body>
 </html>
