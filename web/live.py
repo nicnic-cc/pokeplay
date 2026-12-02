@@ -24,7 +24,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness" / "mGBA"))
 import atlas
+import game
 import notes as notebook
+import rommaps
 from mgba_client import MGBAClient
 
 emulatorLock = importlib.import_module("conftest").emulatorLock  # the lock tests take while their own game is loaded
@@ -231,31 +233,41 @@ def dashState() -> dict:
         if time.monotonic() - stateCache[0] < STATE_SECONDS:
             return stateCache[1]
         with MGBAClient() as c:
-            s = c.game_state()
-            pos = c.position()
-            sb2 = int.from_bytes(c.peek(SAVEBLOCK2, 4), "little")
-            played = c.peek(sb2 + 0x0E, 4) if sb2 else b"\0\0\0\0"
-        p = s.get("player", {})
-        party = [dict(m, types=[t for t in dict.fromkeys((m.get("type1"), m.get("type2"))) if t]) for m in s.get("party", [])]
-        state = {
-            "player": {"position": {"x": p.get("x"), "y": p.get("y")}, "money": p.get("money"), "badge_count": p.get("badges", 0),
-                       "badges": p.get("badge_names") or [], "facing": pos.get("facing"),
-                       "play_time": f"{int.from_bytes(played[:2], 'little')}:{played[2]:02}:{played[3]:02}"},
-            "map": {"map_name": mapName(p.get("map_bank"), p.get("map_number")),
-                    "bank": p.get("map_bank"), "number": p.get("map_number")},
-            "party": party,
-        }
-        if s.get("in_battle"):
-            enemy = (s.get("battle") or {}).get("enemy_active") or {}
-            # The RAM read has no wild/trainer flag; only a trainer brings more than one.
-            state["battle"] = {"in_battle": True, "type": "trainer" if s.get("enemy_party_count", 0) > 1 else "battle", "enemy": enemy}
-            battle = s.get("battle") or {}
-            if battle.get("double"):
-                # battlers 1 and 3 are the foes; one that fainted for good is absent
-                state["battle"].update(type="double", foes=[b for b in battle.get("battlers") or ()
-                                                            if b.get("battler") in (1, 3) and not b.get("absent")])
+            state = dashStateFor(c, os.environ.get("GAME_BACKEND", "legacy"))
         stateCache = (time.monotonic(), state)
         return state
+
+
+def dashStateFor(c: MGBAClient, backend: str) -> dict:
+    """One /state body from the game now: the legacy readers, or one snapshot under GAME_BACKEND=new."""
+    if backend == "new":
+        maps = rommaps.load()
+        snap = game.read(c, rom=maps.rom if maps else b"")
+        s, pos = game.state_view(snap), {"facing": snap.player.facing}
+    else:
+        s, pos = c.game_state(), c.position()
+    sb2 = int.from_bytes(c.peek(SAVEBLOCK2, 4), "little")
+    played = c.peek(sb2 + 0x0E, 4) if sb2 else b"\0\0\0\0"
+    p = s.get("player", {})
+    party = [dict(m, types=[t for t in dict.fromkeys((m.get("type1"), m.get("type2"))) if t]) for m in s.get("party", [])]
+    state = {
+        "player": {"position": {"x": p.get("x"), "y": p.get("y")}, "money": p.get("money"), "badge_count": p.get("badges", 0),
+                   "badges": p.get("badge_names") or [], "facing": pos.get("facing"),
+                   "play_time": f"{int.from_bytes(played[:2], 'little')}:{played[2]:02}:{played[3]:02}"},
+        "map": {"map_name": mapName(p.get("map_bank"), p.get("map_number")),
+                "bank": p.get("map_bank"), "number": p.get("map_number")},
+        "party": party,
+    }
+    if s.get("in_battle"):
+        enemy = (s.get("battle") or {}).get("enemy_active") or {}
+        # The RAM read has no wild/trainer flag; only a trainer brings more than one.
+        state["battle"] = {"in_battle": True, "type": "trainer" if s.get("enemy_party_count", 0) > 1 else "battle", "enemy": enemy}
+        battle = s.get("battle") or {}
+        if battle.get("double"):
+            # battlers 1 and 3 are the foes; one that fainted for good is absent
+            state["battle"].update(type="double", foes=[b for b in battle.get("battlers") or ()
+                                                        if b.get("battler") in (1, 3) and not b.get("absent")])
+    return state
 
 
 def dashObjectives() -> list:

@@ -3,7 +3,7 @@
 #   deploy/test-box.sh [N]                 (re)start N boxes (default 2), remove any above N
 #   deploy/test-box.sh run [pytest args]   split the test ids (default: tests) across the boxes, one pytest per box
 #   deploy/test-box.sh 0                   remove them all
-# A box stops itself after IDLE seconds with no pytest, one_turn.py or hold.py in it: a forgotten box burns most of a core.
+# A box stops itself after IDLE seconds with no pytest, one_turn.py, hold.py or diff_parity.py in it: a forgotten box burns most of a core.
 # Run from the repo root. No .data mount: tests copy states into /data/states, which must not be the live box's.
 set -euo pipefail
 # The freeze under load was mGBA's painter giving up on a frame (fixed by deploy/mgba-painter-retry.patch).
@@ -14,7 +14,7 @@ IDLE=600
 # Matched by argument name, since the watch's own command line holds these words.
 WATCH='
 import os, sys, time
-busy = {"pytest", "one_turn.py", "hold.py"}
+busy = {"pytest", "one_turn.py", "hold.py", "diff_parity.py"}
 last = time.time()
 while time.time() - last < float(sys.argv[1]):
     time.sleep(10)
