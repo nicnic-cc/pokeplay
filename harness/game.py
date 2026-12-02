@@ -37,6 +37,19 @@ from mgba_client import (
 MIGRATED = frozenset({"player", "party", "bag", "flags", "vars", "battle", "screen", "objects"})   # sections decoded here; each other one stays legacy until its own change
 # The snapshot's sections, in the order the legacy readers report them. The shadow log compares every one.
 SECTIONS = ("player", "party", "bag", "flags", "vars", "battle", "screen", "objects")
+# Story flags with a name, as the legacy GAME_STATE carried them: true when any of these ids is set.
+NAMED_FLAGS = {
+    "rival_route22": (0x649, 0x64A, 0x64B),
+    "visited_mt_moon": (0x8A5,),
+    "visited_cerulean_city": (0x893,),
+    "rival_cerulean": (0x64C, 0x64D, 0x64E),
+    "nugget_bridge": (0x664,),
+    "helped_bill": (0x233,),
+    "got_ss_ticket": (0x234,),
+    "rival_oaks_lab": (0x258,),
+    "rival_ss_anne": (0x6AA, 0x6AB, 0x6AC),
+    "vermilion_gym_switches": (0x264,),
+}
 PLAYER_FIELDS = ("name", "trainer_id", "money", "badges", "badge_names", "map_bank", "map_number", "x", "y")
 SCREEN_FIELDS = ("callback1", "callback2", "saved_callback", "main_state", "in_battle", "held_keys")
 OBJECT_FIELDS = ("local_id", "x", "y", "facing", "sprite", "active")
@@ -865,6 +878,36 @@ def _player_view(player: Player) -> dict:
 def _screen_view(screen: Screen) -> dict:
     return {name: list(getattr(screen, name)) if name == "held_keys" else getattr(screen, name)
             for name in SCREEN_FIELDS}
+
+
+def state_view(snapshot: GameSnapshot) -> dict:
+    """The legacy GAME_STATE shape, rebuilt from the snapshot: the dict the report's sensors read."""
+    battle = snapshot.battle
+    state: dict[str, Any] = {
+        "game": snapshot.rom,
+        "player": _player_view(snapshot.player),
+        "party_count": len(snapshot.party),
+        "party": [_mon_view(mon) for mon in snapshot.party],
+        "bag": _bag_view(snapshot.bag),
+        "flags": {name: any(flag in snapshot.flags for flag in ids) for name, ids in NAMED_FLAGS.items()},
+        "in_battle": battle is not None,
+        "enemy_party_count": len(battle.enemy_party) if battle is not None else 0,
+    }
+    if battle is not None:
+        state["enemy_party"] = [_mon_view(mon) for mon in battle.enemy_party]
+        state["battle"] = _battle_value(battle)
+    return state
+
+
+def screen_view(snapshot: GameSnapshot) -> dict:
+    """The legacy SCREEN shape, rebuilt from the snapshot: the dict the report's sensors read."""
+    out = _screen_view(snapshot.screen)
+    dialog = snapshot.dialog
+    out["dialog_text"] = dialog.text if dialog is not None else ""
+    out["dialog_active"] = bool(dialog.text) if dialog is not None else False
+    if snapshot.screen.task_fingerprint is not None:
+        out["task_fingerprint"] = snapshot.screen.task_fingerprint
+    return out
 
 
 def _objects_view(objects: tuple[ObjectEvent, ...]) -> list:

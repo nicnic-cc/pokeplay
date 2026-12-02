@@ -5,6 +5,7 @@
     "harness",
     "harness/mGBA",
     "harness/locationTracking",
-    "harness/battle"
+    "harness/battle",
+    "web"
   ]
 }

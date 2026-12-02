@@ -2503,12 +2503,15 @@ class Actions:
         name = f'"{lines[want]}" (line {want + 1})' if lines[want] else f"line {want + 1}"
         return f"picked {name}" + self.press(["a"]).removeprefix("pressed A")
 
-    def _readChoice(self) -> dict:
-        """The YES/NO menu from RAM: menus.read on the map, the battle's own cursor in a battle."""
+    def _readChoice(self, inBattle: bool | None = None) -> dict:
+        """The YES/NO menu from RAM: menus.read on the map, the battle's own cursor in a battle.
+        inBattle: the turn's observation's answer, so a snapshot-driven turn needs no GAME_STATE read."""
         if self.client is None:
             return {"open": False, "choice": None}
         try:
-            if self.client.game_state().get("in_battle"):
+            if inBattle is None:
+                inBattle = bool(self.client.game_state().get("in_battle"))
+            if inBattle:
                 return battleChoice(self.client)
             menu = menus.read(self.client)
         except (MGBAError, ValueError, IndexError, struct.error):
@@ -2517,10 +2520,15 @@ class Actions:
             return {"open": False, "choice": None}
         return {"open": True, "choice": ("yes", "no")[menu["cursor"]]}
 
-    def _readMenu(self) -> dict | None:
-        """The list menu up from RAM (menus.read), or None: none up, a battle (its menus are not sMenu's), or RAM unread."""
+    def _readMenu(self, inBattle: bool | None = None) -> dict | None:
+        """The list menu up from RAM (menus.read), or None: none up, a battle (its menus are not sMenu's), or RAM unread.
+        inBattle: the turn's observation's answer, so a snapshot-driven turn needs no GAME_STATE read."""
         try:
-            return None if self.client.game_state().get("in_battle") else menus.read(self.client)
+            if inBattle is None:
+                inBattle = bool(self.client.game_state().get("in_battle"))
+            if inBattle:
+                return None
+            return menus.read(self.client)
         except (MGBAError, ValueError):
             return None
 

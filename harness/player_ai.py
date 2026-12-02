@@ -843,6 +843,8 @@ class PlayerAI:
         # judge a request against real game state without touching the mGBA
         # socket from its own thread (that socket belongs to this one).
         self.lastReport = ""
+        # The snapshot observe() built this turn when Python drives; None under legacy, which reads GAME_STATE.
+        self._snapshot: game.GameSnapshot | None = None
         # The last observation's battle flag, so /status can hide stuck counts mid-fight.
         self.inBattle = False
 
@@ -875,28 +877,49 @@ class PlayerAI:
 
     # ---- observation ------------------------------------------------------
 
-    def observe(self) -> Observation:
-        """Screenshot, game state, location, and the battle table if we're in one."""
-        self.watcher.observing()
-        # once a turn, before places: hide flags change by script (a pickup, an event), not mid-walk
+    def _syncLegacyMap(self):
+        """Read the set flags and vars, then put the planner's grids in step with the game."""
         try:
             client = self.nav.client
             flags = {int(f, 16) for f in client.flags(0, self._lastHideFlag).get("set", [])}
             saveBlock = int.from_bytes(client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
             raw = client.peek(saveBlock + rommaps.VARS_AT, 0x200)
-            self._save = flags, {0x4000 + i: v for i, v in enumerate(struct.unpack("<256H", raw))}
-            self.maps.show(self.nav.pf, *self._save, tiles.readLive(client, saveBlock, self.maps.rom),
-                           tuple(client.peek(saveBlock + DYNAMIC_WARP, 2)))
+            self._syncMap(flags, {0x4000 + i: v for i, v in enumerate(struct.unpack("<256H", raw))}, saveBlock)
         except (MGBAError, ConnectionError, ValueError, struct.error):
             pass  # unread flags or vars: keep the last view, as the planner did before
-        self.client.screenshot(str(self.cfg.screenshotPath))
-        state = self.client.game_state()
 
-        screen = {}
+    def _syncMap(self, flags: set, save: dict, saveBlock: int):
+        """Keep _save and the planner's grids in step with the game's flags, vars and live map."""
+        self._save = flags, save
         try:
-            screen = self.client.screen()
-        except MGBAError:
-            pass   # SCREEN needs a GBA game loaded; not worth failing a turn over
+            client = self.nav.client
+            self.maps.show(self.nav.pf, flags, save, tiles.readLive(client, saveBlock, self.maps.rom),
+                           tuple(client.peek(saveBlock + DYNAMIC_WARP, 2)))
+        except (MGBAError, ConnectionError, ValueError, struct.error):
+            pass  # unread live map: keep the last view, as the planner did before
+
+    def observe(self) -> Observation:
+        """One snapshot (new) or the legacy reads, then every sensor and the report's blocks."""
+        self.watcher.observing()
+        snapshot = None
+        if self.cfg.gameBackend == "new":
+            snapshot = game.read(self.client, rom=self.maps.rom)
+            saveBlock = int.from_bytes(self.client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
+            # once a turn, before places: hide flags change by script (a pickup, an event), not mid-walk
+            self._syncMap({flag for flag in snapshot.flags if flag <= self._lastHideFlag}, dict(snapshot.vars),
+                          saveBlock)
+            state = game.state_view(snapshot)
+            screen = game.screen_view(snapshot)
+        else:
+            self._syncLegacyMap()
+            state = self.client.game_state()
+            screen = {}
+            try:
+                screen = self.client.screen()
+            except MGBAError:
+                pass   # SCREEN needs a GBA game loaded; not worth failing a turn over
+        self._snapshot = snapshot
+        self.client.screenshot(str(self.cfg.screenshotPath))
 
         inBattle = bool(state.get("in_battle"))
         self.inBattle = inBattle
@@ -947,7 +970,7 @@ class PlayerAI:
         # a box the game drew, before the overrides below guess one: a held menu and a guess are no talk
         boxDrawn = obs.dialogOpen and not obs.held
         if not inBattle and not obs.namingOpen and not obs.menuScreen:
-            obs.menu = self.actions._readMenu()
+            obs.menu = self.actions._readMenu(inBattle)
         obs.partyMenu = partySubmenu(self.client, screen.get("callback2"))
         obs.itemUse = itemUseLine(self.client, screen.get("callback2"), state) or ""
         # Counted through the PC's own menu: the box and it hand the player back and forth.
@@ -1120,6 +1143,12 @@ class PlayerAI:
 
     # ---- what is on screen ------------------------------------------------
 
+    def _callback2(self) -> str:
+        """What the screen shows now: a fresh snapshot in new mode, else SCREEN."""
+        if self.cfg.gameBackend == "new":
+            return game.read(self.client, rom=self.maps.rom).screen.callback2
+        return self.client.screen().get("callback2") or ""
+
     def _menuScreen(self, screen: dict, state: dict, inBattle: bool, naming: bool) -> str:
         """callback2 of a full screen over the map, "" on the map, in a battle or before the map.
         An id FIELD_MENUS does not name counts only if it holds through a fade."""
@@ -1130,7 +1159,7 @@ class PlayerAI:
             return cb
         self.actions._gameSleep(BAG_FADE)
         try:
-            return cb if self.client.screen().get("callback2") == cb else ""
+            return cb if self._callback2() == cb else ""
         except MGBAError:
             return ""
 
@@ -1145,7 +1174,7 @@ class PlayerAI:
         """
         if obs.namingOpen or not self.cfg.detectDialog:
             return
-        choice = self.actions._readChoice()
+        choice = self.actions._readChoice(inBattle)
         if inBattle:
             obs.choiceOpen, obs.choiceCursor = choice["open"], choice["choice"] or ""
             return
@@ -1480,9 +1509,13 @@ class PlayerAI:
         """Advance the walkthrough if it's earned, then render where we are. passed: Navigator.takeEntered."""
         if not self.cfg.useObjectives or not len(self.book):
             return ""
+        snapshot = self._snapshot
         self.book.sync(state, self.memory, turn=self.turn,
                        trainerReady=lambda tid: self._ready(state, tid),
-                       setFlags=lambda: readSetFlags(self.client), setVars=lambda: readVars(self.client),
+                       setFlags=(lambda: set(snapshot.flags)) if snapshot is not None
+                       else (lambda: readSetFlags(self.client)),
+                       setVars=(lambda: dict(snapshot.vars)) if snapshot is not None
+                       else (lambda: readVars(self.client)),
                        passed=passed, dexCaught=self.dexCaught)
         objective = self.book.current(self.memory)
 
@@ -2014,7 +2047,7 @@ class PlayerAI:
         # machinery that answers those rather than growing a second pair of
         # verbs that mean the same thing.
         if pending.stage in ("question", "giveup"):
-            menu = self.actions._readChoice()
+            menu = self.actions._readChoice(obs.inBattle)
             obs.choiceOpen = True
             obs.choiceCursor = menu.get("choice") or ""
         elif pending.stage == "intro":
