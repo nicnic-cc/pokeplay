@@ -2,7 +2,7 @@
 Closed-loop navigation runtime for the LLM player.
 
 Ties together the three pieces:
-    * mGBA server (button taps + screenshots + GAME_STATE), via MGBAClient,
+    * mGBA server (button taps, screenshots and one READ per look), via MGBAClient,
     * LocationTracker (the map name and tile from the RAM position),
     * Pathfinder (semantic plans: nearest PC, where to catch X, items, landmarks).
 
@@ -46,6 +46,7 @@ from pathfinder import BLOCKED, RETURN_TARGET, WALK_THROUGH_OBJECT_CATEGORIES, P
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import dialog
+import game
 import gametime
 import menus
 import npcs
@@ -57,8 +58,7 @@ from offmap import SAVE_BLOCK1_PTR
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'mGBA'))
 from mgba_client import MGBAClient, MGBAError, print_game_state
 
-# Story flags 0x500-0x7FF are one bit per trainer id (mgba_server.lua's
-# TRAINER_FLAGS_START); a set bit means that trainer has been beaten.
+# Story flags 0x500-0x7FF are one bit per trainer id; a set bit means that trainer has been beaten.
 TRAINER_FLAGS_START = 0x500
 TRAINER_FLAGS_END = 0x7FF
 
@@ -231,9 +231,6 @@ class Navigator:
                            for name, conns in self.pf.connections.items() for c in conns if "press" in c}
         self._learned = (None, [])   # (mapName, [[col, row, direction]]) refused steps added to its blockedSteps
         self._legs = {}  # (map, boulder tiles, target) -> (pushes left, (next map, tile) or None): see _boulderPlan
-        # Cleared if the server predates POSITION, or the injected client
-        # doesn't implement it; either way we fall back to GAME_STATE.
-        self._hasPosition = hasattr(self.client, 'position')
 
         # Which maps are shared interiors (have an '@return' exit).
         self.sharedInteriors = {
@@ -252,42 +249,51 @@ class Navigator:
         return False
 
     # ── emulator I/O ──────────────────────────────────────────────────────
+    def _rom(self) -> bytes:
+        """The ROM game.py decodes names with; empty before rommaps has it, which only loses names."""
+        maps = rommaps.load()
+        return maps.rom if maps is not None else b""
+
     def _gameState(self):
-        """Current GAME_STATE dict, or None if unavailable."""
+        """The legacy GAME_STATE shape, built by game.py from one snapshot, or None if unavailable."""
         if self.client is None:
             return None
         try:
-            return self.client.game_state()
+            return game.state_view(game.read(self.client, rom=self._rom()))
+        except (MGBAError, ConnectionError, ValueError, struct.error):
+            return None
+
+    def _flags(self):
+        """The set story flags (0x000-0x8FF), or None if they can't be read."""
+        if self.client is None:
+            return None
+        try:
+            return game.flags(self.client)
         except (MGBAError, ConnectionError, ValueError):
             return None
 
     def beatenTrainers(self):
         """Set of trainer ids already beaten, or None if it can't be read.
 
-        Beating trainer N sets story flag TRAINER_FLAGS_START + N, so one FLAGS
+        Beating trainer N sets story flag TRAINER_FLAGS_START + N, so one flags
         read over the trainer range answers it for every trainer at once. None
-        (old server, no connection) means "don't know", and callers must then
+        (no connection, unread flags) means "don't know", and callers must then
         prune nothing rather than everything.
         """
-        if self.client is None or not hasattr(self.client, 'flags'):
+        flags = self._flags()
+        if flags is None:
             return None
-        try:
-            reply = self.client.flags(TRAINER_FLAGS_START, TRAINER_FLAGS_END)
-        except (MGBAError, ConnectionError, ValueError):
-            return None
-        return {int(f, 16) - TRAINER_FLAGS_START for f in reply.get('set', [])}
+        return {f - TRAINER_FLAGS_START for f in flags if TRAINER_FLAGS_START <= f <= TRAINER_FLAGS_END}
 
     def standingTrainers(self):
         """beatenTrainers less the Elite Four members whose room flag is clear: they are there to fight again."""
-        beaten = self.beatenTrainers()
+        flags = self._flags()
+        if flags is None:
+            return None
+        beaten = {f - TRAINER_FLAGS_START for f in flags if TRAINER_FLAGS_START <= f <= TRAINER_FLAGS_END}
         if not beaten or not any(t in beaten for ids in ELITE_FOUR_ROOMS.values() for t in ids):
             return beaten
-        try:
-            reply = self.client.flags(min(ELITE_FOUR_ROOMS), max(ELITE_FOUR_ROOMS))
-        except (MGBAError, ConnectionError, ValueError):
-            return beaten
-        won = {int(f, 16) for f in reply.get('set', [])}
-        return beaten - {t for room, ids in ELITE_FOUR_ROOMS.items() if room not in won for t in ids}
+        return beaten - {t for room, ids in ELITE_FOUR_ROOMS.items() if room not in flags for t in ids}
 
     def _tap(self, button, frames=16):
         if self.client is not None:
@@ -296,23 +302,17 @@ class Navigator:
     def _positionState(self):
         """Cheap {map_bank, map_number, x, y, facing, in_battle}, or None.
 
-        Falls back to GAME_STATE against an mgba_server.lua predating POSITION,
-        so an un-reloaded script still works - just slowly, since that reply
-        carries the whole party and bag.
+        One READ of the player, object and gMain ranges, so the same frame answers
+        the position and whether a battle has taken the screen.
         """
         if self.client is None:
             return None
-        if self._hasPosition:
-            try:
-                return self.client.position()
-            except MGBAError:
-                self._hasPosition = False
-                print("navigator: this mgba_server.lua has no POSITION command. "
-                      "Reload the script in mGBA for much faster stepping; "
-                      "using GAME_STATE meanwhile.")
-            except (ConnectionError, ValueError):
-                return None
-        return self._gameState()
+        try:
+            p = game.position(self.client)
+        except (MGBAError, ConnectionError, ValueError):
+            return None
+        return {"map_bank": p.map_bank, "map_number": p.map_number, "x": p.x, "y": p.y,
+                "facing": p.facing, "in_battle": p.in_battle}
 
     def _ramPos(self, state=None):
         """(bank, number, x, y) straight from game RAM, or None.
@@ -324,16 +324,14 @@ class Navigator:
         st = state if state is not None else self._positionState()
         if not st:
             return None
-        # POSITION is flat; GAME_STATE nests the same fields under 'player'.
+        # callers pass the flat position dict, or the full GAME_STATE shape with the fields under 'player'
         p = st.get('player', st)
         if p.get('x') is None or p.get('y') is None:
             return None
         return (p.get('map_bank'), p.get('map_number'), p['x'], p['y'])
 
     def _facingNow(self, state=None):
-        """The way the player faces, from RAM; the guess in self.facing when the
-        server can't say (a script predating POSITION's facing, or GAME_STATE).
-        """
+        """The way the player faces, from RAM; the guess in self.facing when the player object isn't loaded."""
         st = state if state is not None else self._positionState()
         return (st or {}).get('facing') or self.facing
 
@@ -341,7 +339,7 @@ class Navigator:
     def observe(self):
         """One observation: (fix, state). fix is None in battle or on an unknown map.
 
-        `state` is the cheap POSITION dict, not full GAME_STATE. The fix is the
+        `state` is the cheap position dict, not a full snapshot. The fix is the
         RAM position: the map from its bank and number, the tile from RAM x, y.
         """
         state = self._positionState()
@@ -389,19 +387,19 @@ class Navigator:
         self._lastMap = mapName
 
     def inferCapabilities(self, gameState):
-        """Field capabilities the game allows now: a party member knows the move and its badge is held."""
+        """Field capabilities the game allows now: a party member knows the move and its badge is held.
+
+        gameState is the GAME_STATE shape or game.state_view's, so this needs no
+        read of its own and works the same under every backend.
+        """
         caps = set()
-        if not gameState or self.client is None:
+        if not gameState:
             return caps
         known = {m.get('name') for mon in gameState.get('party') or [] for m in mon.get('moves') or []}
+        earned = set((gameState.get('player') or {}).get('badge_names') or ())
         for cap, (move, flag) in FIELD_MOVES.items():
-            if move not in known:
-                continue
-            try:
-                if self.client.flags(flag, flag).get('set'):
-                    caps.add(cap)
-            except (MGBAError, ValueError):
-                pass
+            if move in known and game.BADGE_NAMES[flag - 0x820] in earned:
+                caps.add(cap)
         return caps
 
     # ── movement primitives ───────────────────────────────────────────────
@@ -570,7 +568,7 @@ class Navigator:
 
         Returns the settled position - equal to `before` when nothing happened,
         which is the only thing that legitimately means "blocked". Readings of
-        None (GAME_STATE briefly unavailable mid-transition) are ignored rather
+        None (a READ that failed mid-transition) are ignored rather
         than mistaken for movement.
         """
         expired = gametime.deadline(self.client, seconds)
@@ -1015,9 +1013,8 @@ class Navigator:
         refused = None  # the last step refused once, retried before it is learned
         pushFails = turnFails = 0
         stepFrom = None  # the RAM position the last step left, while that step is what brought us here
-        # Field-move capabilities come from the bag, which POSITION doesn't
-        # carry and which can't change while we're walking, so pay for the full
-        # GAME_STATE once here instead of on every step.
+        # Field-move capabilities come from the party and badges, which can't change while we're
+        # walking, so pay for one full snapshot here instead of on every step.
         caps = self.inferCapabilities(self._gameState())
         while steps < maxSteps:
             fix, state = self.observe()
@@ -1238,12 +1235,15 @@ class Navigator:
         if maps is None or curMap not in maps.boulders or self.client is None:
             return None
         shift = (curTile[0] - ram[2], curTile[1] - ram[3])
+        setFlags = self._flags()
+        if setFlags is None:
+            return None
         try:
             raw = self.client.read_range(npcs.ADDR, npcs.SLOT * npcs.COUNT)
-            flags = [f for e in maps.boulders.values() for _, _, hide, _, reveal in e for f in (hide, reveal) if f]
-            hidden = {int(f, 16) for f in self.client.flags(min(flags), max(flags))['set']}
         except (MGBAError, ValueError, OSError):
             return None
+        hidden = {f for e in maps.boulders.values() for _, _, hide, _, reveal in e
+                  for f in (hide, reveal) if f and f in setFlags}
         # a boulder off screen is not in the object table: it stands where it started, as far as can be read
         live = {p.localId: (p.tile[0] + shift[0], p.tile[1] + shift[1])
                 for p in npcs.parse(raw, ram[0], ram[1]) if p.gfx == rommaps.BOULDER}
@@ -1298,9 +1298,9 @@ class Navigator:
         if client is None or not self._face(direction):
             return False
         expired = gametime.deadline(client, STRENGTH_TIME)
-        if not client.flags(STRENGTH_ON, STRENGTH_ON)['set']:
+        if STRENGTH_ON not in (self._flags() or ()):
             self._tap('A')
-            while not expired() and not client.flags(STRENGTH_ON, STRENGTH_ON)['set']:
+            while not expired() and STRENGTH_ON not in (self._flags() or ()):
                 menu = self._menu()
                 if menu and menu['lines'] == YES_NO and menu['cursor'] != 0:
                     self._tap('Up')
@@ -1656,7 +1656,7 @@ HELP = """Commands:
   face <dir>          turn in place without stepping
   tap <button> [n]    raw button tap, no verification
   where               re-observe and print the current fix
-  state               pretty-print GAME_STATE
+  state               pretty-print the game state
   species             list species tagged in grass patches
   refresh             re-observe and redraw the destination list
   help / quit
@@ -1681,8 +1681,7 @@ def _printFix(nav, fix, state, gameState=None):
         print(f"Location: {fix['mapName']} tile {tuple(fix['tile'])}  "
               f"via {fix.get('source', '?')}")
     if state:
-        # POSITION is flat; GAME_STATE nests these under 'player'.
-        p = state.get('player', state)
+        p = state
         extra = ""
         if gameState:
             gp = gameState.get('player', {})
@@ -1793,7 +1792,7 @@ def interactive(nav):
             elif cmd == 'state':
                 gs = nav._gameState()
                 if gs is None:
-                    print("GAME_STATE unavailable.")
+                    print("game state unavailable.")
                 else:
                     print_game_state(gs)
             elif cmd == 'species':
