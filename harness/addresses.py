@@ -1,7 +1,8 @@
 """Every RAM address pokeplay reads, and the ranges one GameSnapshot reads in one frame.
 
 A spec is `<addr>:<len>` or `@<ptr>:<off>:<len>`, all hex. Lua only moves bytes; this table says which.
-The player decoder needs `player`, `trainer`, `money`, `security_key`, `flags` and `objects`.
+The player, party and bag decoders need `player`, `trainer`, `money`, `security_key`, `flags`, `objects`,
+`party_count`, `party` and `bag`.
 """
 
 # Save blocks sit behind DMA pointers, so every read of them goes through the pointer.
@@ -15,6 +16,15 @@ SB1_MONEY = 0x0290
 SB1_BAG = 0x0310
 SB1_FLAGS = 0x0EE0
 SB1_VARS = 0x1000
+
+# Bag pockets: (game name, offset within SaveBlock1, slots). Quantities XOR the security key's low 16 bits.
+BAG_POCKETS = (
+    ("items", SB1_BAG, 42),
+    ("key_items", 0x03B8, 30),
+    ("poke_balls", 0x0430, 13),
+    ("tms_hms", 0x0464, 58),
+    ("berries", 0x054C, 43),
+)
 
 # Offsets within SaveBlock2.
 SB2_PLAYER_NAME, SB2_TRAINER_ID = 0x0000, 0x000A
