@@ -4,7 +4,6 @@ The page fetches one PNG at a time: Safari shows a broken image for an MJPEG str
 """
 
 import contextlib
-import html
 import importlib
 import json
 import os
@@ -99,7 +98,7 @@ def parsedTurns() -> list:
 
 
 def lastTurns() -> list:
-    """The last TURNS records of the run log, for the grid and save names."""
+    """The last TURNS records of the run log, for save names."""
     return parsedTurns()[-TURNS:]
 
 
@@ -293,41 +292,6 @@ def dashGame() -> dict:
             "game": "LeafGreen", "stats": {"turns": m.get("turns_played", 0)}, "hermes_session_id": os.environ.get("MODEL")}
 
 
-def gridSvg() -> bytes:
-    """The newest turn's after-action screen map as an image, falling back to the report block in older logs."""
-    for t in reversed(lastTurns()):
-        grid = t.get("grid") or {}
-        text = (grid.get("text") if isinstance(grid, dict) else grid) or t.get("report") or ""
-        lines = text.split("\n")
-        if any(line.startswith("THE SCREEN AS TEXT") for line in lines):
-            start = next(i for i, line in enumerate(lines) if line.startswith("THE SCREEN AS TEXT")) + 1
-            # A blank (off-map) tile is itself a space and a row's end is stripped, so a split on " " loses tiles
-            # and whole rows. Tiles sit at the even positions. The legend is the first line that breaks that shape.
-            rows = []
-            for line in lines[start:]:
-                if (line and len(line) % 2 == 0) or any(c != " " for c in line[1::2]):
-                    break
-                rows.append(list(line[::2]))
-            name = grid.get("map") if isinstance(grid, dict) else None
-            caption = f"turn {t.get('turn')} · {name or t.get('map', '')}"
-            break
-    else:
-        rows, caption = [], "no screen map in the last turns (a text box or a battle was up)"
-    cell, colours = 32, {"@": "#e8a33d", "P": "#d9482f", "O": "#b07a2a", "#": "#3a3a3a", ".": "#1b1b1b", "D": "#4f7bd6", "?": "#6f9b1e", " ": "#111"}
-    # The caption sets the width when there are few or no rows: 14px monospace is about 8.4px a character.
-    width = max(max([len(r) for r in rows] + [15]) * cell, int(len(caption) * 8.4) + 12)
-    height = len(rows) * cell + 28
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" font-family="monospace">',
-             f'<rect width="{width}" height="{height}" fill="#111"/>']
-    for y, row in enumerate(rows):
-        for x, mark in enumerate(row):
-            parts.append(f'<rect x="{x * cell}" y="{y * cell}" width="{cell - 1}" height="{cell - 1}" fill="{colours.get(mark, "#2c2c2c")}"/>')
-            if mark not in ".# ":
-                parts.append(f'<text x="{x * cell + cell / 2}" y="{y * cell + cell * 0.7}" font-size="18" fill="#eee" text-anchor="middle">{html.escape(mark)}</text>')
-    parts.append(f'<text x="6" y="{height - 9}" font-size="14" fill="#aaa">{html.escape(caption)}</text></svg>')
-    return "".join(parts).encode()
-
-
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # keep-alive: one connection carries every frame
 
@@ -361,8 +325,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(200, dashState())
             except (OSError, RuntimeError, ValueError) as e:
                 self.json(502, {"error": f"no game state from mGBA: {e}"})
-        elif path == "/screenshot/grid":
-            self.send(200, "image/svg+xml", gridSvg())
         elif path == "/atlas":
             try:
                 self.json(200, atlas.build())

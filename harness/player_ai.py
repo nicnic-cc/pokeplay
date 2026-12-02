@@ -2220,27 +2220,6 @@ class PlayerAI:
                           re.IGNORECASE | re.MULTILINE)
         return match.group(1).strip().strip("*") if match else ""
 
-    def postTurnGrid(self) -> dict:
-        """The screen map and map name after the command, for the dashboard grid; empty outside the map."""
-        empty = {"text": "", "map": None}
-        try:
-            client = self.nav.client
-            state = client.game_state()
-            if state.get("in_battle"):
-                return empty
-            ram = self.nav._ramPos(state)
-            if not ram:
-                return empty
-            saveBlock = int.from_bytes(client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
-            live = tiles.readLive(client, saveBlock, self.maps.rom)
-            self.maps.show(self.nav.pf, *self._save, live, tuple(client.peek(saveBlock + DYNAMIC_WARP, 2)))
-            people = npcs.read(client, ram)
-            return {"text": tiles.screenMap(ram, {p.tile for p in people if not npcs.isThing(p)},
-                                            things={p.tile for p in people if npcs.isThing(p)}),
-                    "map": self.maps.names.get((ram[0], ram[1]))}
-        except (MGBAError, ConnectionError, OSError, ValueError, struct.error):
-            return empty
-
     def _log(self, obs, report, reply, entry):
         if not self.cfg.logPath:
             return
@@ -2255,7 +2234,7 @@ class PlayerAI:
             "turn": entry["turn"], "commit": self.commit, "in_battle": obs.inBattle,
             "map": obs.fix["mapName"] if obs.fix else None,
             "tile": list(obs.fix["tile"]) if obs.fix else None,
-            "report": report, "reply": reply, "grid": self.postTurnGrid(),
+            "report": report, "reply": reply,
             "action": entry["action"], "result": entry["result"],
             "asks": asks, "reasks": max(len(asks) - 1, 0),
         }

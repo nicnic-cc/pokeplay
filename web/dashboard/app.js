@@ -32,7 +32,7 @@
     var autoScroll=true, turnCount=0, actionCount=0, lastStateJSON='', hasFrame=false;
     var sessionStart=Date.now();
     var milestonesRead=false;
-    var seenMoments={}, gridMode=false, baseURL=loc();
+    var seenMoments={}, baseURL=loc();
     var reports=Object.create(null), cardCount=0, currentCard=null, pendingCard=null, pendingTurn=null;
     var turnCursor=null;
     var CARD_CAP=80, LOOSE_CAP=80;
@@ -242,15 +242,6 @@
                 entry('alert','BATTLE', 'vs '+(d.opponent||'???')+(d.result?' — '+d.result:'')); break;
             default:
                 if(d.message||d.text||msg.message) entry('sys','', d.message||d.text||msg.message);
-        }
-    }
-
-    // ---- screenshot ----
-    function refreshGrid(){
-        if(gridMode){
-            $('gridMap').src = baseURL+'/screenshot/grid?scale=4&_t='+Date.now();
-            if(!hasFrame){ hasFrame=true; }
-            $('screenOverlay').classList.add('hidden');
         }
     }
 
@@ -764,7 +755,7 @@
             liveMap=(s&&s.map&&s.map.map_name)||liveMap;
             if(atlasOpen) updateAtlasMarker(s);
             if(memoryOpen&&!noteEditingId) renderNotePreview();
-            var j=JSON.stringify(s); if(j!==lastStateJSON){ lastStateJSON=j; renderStats(s); } refreshGrid(); })
+            var j=JSON.stringify(s); if(j!==lastStateJSON){ lastStateJSON=j; renderStats(s); } })
         .catch(function(){ setStatus(false); });
     }
 
@@ -776,10 +767,8 @@
     async function streamScreen(){
         var canvas=$('gameScreen'), ctx=canvas.getContext('2d');
         for(;;){
-            if(gridMode){ await sleep(500); continue; }
             try{
                 var blob=await (await fetch(baseURL+'/frame.png',{cache:'no-store'})).blob();
-                if(gridMode) continue;
                 var bitmap=await createImageBitmap(blob);
                 ctx.drawImage(bitmap, 0, 0); bitmap.close();
                 if(!hasFrame){ hasFrame=true; $('screenOverlay').classList.add('hidden'); }
@@ -1144,8 +1133,7 @@
 
     // ---- toggles / init ----
     function initToggles(){
-        $('togGame').addEventListener('click', function(){ gridMode=false; setTog(); poll(); });
-        $('togGrid').addEventListener('click', function(){ gridMode=true; setTog(); refreshGrid(); });
+        $('togGame').addEventListener('click', function(){ setTog(); poll(); });
         $('togMap').addEventListener('click', function(){ if(atlasOpen) closeAtlas(); else openAtlas(); });
         $('btnClearLog').addEventListener('click', function(){
             openModal({title:'Clear the field log?',
@@ -1208,12 +1196,7 @@
         box.addEventListener('scroll', function(){ autoScroll = box.scrollTop+box.clientHeight >= box.scrollHeight-30; });
     }
     function setTog(){
-        $('togGame').classList.toggle('active', !gridMode);
-        $('togGrid').classList.toggle('active', gridMode);
         $('togMap').classList.toggle('active', atlasOpen);
-        $('gameScreen').classList.toggle('hidden', gridMode);
-        $('gridMap').classList.toggle('hidden', !gridMode);
-        if(gridMode) refreshGrid();
     }
 
     function init(){
@@ -1228,7 +1211,6 @@
         pollTurns(); setInterval(pollTurns, 2000);
         // The in-flight timer reads /status, so it cannot wait for the turn poll.
         pollStatus(); setInterval(pollStatus, 1000);
-        setInterval(refreshGrid, 2000);
         setStatus(false);
     }
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init);
