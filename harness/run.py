@@ -107,6 +107,9 @@ def parseArgs(argv=None):
     p.add_argument("--think", choices=("low", "medium", "high"), help="let a thinking model reason, at this effort")
     p.add_argument("--num-predict", type=int, help="tokens per reply, thinking included")
     p.add_argument("--no-image", action="store_true", help="send the report without the screenshot")
+    p.add_argument("--game-backend", choices=("legacy", "new", "shadow"),
+                   default=os.environ.get("GAME_BACKEND", "legacy"),
+                   help="legacy decodes in Lua, shadow logs legacy vs Python each turn, new decodes in Python")
     args = p.parse_args(argv)
     # The rest of what player_ai.buildConfig reads, at upstream's defaults.
     C = player_ai.Config

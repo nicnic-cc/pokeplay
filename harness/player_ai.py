@@ -83,6 +83,7 @@ for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
 
 import dialog
 import follow
+import game
 import httpx
 import notes
 import npcs
@@ -391,6 +392,9 @@ class Config:
 
     goal: str = ""
     logPath: Path | None = None
+    # legacy: Lua decodes. shadow: Lua drives and Python decodes beside it, parity.jsonl logging where they differ.
+    # new: Python drives once observe reads the snapshot; it needs every game.SECTIONS in MIGRATED.
+    gameBackend: str = "legacy"
 
 
 # --------------------------------------------------------------------------
@@ -769,6 +773,8 @@ def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable
 class PlayerAI:
     def __init__(self, cfg: Config):
         self.cfg = cfg
+        if cfg.gameBackend == "new":
+            game.require_migrated()
         print(f"Connecting to mGBA at {cfg.mgbaHost}:{cfg.mgbaPort} ...")
         self.client = MGBAClient(host=cfg.mgbaHost, port=cfg.mgbaPort)
         self.client.ping()
@@ -2111,6 +2117,8 @@ class PlayerAI:
         self.actions.turn = self.turn
         obs = self.observe()
         self.actions.observation = obs
+        if self.cfg.gameBackend == "shadow":
+            self._shadowLog()
 
         report = obs.render(self.cfg, self.history)
         self.lastReport = report
@@ -2219,6 +2227,16 @@ class PlayerAI:
         match = re.search(r"^[\s>*\-]*think\s*[:\-]\s*(.+)$", reply or "",
                           re.IGNORECASE | re.MULTILINE)
         return match.group(1).strip().strip("*") if match else ""
+
+    def _shadowLog(self):
+        """One parity line a turn: the new snapshot beside the legacy reads, and every section they disagree on.
+
+        Shadow never fails a turn. A failed read prints why and writes no line."""
+        try:
+            snapshot, legacy = game.read_with_legacy(self.client, rom=self.maps.rom)
+            game.write_parity(self.cfg.logPath, game.parity_record(self.turn, snapshot, legacy))
+        except (MGBAError, OSError, ValueError, struct.error) as exc:
+            print(f"parity: no line this turn ({exc})")
 
     def _log(self, obs, report, reply, entry):
         if not self.cfg.logPath:
@@ -2440,6 +2458,7 @@ def buildConfig(args) -> Config:
     cfg.memoriesPath = Path(args.memories).resolve()
     cfg.useObjectives = not args.no_objectives
     cfg.think = args.think or False
+    cfg.gameBackend = getattr(args, "game_backend", Config.gameBackend)
     if args.think:
         cfg.numPredict = max(cfg.numPredict, 1024)   # room to think AND answer
     if getattr(args, "num_predict", None):

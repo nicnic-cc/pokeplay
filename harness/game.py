@@ -8,13 +8,17 @@ from the legacy read, per MIGRATED.
 from __future__ import annotations
 
 import functools
+import json
 import struct
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import addresses
+import npcs
 import tiles
 from mgba_client import (
     GEN3_DECODE,
@@ -31,6 +35,12 @@ from mgba_client import (
 )
 
 MIGRATED = frozenset({"player", "party", "bag", "flags", "vars", "battle", "screen", "objects"})   # sections decoded here; each other one stays legacy until its own change
+# The snapshot's sections, in the order the legacy readers report them. The shadow log compares every one.
+SECTIONS = ("player", "party", "bag", "flags", "vars", "battle", "screen", "objects")
+PLAYER_FIELDS = ("name", "trainer_id", "money", "badges", "badge_names", "map_bank", "map_number", "x", "y")
+SCREEN_FIELDS = ("callback1", "callback2", "saved_callback", "main_state", "in_battle", "held_keys")
+OBJECT_FIELDS = ("local_id", "x", "y", "facing", "sprite", "active")
+BAG_POCKETS = ("items", "key_items", "poke_balls", "tms_hms", "berries")
 BADGE_NAMES = ("Boulder", "Cascade", "Thunder", "Rainbow", "Soul", "Marsh", "Volcano", "Earth")
 FACING_NAMES = {1: "Down", 2: "Up", 3: "Left", 4: "Right"}
 PARTY_SLOTS = 6
@@ -710,19 +720,8 @@ def specs(client: MGBAClient, addrs: ModuleType = addresses) -> tuple[str, ...]:
 def read(client: MGBAClient, addrs: ModuleType = addresses, rom: bytes = b"") -> GameSnapshot:
     """One frame: the blob and the legacy state, so the migrated sections and the rest share one cut.
     Live tiles come from tiles.readLive after it: their range's size is the map's, not a fixed spec."""
-    try:
-        blob, legacy = client.parity(specs(client, addrs))
-    except MGBAError:
-        # A battle that ended between the pointer peek and the read makes READ refuse gBattleStruct; re-peek.
-        blob, legacy = client.parity(specs(client, addrs))
-    live = None
-    if rom:
-        try:
-            save_block = struct.unpack("<I", client.peek(addrs.SAVEBLOCK1_PTR, 4))[0]
-            live = tiles.readLive(client, save_block, rom)
-        except (MGBAError, OSError, ValueError, struct.error):
-            live = None
-    return decode(blob, addrs, rom, legacy, live)
+    blob, legacy = _parity(client, addrs)
+    return decode(blob, addrs, rom, legacy, _live(client, addrs, rom))
 
 
 def position(client: MGBAClient, addrs: ModuleType = addresses) -> Position:
@@ -731,3 +730,236 @@ def position(client: MGBAClient, addrs: ModuleType = addresses) -> Position:
     sections = _sections(client.read(tuple(specs.values())), specs)
     x, y, map_bank, map_number = struct.unpack_from("<HHBB", sections["player"])
     return Position(map_bank=map_bank, map_number=map_number, x=x, y=y, facing=_facing(sections["objects"]))
+
+
+# ---- shadow log -------------------------------------------------------------
+
+def _parity(client: MGBAClient, addrs: ModuleType = addresses) -> tuple[bytes, dict]:
+    """One frame: the READ blob and GAME_STATE. A battle that ended between the pointer peek and the
+    read makes READ refuse gBattleStruct, so a lost read is asked once more."""
+    try:
+        return client.parity(specs(client, addrs))
+    except MGBAError:
+        return client.parity(specs(client, addrs))
+
+
+def _live(client: MGBAClient, addrs: ModuleType, rom: bytes):
+    """tiles.readLive's ((bank, number), {tile: block}); None without a ROM or when its read fails."""
+    if not rom:
+        return None
+    try:
+        save_block = struct.unpack("<I", client.peek(addrs.SAVEBLOCK1_PTR, 4))[0]
+        return tiles.readLive(client, save_block, rom)
+    except (MGBAError, OSError, ValueError, struct.error):
+        return None
+
+
+def read_with_legacy(client: MGBAClient, addrs: ModuleType = addresses,
+                     rom: bytes = b"") -> tuple[GameSnapshot, dict]:
+    """The snapshot and every legacy reader's answer, for the shadow log.
+
+    The parity frame gives GAME_STATE and the blob together; FLAGS, vars, SCREEN and the object
+    table are read after it. A fact that changes between frames is reported as a mismatch."""
+    blob, state = _parity(client, addrs)
+    snapshot = decode(blob, addrs, rom, state, _live(client, addrs, rom))
+    return snapshot, _legacy_reads(client, addrs, blob, state)
+
+
+def _legacy_reads(client: MGBAClient, addrs: ModuleType, blob: bytes, state: dict) -> dict:
+    """GAME_STATE plus what the other legacy readers say now, each one left out when it cannot be read."""
+    view = dict(state)
+    try:
+        view["set_flags"] = sorted(int(f, 16) for f in client.flags(0, addrs.FLAG_COUNT - 1)["set"])
+    except (MGBAError, ValueError, KeyError):
+        pass
+    try:
+        (block,) = struct.unpack("<I", client.peek(addrs.SAVEBLOCK1_PTR, 4))
+        raw = client.peek(block + addrs.SB1_VARS, addrs.VARS_BYTES)
+        view["vars"] = {addrs.VAR_START + i: value for i, (value,) in enumerate(struct.iter_unpack("<H", raw))}
+    except (MGBAError, struct.error):
+        pass
+    try:
+        view["screen"] = client.screen()
+    except MGBAError:
+        pass
+    player = state.get("player") or {}
+    if player:
+        # The object table comes from the blob's own cut: NPCs turn between frames, and this read runs later.
+        raw = _sections(blob, addrs.SNAPSHOT_SPECS)["objects"]
+        view["objects"] = [{"local_id": p.localId, "x": p.tile[0], "y": p.tile[1],
+                            "facing": None if p.facing == "?" else p.facing,
+                            "sprite": p.gfx, "active": True}
+                           for p in npcs.parse(raw, int(player["map_bank"]), int(player["map_number"]))]
+    return view
+
+
+def _stats_view(stats: Stats) -> dict:
+    return {"hp": stats.hp, "attack": stats.attack, "defense": stats.defense, "speed": stats.speed,
+            "sp_atk": stats.sp_attack, "sp_def": stats.sp_defense}
+
+
+def _mon_view(mon: Pokemon) -> dict:
+    """One Pokemon as the legacy GAME_STATE writes it."""
+    return {
+        "species": mon.species, "species_id": mon.species_id, "nickname": mon.nickname,
+        "level": mon.level, "nature": mon.nature, "ability": mon.ability,
+        "type1": mon.types[0], "type2": mon.types[1], "held_item": mon.held_item,
+        "status": mon.status, "is_egg": mon.is_egg, "friendship": mon.friendship,
+        "experience": mon.experience, "pokerus": mon.pokerus, "hp": mon.hp, "max_hp": mon.max_hp,
+        "attack": mon.stats.attack, "defense": mon.stats.defense, "speed": mon.stats.speed,
+        "sp_attack": mon.stats.sp_attack, "sp_defense": mon.stats.sp_defense,
+        "moves": [{"name": m.name, "id": m.id, "pp": m.pp, "pp_up": m.pp_up} for m in mon.moves],
+        "evs": _stats_view(mon.evs), "ivs": _stats_view(mon.ivs),
+    }
+
+
+def _battle_mon_view(mon: BattleMon) -> dict:
+    """One live battler as the legacy readBattleMon writes it."""
+    return {
+        "species": mon.species, "species_id": mon.species_id, "nickname": mon.nickname,
+        "level": mon.level, "hp": mon.hp, "max_hp": mon.max_hp,
+        "attack": mon.attack, "defense": mon.defense, "speed": mon.speed,
+        "sp_attack": mon.sp_attack, "sp_defense": mon.sp_defense,
+        "type1": mon.type1, "type2": mon.type2, "ability": mon.ability,
+        "held_item": mon.held_item, "status": mon.status,
+        "stat_stages": {name: getattr(mon.stat_stages, name) for name in STAT_STAGE_NAMES},
+        "moves": [{"name": m.name, "id": m.id, "pp": m.pp} for m in mon.moves],
+    }
+
+
+def _battler_view(battler: Battler) -> dict:
+    out = {"battler": battler.battler, "party_index": battler.party_index, "absent": battler.absent}
+    if battler.mon is not None:
+        out.update(_battle_mon_view(battler.mon))
+    if battler.chosen_move is not None:
+        out["chosen_move"] = battler.chosen_move
+    if battler.chosen_target is not None:
+        out["chosen_target"] = battler.chosen_target
+    return out
+
+
+def _battle_value(battle: Battle) -> dict:
+    """The GAME_STATE's battle object, which leaves out every field it has no value for."""
+    out: dict[str, Any] = {}
+    if battle.player_active is not None:
+        out["player_active"] = _battle_mon_view(battle.player_active)
+    if battle.enemy_active is not None:
+        out["enemy_active"] = _battle_mon_view(battle.enemy_active)
+    if battle.double:
+        out["double"] = True
+        out["asking"] = battle.asking
+        out["battlers"] = [_battler_view(battler) for battler in battle.battlers]
+    return out
+
+
+def _bag_view(bag: Bag) -> dict:
+    return {name: [{"name": i.name, "id": i.id, "quantity": i.quantity, "battle_usage": i.battle_usage}
+                   for i in getattr(bag, name)] for name in BAG_POCKETS}
+
+
+def _player_view(player: Player) -> dict:
+    return {name: list(getattr(player, name)) if name == "badge_names" else getattr(player, name)
+            for name in PLAYER_FIELDS}
+
+
+def _screen_view(screen: Screen) -> dict:
+    return {name: list(getattr(screen, name)) if name == "held_keys" else getattr(screen, name)
+            for name in SCREEN_FIELDS}
+
+
+def _objects_view(objects: tuple[ObjectEvent, ...]) -> list:
+    return [{name: getattr(o, name) for name in OBJECT_FIELDS} for o in objects if o.active]
+
+
+def _legacy_objects(old: list) -> list:
+    """The legacy object table with its unknown facing ("?") left out, as the snapshot reports it."""
+    out = [{key: o.get(key) for key in OBJECT_FIELDS} for o in old]
+    for o in out:
+        o["facing"] = None if o["facing"] == "?" else o["facing"]
+    return out
+
+
+def _section(name: str, snapshot: GameSnapshot, legacy: Mapping[str, Any]) -> tuple[Any, Any] | None:
+    """(legacy value, snapshot value) for one section; None when the legacy read carries no value for it."""
+    if name == "player":
+        old = legacy.get("player")
+        return None if not old else ({key: old.get(key) for key in PLAYER_FIELDS}, _player_view(snapshot.player))
+    if name == "party":
+        old = legacy.get("party")
+        return None if old is None else (old, [_mon_view(mon) for mon in snapshot.party])
+    if name == "bag":
+        old = legacy.get("bag")
+        return None if old is None else (old, _bag_view(snapshot.bag))
+    if name == "flags":
+        old = legacy.get("set_flags")
+        return None if old is None else (sorted(old), sorted(snapshot.flags))
+    if name == "vars":
+        old = legacy.get("vars")
+        return None if old is None else ({str(k): v for k, v in old.items()},
+                                         {str(k): v for k, v in snapshot.vars.items()})
+    if name == "battle":
+        battle = snapshot.battle
+        new = {"in_battle": battle is not None,
+               "battle": _battle_value(battle) if battle else {},
+               "enemy_party": [_mon_view(mon) for mon in battle.enemy_party] if battle else []}
+        old_battle = {"in_battle": bool(legacy.get("in_battle")),
+                      "battle": legacy.get("battle") or {},
+                      "enemy_party": legacy.get("enemy_party") or []}
+        return old_battle, new
+    if name == "screen":
+        old = legacy.get("screen")
+        if not old:
+            return None
+        compared = {key: old.get(key) for key in SCREEN_FIELDS}
+        new = _screen_view(snapshot.screen)
+        # gTasks is registered by the golden captures but not by the live runner, whose SCREEN has no fingerprint.
+        if "task_fingerprint" in old:
+            compared["task_fingerprint"] = old["task_fingerprint"]
+            new["task_fingerprint"] = snapshot.screen.task_fingerprint
+        return compared, new
+    if name == "objects":
+        old = legacy.get("objects")
+        return None if old is None else (_legacy_objects(old), _objects_view(snapshot.objects))
+    raise ValueError(f"unknown section {name!r}")
+
+
+def compare(snapshot: GameSnapshot, legacy: Mapping[str, Any]) -> tuple[list[dict], int]:
+    """Every section the legacy reads answer, and how many they answered; a missing one is not compared."""
+    mismatches: list[dict] = []
+    checked = 0
+    for name in SECTIONS:
+        pair = _section(name, snapshot, legacy)
+        if pair is None:
+            continue
+        old, new = pair
+        checked += 1
+        if old != new:
+            mismatches.append({"section": name, "old": old, "new": new})
+    return mismatches, checked
+
+
+def parity_record(turn: int, snapshot: GameSnapshot, legacy: Mapping[str, Any],
+                  when: datetime | None = None) -> dict:
+    """One parity.jsonl line for the shadow log; a clean turn still writes one, with no mismatches."""
+    mismatches, checked = compare(snapshot, legacy)
+    return {"time": (when or datetime.now()).isoformat(timespec="seconds"),
+            "turn": turn, "checked": checked, "mismatches": mismatches}
+
+
+def write_parity(log_path: Path | None, record: Mapping[str, Any]) -> None:
+    """Append beside the run log; shadow must never fail a turn over its own log."""
+    if log_path is None:
+        return
+    try:
+        with log_path.with_name("parity.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except OSError as exc:
+        print(f"parity line not written: {exc}")
+
+
+def require_migrated() -> None:
+    """new drives behavior from Python sections alone: a section still on legacy stops the runner."""
+    missing = set(SECTIONS) - MIGRATED
+    if missing:
+        raise RuntimeError("backend new needs every section migrated; legacy still owns "
+                           + ", ".join(sorted(missing)))
