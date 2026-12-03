@@ -5,7 +5,6 @@ The page fetches one PNG at a time: Safari shows a broken image for an MJPEG str
 
 import contextlib
 import hashlib
-import importlib
 import json
 import os
 import re
@@ -20,16 +19,15 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness" / "mGBA"))
 import atlas
 import game
 import notes as notebook
 import rommaps
+from emulator_lock import emulatorLock  # the lock tests take while their own game is loaded
 from mgba_client import MGBAClient
-
-emulatorLock = importlib.import_module("conftest").emulatorLock  # the lock tests take while their own game is loaded
+from savestate import stateCommand
 
 PORT = 8090
 NOTE_LIMIT = 6  # player_ai.Config.noteLimit: how many notes the report shows now
@@ -47,7 +45,6 @@ MEMORIES = Path(os.environ.get("MEMORIES", "/data/memories.json"))
 MILESTONES = LOG.with_name("milestones.jsonl")
 STATES = Path(os.environ.get("STATES", "/data/states"))  # same variable and default as harness/mGBA/savestate.lua
 RUNNER = "http://127.0.0.1:8091"
-SAVESTATE = ("127.0.0.1", 54322)
 MGBA = ("127.0.0.1", 54321)  # upstream's mgba_server.lua takes any number of clients
 BUTTONS = {"up", "down", "left", "right", "a", "b", "start", "select"}
 NAME = re.compile(r"[A-Za-z0-9_-]+")
@@ -182,19 +179,6 @@ def runner(method: str, path: str, body: bytes | None = None) -> tuple[int, dict
             return r.status, json.load(r)
     except urllib.error.HTTPError as e:
         return e.code, json.load(e)
-
-
-def stateCommand(line: str) -> str:
-    """One line to the savestate server (harness/mGBA/savestate.lua); it answers OK or ERR|why."""
-    with socket.create_connection(SAVESTATE, timeout=10) as s:
-        s.sendall(line.encode() + b"\n")
-        reply = b""
-        while not reply.endswith(b"\n"):
-            chunk = s.recv(1024)
-            if not chunk:
-                break
-            reply += chunk
-    return reply.decode("utf-8", "replace").strip()
 
 
 def tap(button: str) -> str:

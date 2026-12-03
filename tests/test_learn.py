@@ -9,7 +9,6 @@ deploy/test-box.sh run tests/test_learn.py
 """
 
 import shutil
-import socket
 import sys
 from pathlib import Path
 
@@ -19,18 +18,13 @@ sys.path.insert(0, "/app")
 import game
 import gametime
 import player_ai  # noqa: F401  (puts locationTracking on sys.path for navigator)
+from conftest import stateCommand
 from navigator import Navigator
 
 STATES = Path(__file__).parent / "states"
 BOX_STATES = Path("/data/states")
 BEDROOM = "4-1-PalletTown_PlayersHouse_2F"
 HIDDEN = [2, 4, "Down"]  # a barrier: the game refuses (2, 4) -> (2, 5), the way round is (1, 4), (1, 5)
-
-
-def stateCommand(line: str) -> str:
-    with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
-        s.sendall(line.encode() + b"\n")
-        return s.recv(200).decode().strip()
 
 
 @pytest.fixture

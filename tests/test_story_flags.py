@@ -8,7 +8,6 @@ import io
 import json
 import re
 import shutil
-import socket
 import sys
 from pathlib import Path
 
@@ -20,6 +19,7 @@ import flag_ids
 import game
 import gametime
 import rommaps
+from conftest import stateCommand
 from mgba_client import MGBAClient
 from objectives import OBJECTIVES_FILE, Context, flagIds, isSatisfied, readSetFlags
 
@@ -98,12 +98,6 @@ def test_everyFlagNameInObjectivesJsonResolves():
     names = set(re.findall(r'"flag":\s*"(\w+)"', OBJECTIVES_FILE.read_text()))
     assert names
     assert not [n for n in names if flagIds(n) is None]
-
-
-def stateCommand(line: str) -> str:
-    with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
-        s.sendall(line.encode() + b"\n")
-        return s.recv(200).decode().strip()
 
 
 @pytest.fixture(scope="module")

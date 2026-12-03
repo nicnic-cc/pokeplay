@@ -5,7 +5,6 @@ Runs against a test box's emulator: deploy/test-box.sh run tests
 
 import dataclasses
 import shutil
-import socket
 import struct
 import sys
 from pathlib import Path
@@ -21,6 +20,7 @@ import numpy as np
 import offmap
 import player_ai
 import rommaps
+from conftest import stateCommand
 from live_calc import to_pokemon
 from mgba_client import GEN3_DECODE, MGBAClient
 from objectives import Context, isSatisfied
@@ -28,12 +28,6 @@ from objectives import Context, isSatisfied
 STATES = Path(__file__).parent / "states"
 BOX_STATES = Path("/data/states")
 WALKING = {"move", "goto", "heal", "train", "catch", "collect"}
-
-
-def stateCommand(line: str) -> str:
-    with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
-        s.sendall(line.encode() + b"\n")
-        return s.recv(200).decode().strip()
 
 
 def load(name: str):

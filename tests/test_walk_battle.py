@@ -6,7 +6,6 @@ Runs in the box against the live emulator: deploy/test-box.sh run tests/test_wal
 """
 
 import shutil
-import socket
 import sys
 from pathlib import Path
 
@@ -15,18 +14,13 @@ import pytest
 sys.path.insert(0, "/app")
 import gametime
 import player_ai  # noqa: F401  (puts locationTracking on sys.path for navigator)
+from conftest import stateCommand
 from navigator import BOX_STOP, Navigator
 
 STATES = Path(__file__).parent / "states"
 BOX_STATES = Path("/data/states")
 WARP_STUCK = ("standing on 1-1-MtMoon_1F (5, 5), which the route says opens onto 1-2-MtMoon_B1F, "
               "but no direction triggered the change.")
-
-
-def stateCommand(line: str) -> str:
-    with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
-        s.sendall(line.encode() + b"\n")
-        return s.recv(200).decode().strip()
 
 
 def navOn(state: str) -> Navigator:

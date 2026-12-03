@@ -5,7 +5,6 @@ deploy/test-box.sh run tests/test_face.py
 """
 
 import shutil
-import socket
 import sys
 from pathlib import Path
 
@@ -15,18 +14,13 @@ sys.path.insert(0, "/app")
 import game
 import gametime
 import player_ai  # noqa: F401  (puts locationTracking on sys.path for navigator)
+from conftest import stateCommand
 from navigator import Navigator
 
 STATES = Path(__file__).parent / "states"
 BOX_STATES = Path("/data/states")
 START = (4, 8)  # RAM tile on pallet_out reached walking Left, open floor left and right of it
 REST = 0.6      # longer than any tap plus its step
-
-
-def stateCommand(line: str) -> str:
-    with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
-        s.sendall(line.encode() + b"\n")
-        return s.recv(200).decode().strip()
 
 
 @pytest.fixture
