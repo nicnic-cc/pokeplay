@@ -118,12 +118,7 @@ def configFor(args) -> player_ai.Config:
                            sendImage=not args.no_image, logPath=args.log,
                            memoriesPath=args.memories.resolve(),
                            screenshotPath=Path(args.screenshot).resolve())
-    cfg.think = args.think or False
-    if args.think:
-        cfg.numPredict = max(cfg.numPredict, 1024)   # room to think AND answer
-    if args.num_predict:
-        cfg.numPredict = args.num_predict
-    return cfg
+    return player_ai.applyThink(cfg, args.think, args.num_predict)
 
 
 class Runner(player_ai.Watcher):

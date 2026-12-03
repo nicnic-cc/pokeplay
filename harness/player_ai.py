@@ -2359,25 +2359,13 @@ def manual(player: PlayerAI):
 # --------------------------------------------------------------------------
 
 
-def buildConfig(args) -> Config:
-    cfg = Config(model=args.model, ollamaHost=args.ollama_host,
-                 mgbaHost=args.host, mgbaPort=args.port,
-                 goal=args.goal or "", logPath=args.log)
-    cfg.modelTimeout = args.model_timeout
-    cfg.sendImage = not args.no_image
-    cfg.showDestinations = not args.no_places
-    cfg.temperature = args.temperature
-    cfg.turnDelay = args.delay
-    cfg.objectivesPath = Path(args.objectives).resolve()
-    cfg.memoriesPath = Path(args.memories).resolve()
-    cfg.useObjectives = not args.no_objectives
-    cfg.think = args.think or False
-    if args.think:
-        cfg.numPredict = max(cfg.numPredict, 1024)   # room to think AND answer
-    if getattr(args, "num_predict", None):
-        cfg.numPredict = args.num_predict
-    if args.screenshot:
-        cfg.screenshotPath = Path(args.screenshot).resolve()
+def applyThink(cfg: Config, think: bool | str | None, numPredict: int | None) -> Config:
+    """--think and --num-predict: a thinking model needs room to think and answer."""
+    cfg.think = think or False
+    if think:
+        cfg.numPredict = max(cfg.numPredict, 1024)
+    if numPredict:
+        cfg.numPredict = numPredict
     return cfg
 
 
@@ -2418,7 +2406,17 @@ def main():
                         help="append every turn to this JSONL file")
     args = parser.parse_args()
 
-    cfg = buildConfig(args)
+    cfg = applyThink(Config(model=args.model, ollamaHost=args.ollama_host,
+                            mgbaHost=args.host, mgbaPort=args.port,
+                            modelTimeout=args.model_timeout, turnDelay=args.delay,
+                            sendImage=not args.no_image, showDestinations=not args.no_places,
+                            temperature=args.temperature, goal=args.goal or "",
+                            logPath=args.log, objectivesPath=Path(args.objectives).resolve(),
+                            memoriesPath=Path(args.memories).resolve(),
+                            useObjectives=not args.no_objectives),
+                     args.think, None)
+    if args.screenshot:
+        cfg.screenshotPath = Path(args.screenshot).resolve()
 
     try:
         player = PlayerAI(cfg)
