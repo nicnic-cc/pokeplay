@@ -551,6 +551,8 @@ class Handler(BaseHTTPRequestHandler):
                 data = runner("GET", "/status")[1]
         except (OSError, ValueError) as e:
             return self.json(502, {"error": f"runner unreachable: {e}"})
+        if code == 200 and data.get("verdict") is None:
+            return self.json(504, {"error": f"the referee did not answer in {SETTLE_SECONDS} s: the request is still pending"})
         self.json(code, data)
 
     def forward(self, method: str, path: str, body: bytes | None = None):
