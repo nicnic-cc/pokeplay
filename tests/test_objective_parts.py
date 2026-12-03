@@ -7,7 +7,6 @@ import contextlib
 import io
 import json
 import shutil
-import socket
 import sys
 from pathlib import Path
 
@@ -18,6 +17,7 @@ sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), s
 import game
 import gametime
 import player_ai
+from conftest import stateCommand
 from objectives import OBJECTIVES_FILE, Context, ObjectiveBook, isSatisfied, readVars
 
 STATES, BOX_STATES = Path(__file__).parent / "states", Path("/data/states")
@@ -49,12 +49,6 @@ def test_everyConditionalPartCanShowAndHide():
                 unheld = isSatisfied(part[key], Context({"flags": dict.fromkeys(flags, False)}, setFlags=set(), setVars=zero))
             assert not warnings.getvalue(), (oid, warnings.getvalue())
             assert held and not unheld, (oid, part[key])
-
-
-def stateCommand(line: str) -> str:
-    with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
-        s.sendall(line.encode() + b"\n")
-        return s.recv(200).decode().strip()
 
 
 def load(ai, name: str):

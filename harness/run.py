@@ -9,7 +9,6 @@ import copy
 import json
 import os
 import queue
-import socket
 import sys
 import threading
 import time
@@ -26,36 +25,14 @@ import stuck
 from feasibility import FeasibilityWorker, Referee
 from objectives import Memory, after, readSetFlags, readVars
 from operator_inbox import OperatorInbox
+from savestate import stateCommand
 
 # The memory keys a loaded save rebuilds from the game's RAM, plus the pursuit a Load drops.
 PROGRESS = tuple(k for k, lifetime in Memory.SCHEMA.items() if lifetime == "rebuild") + ("pursuit",)
 
 
 PORT = 8091
-SAVESTATE = ("127.0.0.1", 54322)  # mGBA/savestate.lua
 NOTE_REPLY_SECONDS = 1.0  # how long an HTTP write waits for the runner to apply it before saying "queued"
-
-
-def stateCommand(line: str, wait: float = 0) -> str:
-    """One line to the savestate server; it answers OK or ERR|why. wait: seconds to keep retrying a refused connection."""
-    end = time.monotonic() + wait
-    while True:
-        try:
-            s = socket.create_connection(SAVESTATE, timeout=10)
-            break
-        except OSError:
-            if time.monotonic() >= end:
-                raise
-            time.sleep(1)
-    with s:
-        s.sendall(line.encode() + b"\n")
-        reply = b""
-        while not reply.endswith(b"\n"):
-            chunk = s.recv(1024)
-            if not chunk:
-                break
-            reply += chunk
-    return reply.decode("utf-8", "replace").strip()
 
 
 def newestState(states: Path):

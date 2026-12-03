@@ -5,18 +5,23 @@ A /pause during the run counts as the user's Pause and keeps the runner paused a
 A run made only of `noemu` tests skips all of that. emulatorLock keeps two runs (pytest, one_turn.py) from loading over each other.
 """
 
-import contextlib
 import fcntl
 import json
-import socket
 import sys
 import time
 import urllib.request
+from functools import partial
+from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "harness"))
+from emulator_lock import emulatorLock  # re-export for one_turn.py and hold.py
+from savestate import stateCommand as _stateCommand
+
+stateCommand = partial(_stateCommand, timeout=5)  # the test scripts' own timeout; one_turn.py and hold.py re-export it
+
 API = "http://127.0.0.1:8091"
-LOCK = "/tmp/pp-emulator.lock"  # not a wrapper's flock file: this process would block on its own parent's lock
 
 
 def api(path: str, body: dict | None = None) -> dict:
@@ -44,28 +49,6 @@ def waitFor(check, timeout: float, what: str) -> dict:
             return status
         time.sleep(0.5)  # noqa: TID251
     raise TimeoutError(f"timed out after {timeout}s waiting for {what}: {status}")
-
-
-def stateCommand(line: str) -> str:
-    with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
-        s.sendall(line.encode() + b"\n")
-        return s.recv(200).decode().strip()
-
-
-@contextlib.contextmanager
-def emulatorLock(wait: bool = True):
-    """Hold the one emulator from the pause until the live game is back; a second run waits here.
-
-    The page's save, load and presses take it too, with wait=False: BlockingIOError while a test run has it."""
-    with open(LOCK, "w") as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            if not wait:
-                raise
-            print("waiting for another test run to put the live game back", flush=True)
-            fcntl.flock(f, fcntl.LOCK_EX)
-        yield f
 
 
 def pytest_configure(config):

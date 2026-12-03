@@ -11,7 +11,7 @@ import urllib.error
 import pytest
 
 sys.path.insert(0, "/repo/web")
-import conftest
+import emulator_lock
 import live
 
 pytestmark = pytest.mark.noemu
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.noemu
 @pytest.fixture(autouse=True)
 def ownLock(monkeypatch, tmp_path):
     """The page takes the emulator lock, which this run's liveGame may hold: give it one of its own."""
-    monkeypatch.setattr(conftest, "LOCK", str(tmp_path / "emu.lock"))
+    monkeypatch.setattr(emulator_lock, "LOCK", str(tmp_path / "emu.lock"))
 
 
 class OfflineHandler(live.Handler):

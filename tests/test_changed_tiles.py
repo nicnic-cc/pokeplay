@@ -6,7 +6,6 @@ The sweep reads only the ROM; the rest load Vermilion Gym states: deploy/test-bo
 
 import itertools
 import shutil
-import socket
 import struct
 import sys
 from pathlib import Path
@@ -20,6 +19,7 @@ import gametime
 import player_ai
 import rommaps
 import tiles
+from conftest import stateCommand
 from pathfinder import BLOCKED, STRENGTH_BOULDER, WALKABLE_TYPES, WARP, Pathfinder
 
 STATES, BOX_STATES = Path(__file__).parent / "states", Path("/data/states")
@@ -160,12 +160,6 @@ def test_aScriptedWarpIsCrossedExactlyWhileItsBlockIsAWarp(maps, planner):
     finally:
         maps.show(planner, set())
         tiles.setChanged({})
-
-
-def stateCommand(line: str) -> str:
-    with socket.create_connection(("127.0.0.1", 54322), timeout=5) as s:
-        s.sendall(line.encode() + b"\n")
-        return s.recv(200).decode().strip()
 
 
 def load(ai, name: str):
