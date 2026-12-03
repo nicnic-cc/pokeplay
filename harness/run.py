@@ -72,7 +72,7 @@ def stuckCounts(player) -> dict:
     f = stuck.facts(list(getattr(player, "history", ()) or ()), getattr(player, "cfg", None),
                     getattr(player, "inBattle", False))
     return {"repeat": f.repeat, "oscillation": f.oscillation.turns if f.oscillation else 0,
-            "alert": f.threshold}
+            "alert": f.threshold, "answer": f.answer, "refusal": f.refusal}
 
 
 def parseArgs(argv=None):
