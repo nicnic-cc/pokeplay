@@ -98,12 +98,12 @@ The commands, by context:
    ```
    docker run -d --name pp -p 8090:8090 -v $PWD:/repo -v $PWD/.data:/data \
      -e ROM="/repo/rom/<file>.gba" -e MODEL=<model> \
-     -e OLLAMA_HOST=http://<host>:11434 -e LP_NUM_THREADS=1 pokeplay-test
+     -e MODEL_HOST=http://<host>:11434 -e LP_NUM_THREADS=1 pokeplay-test
    ```
 
 4. Open http://localhost:8090 for the dashboard.
 
-Without `MODEL` and `OLLAMA_HOST` only the emulator runs.
+Without `MODEL` and `MODEL_HOST` only the emulator runs.
 
 ## Credit
 

@@ -20,7 +20,7 @@ import gametime
 PAGE = "http://127.0.0.1:8090"
 STATES = Path(__file__).parent / "states"
 
-pytestmark = pytest.mark.skipif(runnerStatus() is None, reason="no runner on :8091 (start the box with MODEL and OLLAMA_HOST)")
+pytestmark = pytest.mark.skipif(runnerStatus() is None, reason="no runner on :8091 (start the box with MODEL and MODEL_HOST)")
 
 
 def page(path: str, body: dict | None = None) -> tuple[int, dict]:

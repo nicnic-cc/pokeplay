@@ -23,13 +23,13 @@ import run
     (["--no-image"], False, player_ai.Config.numPredict, False),
 ])
 def test_runFlagsReachTheConfig(flags, think, numPredict, sendImage):
-    args = run.parseArgs(["--model", "m", "--ollama-host", "h", *flags])
+    args = run.parseArgs(["--model", "m", "--model-host", "h", *flags])
     cfg = run.configFor(args)
     assert (cfg.think, cfg.numPredict, cfg.sendImage) == (think, numPredict, sendImage)
 
 
 def test_modelTimeoutFlagReachesTheConfig():
-    args = run.parseArgs(["--model", "m", "--ollama-host", "h", "--model-timeout", "7"])
+    args = run.parseArgs(["--model", "m", "--model-host", "h", "--model-timeout", "7"])
     cfg = run.configFor(args)
     assert cfg.modelTimeout == 7
 
@@ -39,5 +39,5 @@ def test_modelTimeoutFlagReachesTheConfig():
     (["--model-api", "llama-server"], "llama-server"),
 ])
 def test_modelApiFlagReachesTheConfig(flags, expected):
-    args = run.parseArgs(["--model", "m", "--ollama-host", "h", *flags])
+    args = run.parseArgs(["--model", "m", "--model-host", "h", *flags])
     assert run.configFor(args).modelApi == expected

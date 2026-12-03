@@ -29,11 +29,12 @@ import json
 import re
 import threading
 import time
+import urllib.error
 from pathlib import Path
 
 import httpx
 import ollama
-from brain import MODEL_TIMEOUT, modelClient
+from brain import MODEL_TIMEOUT, ApiError, ModelClient
 from operator_inbox import OperatorInbox, OperatorRequest, Verdict
 
 HERE = Path(__file__).resolve().parent
@@ -116,41 +117,39 @@ yet, or something unrelated to playing Pokemon at all.
 
 
 class Referee:
-    """One ollama call per request, judging it against the current game report."""
+    """One model call per request, judging it against the current game report."""
 
-    def __init__(self, model: str, ollamaHost: str | None = None,
-                temperature: float = 0.7, numPredict: int = 150,
-                timeout: float = MODEL_TIMEOUT):
+    def __init__(self, model: str, modelHost: str | None = None, modelApi: str = "ollama",
+                 temperature: float = 0.7, numPredict: int = 150,
+                 timeout: float = MODEL_TIMEOUT):
         self.model = model
-        self.timeout = timeout
-        self.client = modelClient(ollamaHost, timeout)
         self.temperature = temperature
         self.numPredict = numPredict
+        self.timeout = timeout
+        self.api = ModelClient(model, modelHost, modelApi, timeout)
 
     def judge(self, requestText: str, situationReport: str) -> Verdict:
         user = (f"CURRENT SITUATION:\n{situationReport}\n\n"
                f'REQUEST: "{requestText}"\n\n'
                "Is this doable? Answer with VERDICT/REASON/REACTION only.")
         try:
-            message = self.client.chat(
-                model=self.model,
-                messages=[{"role": "system", "content": REFEREE_SYSTEM_PROMPT},
-                         {"role": "user", "content": user}],
-                options={"temperature": self.temperature,
-                        "num_predict": self.numPredict},
-            )["message"]
-        except httpx.TimeoutException:
+            reply, _ = self.api.chat(
+                [{"role": "system", "content": REFEREE_SYSTEM_PROMPT},
+                 {"role": "user", "content": user}],
+                temperature=self.temperature, numPredict=self.numPredict,
+            )
+        except (httpx.TimeoutException, TimeoutError):
             print(f"  referee call gave up after {self.timeout}s; letting the request through")
             return Verdict(accepted=True,
                           reason=f"(feasibility check timed out after {self.timeout}s, letting it through)")
-        except ollama.ResponseError as exc:
+        except (ollama.ResponseError, ApiError, urllib.error.URLError) as exc:
             # A broken referee shouldn't block play. Default to letting the
             # request through rather than have it silently vanish - the
             # reason says why, so it's visible that this was a fallback.
             return Verdict(accepted=True,
                           reason=f"(feasibility check failed, letting it "
                                  f"through: {exc})")
-        return _parseVerdict((message.get("content") or "").strip())
+        return _parseVerdict(reply.strip())
 
 
 VERDICT_RE = re.compile(r"verdict\s*[:\-]\s*(accept|reject)", re.IGNORECASE)

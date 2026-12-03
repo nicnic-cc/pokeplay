@@ -20,7 +20,7 @@ import run
 def production(**changes):
     """What production must build with no flags, then the fields one flag set changes."""
     return replace(player_ai.Config(
-        model="m", ollamaHost="h", turnDelay=1.5,
+        model="m", modelHost="h", turnDelay=1.5,
         logPath=Path("/data/run.jsonl"),
         memoriesPath=Path("/data/memories.json").resolve(),
         screenshotPath=Path("/data/screenshot.png").resolve(),
@@ -36,5 +36,5 @@ def production(**changes):
     (["--model-api", "llama-server"], {"modelApi": "llama-server"}),
 ])
 def test_configForMatchesTheGoldenConfig(flags, changes):
-    args = run.parseArgs(["--model", "m", "--ollama-host", "h", *flags])
+    args = run.parseArgs(["--model", "m", "--model-host", "h", *flags])
     assert run.configFor(args) == production(**changes)

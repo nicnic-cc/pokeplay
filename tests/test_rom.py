@@ -38,5 +38,5 @@ def test_another_rom_stops_the_runner_and_says_why(tmp_path, monkeypatch, capsys
     other.write_bytes(rom)
     monkeypatch.setenv("ROM", str(other))
 
-    assert run.main(["--model", "m", "--ollama-host", "http://127.0.0.1:1"]) == run.ROM_REFUSED
+    assert run.main(["--model", "m", "--model-host", "http://127.0.0.1:1"]) == run.ROM_REFUSED
     assert "not LeafGreen (U) v1.1" in capsys.readouterr().out

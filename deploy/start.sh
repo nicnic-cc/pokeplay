@@ -20,15 +20,15 @@ xdotool search --name '^Scripting$' windowmove %@ 3000 3000
 # With no window manager, -f only hides the menu bar: mGBA stays at 2x in the middle of the screen, a black border around it.
 xdotool search --name '^mGBA' windowmove %@ 0 0 windowsize %@ 720 480
 
-# The model plays on its own (run.py, control API on 127.0.0.1:8091) when MODEL and OLLAMA_HOST are set.
+# The model plays on its own (run.py, control API on 127.0.0.1:8091) when MODEL and MODEL_HOST are set.
 # Exit 0 means POST /stop, so it stays stopped. Exit 3 (run.py ROM_REFUSED) means a wrong ROM, which a retry can't fix.
 # Any other exit (a crash, a kill or a lost model) restarts it after 5 s.
 # The wait doubles (up to 60 s) only while it keeps dying within a minute; a run that lasted resets it.
 # Only the first start loads the newest saved state (the box just booted); a restart would roll the live game back.
-if [ -n "${MODEL:-}" ] && [ -n "${OLLAMA_HOST:-}" ]; then
+if [ -n "${MODEL:-}" ] && [ -n "${MODEL_HOST:-}" ]; then
   (cd /app; wait=5; first=--load-newest; began=$(date +%s)
    while :; do
-     code=0; python3 -u /app/run.py --model "$MODEL" --ollama-host "$OLLAMA_HOST" ${MODEL_API:+--model-api "$MODEL_API"} ${THINK:+--think "$THINK"} ${NUM_PREDICT:+--num-predict "$NUM_PREDICT"} ${NO_IMAGE:+--no-image} $first || code=$?
+     code=0; python3 -u /app/run.py --model "$MODEL" --model-host "$MODEL_HOST" ${MODEL_API:+--model-api "$MODEL_API"} ${THINK:+--think "$THINK"} ${NUM_PREDICT:+--num-predict "$NUM_PREDICT"} ${NO_IMAGE:+--no-image} $first || code=$?
      [ "$code" -eq 0 ] && break
      [ "$code" -eq 3 ] && { echo "runner refused the ROM, not restarting"; break; }
      [ $(($(date +%s) - began)) -gt 60 ] && wait=5
