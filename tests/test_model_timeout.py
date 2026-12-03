@@ -32,7 +32,7 @@ class HungPlayer(player_ai.PlayerAI):
         self.inbox = None
         self.turn = 0
         self.brain = brain.Brain(cfg)
-        self.brain.client = cast(ollama.Client, HungClient())
+        self.brain.api.client = cast(ollama.Client, HungClient())
         self.steps = []
         self.pressed = []
 
@@ -55,7 +55,7 @@ def test_playerRunEndsOnTimeout(capsys):
 
 def test_refereeLetsRequestThroughOnTimeout(capsys):
     referee = feasibility.Referee("m", timeout=0.01)
-    referee.client = cast(ollama.Client, HungClient())
+    referee.api.client = cast(ollama.Client, HungClient())
 
     verdict = referee.judge("walk north", "a report")
 

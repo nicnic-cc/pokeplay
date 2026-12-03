@@ -338,7 +338,8 @@ class Config:
     """Everything tunable in one place (the old TODO's yaml file, in Python)."""
 
     model: str = "gemma4:12b"
-    ollamaHost: str | None = None       # None = ollama's own default
+    modelHost: str | None = None        # None = ollama's own default
+    modelApi: str = "ollama"            # "ollama" or "llama-server" (OpenAI API at modelHost, prefix cacheable)
     modelTimeout: float = MODEL_TIMEOUT   # seconds before an unanswered call ends the run
     mgbaHost: str = "127.0.0.1"
     mgbaPort: int = 54321
@@ -2321,8 +2322,10 @@ def main():
     parser.add_argument("mode", nargs="?", default="play",
                         choices=("play", "once", "manual", "dry-run"))
     parser.add_argument("--model", default=Config.model)
-    parser.add_argument("--ollama-host", default=None,
-                        help="e.g. http://192.168.1.20:11434")
+    parser.add_argument("--model-host", default=None,
+                        help="e.g. http://192.168.1.20:11434 (ollama, or llama-server)")
+    parser.add_argument("--model-api", choices=("ollama", "llama-server"), default=Config.modelApi,
+                        help="ollama's chat API, or llama-server's OpenAI API")
     parser.add_argument("--model-timeout", type=float, default=Config.modelTimeout,
                         help="seconds before an unanswered model call ends the run")
     parser.add_argument("--host", default=Config.mgbaHost)
@@ -2353,7 +2356,8 @@ def main():
                         help="append every turn to this JSONL file")
     args = parser.parse_args()
 
-    cfg = applyThink(Config(model=args.model, ollamaHost=args.ollama_host,
+    cfg = applyThink(Config(model=args.model, modelHost=args.model_host,
+                            modelApi=args.model_api,
                             mgbaHost=args.host, mgbaPort=args.port,
                             modelTimeout=args.model_timeout, turnDelay=args.delay,
                             sendImage=not args.no_image, showDestinations=not args.no_places,

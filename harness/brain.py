@@ -1,8 +1,16 @@
-"""The model client: the system prompt and one ollama call per turn, with the retries that get a parseable answer."""
+"""The model client: the system prompt and one call per turn, with the retries that get a parseable answer.
+
+Two backends: ollama's chat API, or llama-server's OpenAI API when MODEL_API=llama-server. The direct
+server keeps the prompt prefix cached across turns, which ollama drops for Gemma 4's sliding-window layers.
+"""
 
 from __future__ import annotations
 
+import base64
+import json
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -100,17 +108,138 @@ ACTION: forget growl
 """
 
 
+ASK_KEYS = ("done_reason", "prompt_eval_count", "eval_count",
+            "total_duration", "load_duration", "prompt_eval_duration", "eval_duration")
+
+
+class ApiError(RuntimeError):
+    """A non-200 answer from llama-server, with its status so a refused think setting can be told apart."""
+
+    def __init__(self, code: int, detail: str):
+        super().__init__(f"llama-server answered {code}: {detail[:300]}")
+        self.code = code
+
+
+def _millis(timings: dict, *keys: str) -> int:
+    """Ollama reports nanoseconds and llama-server milliseconds: the run log keeps nanoseconds."""
+    return int(sum(timings.get(k) or 0 for k in keys) * 1_000_000)
+
+
+def _dataUrl(image: Path) -> str:
+    return "data:image/png;base64," + base64.b64encode(image.read_bytes()).decode()
+
+
+class ModelClient:
+    """One chat call on the configured backend: ollama's chat API, or llama-server's OpenAI API."""
+
+    def __init__(self, model: str, host: str | None, api: str = "ollama",
+                 timeout: float = MODEL_TIMEOUT, keepAlive: str = "30m"):
+        self.model, self.host, self.api = model, host, api
+        self.timeout, self.keepAlive = timeout, keepAlive
+        self.client = modelClient(host, timeout)
+        # Cleared the first time the server rejects `think` - not every model
+        # accepts the parameter, and the harness is meant to be model-agnostic.
+        self._supportsThink = True
+
+    def chat(self, messages: list, image: Path | None = None, *,
+             temperature: float, numPredict: int,
+             think: bool | str | None = None) -> tuple[str, dict]:
+        """(reply, what the server said about the ask). think None leaves the parameter off."""
+        if self.api == "llama-server":
+            return self._llama(messages, image, temperature, numPredict, think)
+        return self._ollama(messages, image, temperature, numPredict, think)
+
+    def _ollama(self, messages: list, image: Path | None, temperature: float,
+                numPredict: int, think: bool | str | None) -> tuple[str, dict]:
+        msgs = [dict(m) for m in messages]
+        if image is not None:
+            firstUser = next(m for m in msgs if m["role"] == "user")
+            firstUser["images"] = [str(image)]
+        kwargs = {"model": self.model, "messages": msgs, "keep_alive": self.keepAlive,
+                  "options": {"temperature": temperature, "num_predict": numPredict}}
+        if think is not None and self._supportsThink:
+            kwargs["think"] = think
+        try:
+            response = self.client.chat(**kwargs)
+        except httpx.TimeoutException as exc:
+            print(f"  model call gave up after {self.timeout}s: {exc}")
+            raise
+        except (ollama.ResponseError, TypeError) as exc:
+            if not self._supportsThink or think is None or "think" not in str(exc).lower():
+                raise
+            print("  (this model doesn't take a `think` setting; continuing without it)")
+            self._supportsThink = False
+            kwargs.pop("think")
+            response = self.client.chat(**kwargs)
+        # a think-fallback calls client.chat twice; the ask kept is the last answer's.
+        # ollama reports no reused tokens, so the log's shape matches llama-server's.
+        ask = {**{key: response.get(key) for key in ASK_KEYS}, "cache_n": None}
+        message = response["message"]
+        content = (message.get("content") or "").strip()
+        # A thinking model that runs out of budget mid-thought answers with an
+        # empty content field. The command is usually sitting in the reasoning
+        # anyway, so read that rather than throw the turn away.
+        return content or (message.get("thinking") or ""), ask
+
+    def _llama(self, messages: list, image: Path | None, temperature: float,
+               numPredict: int, think: bool | str | None) -> tuple[str, dict]:
+        msgs = [dict(m) for m in messages]
+        if image is not None:
+            firstUser = next(m for m in msgs if m["role"] == "user")
+            firstUser["content"] = [{"type": "text", "text": firstUser["content"]},
+                                    {"type": "image_url", "image_url": {"url": _dataUrl(image)}}]
+        body = {"model": self.model, "messages": msgs, "stream": False,
+                "temperature": temperature, "max_tokens": numPredict}
+        if think and self._supportsThink:
+            body["chat_template_kwargs"] = {"enable_thinking": True}
+        try:
+            response = self._post("/v1/chat/completions", body)
+        except ApiError as exc:
+            if "chat_template_kwargs" not in body or exc.code != 400:
+                raise
+            print("  (this model doesn't take a `think` setting; continuing without it)")
+            self._supportsThink = False
+            body.pop("chat_template_kwargs")
+            response = self._post("/v1/chat/completions", body)
+        choice = response["choices"][0]
+        timings = response.get("timings") or {}
+        # prompt_n is what this ask evaluated, cache_n what the server had kept.
+        ask = {
+            "done_reason": choice.get("finish_reason"),
+            "prompt_eval_count": timings.get("prompt_n"),
+            "eval_count": timings.get("predicted_n"),
+            "total_duration": _millis(timings, "prompt_ms", "predicted_ms"),
+            "load_duration": 0,
+            "prompt_eval_duration": _millis(timings, "prompt_ms"),
+            "eval_duration": _millis(timings, "predicted_ms"),
+            "cache_n": timings.get("cache_n"),
+        }
+        message = choice.get("message") or {}
+        content = (message.get("content") or "").strip()
+        return content or (message.get("reasoning_content") or ""), ask
+
+    def _post(self, path: str, body: dict) -> dict:
+        url = (self.host or "http://127.0.0.1:11434").rstrip("/") + path
+        req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as exc:
+            raise ApiError(exc.code, exc.read().decode("utf-8", "replace")) from exc
+        except (TimeoutError, urllib.error.URLError) as exc:
+            print(f"  model call failed after {self.timeout}s: {exc}")
+            raise
+
+
 class Brain:
     """One model call per turn, plus the retries that get a parseable answer."""
 
     def __init__(self, cfg: Config):
         self.cfg = cfg
-        self.client = modelClient(cfg.ollamaHost, cfg.modelTimeout)
+        self.api = ModelClient(cfg.model, cfg.modelHost, cfg.modelApi, cfg.modelTimeout, cfg.keepAlive)
         self.lastReply = ""
-        self.asks = []  # what Ollama said about each ask of this turn's decide, for the run log
-        # Cleared the first time the server rejects `think` - not every model
-        # accepts the parameter, and the harness is meant to be model-agnostic.
-        self._supportsThink = True
+        self.asks = []  # what the server said about each ask of this turn's decide, for the run log
 
     def preload(self):
         """Pay the model's load time once, at startup, not on turn one."""
@@ -132,13 +261,11 @@ class Brain:
         """
         user: dict[str, object] = {"role": "user",
                                    "content": report + "\n\nWhat is your next action?"}
-        if imagePath is not None and self.cfg.sendImage and imagePath.exists():
-            user["images"] = [str(imagePath)]
-
+        image = imagePath if imagePath is not None and self.cfg.sendImage and imagePath.exists() else None
         messages = [{"role": "system", "content": SYSTEM_PROMPT}, user]
         self.asks = []
         for attempt in range(self.cfg.parseRetries + 1):
-            reply = self._chat(messages)
+            reply = self._chat(messages, image)
             self.lastReply = reply
             parsed = parseCommand(reply)
             if parsed is not None and (not legal or parsed[0] in legal):
@@ -164,38 +291,8 @@ class Brain:
                 ]
         return None, [], self.lastReply
 
-    def _chat(self, messages: list) -> str:
-        kwargs = {
-            "model": self.cfg.model,
-            "messages": messages,
-            "keep_alive": self.cfg.keepAlive,
-            "options": {"temperature": self.cfg.temperature,
-                        "num_predict": self.cfg.numPredict},
-        }
-        if self._supportsThink:
-            kwargs["think"] = self.cfg.think
-
-        try:
-            response = self.client.chat(**kwargs)
-        except httpx.TimeoutException as exc:
-            print(f"  model call gave up after {self.cfg.modelTimeout}s: {exc}")
-            raise
-        except (ollama.ResponseError, TypeError) as exc:
-            if not self._supportsThink or "think" not in str(exc).lower():
-                raise
-            print("  (this model doesn't take a `think` setting; continuing "
-                  "without it)")
-            self._supportsThink = False
-            kwargs.pop("think")
-            response = self.client.chat(**kwargs)
-        # a think-fallback calls client.chat twice: one ask, the last answer
-        self.asks.append({key: response.get(key) for key in (
-            "done_reason", "prompt_eval_count", "eval_count",
-            "total_duration", "load_duration", "prompt_eval_duration", "eval_duration")})
-        message = response["message"]
-
-        content = (message.get("content") or "").strip()
-        # A thinking model that runs out of budget mid-thought answers with an
-        # empty content field. The command is usually sitting in the reasoning
-        # anyway, so read that rather than throw the turn away.
-        return content or (message.get("thinking") or "")
+    def _chat(self, messages: list, image: Path | None = None) -> str:
+        reply, ask = self.api.chat(messages, image, temperature=self.cfg.temperature,
+                                   numPredict=self.cfg.numPredict, think=self.cfg.think)
+        self.asks.append(ask)
+        return reply
