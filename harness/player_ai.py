@@ -51,8 +51,6 @@ Usage:
     python player_ai.py once            # a single turn, then stop
     python player_ai.py manual          # drive the tool layer by hand, no LLM
     python player_ai.py dry-run         # ask the model, print, execute nothing
-    python player_ai.py gui             # play, with a pause/request console
-                                         # (operator_gui.py) alongside the terminal
     python player_ai.py --goal "get to Pewter City and beat Brock"
     python player_ai.py --no-objectives # play with no walkthrough at all
 """
@@ -68,7 +66,6 @@ import re
 import struct
 import subprocess
 import sys
-import threading
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -813,9 +810,9 @@ class PlayerAI:
             print(f"move-learn advice disabled: {exc}")
         self.actions.moveBook = self.moveBook
 
-        # Set by main() when running in `gui` mode: an operator_inbox.OperatorInbox
-        # shared with the Tkinter console. None everywhere else, so run()/observe()
-        # behave exactly as before when nothing is watching.
+        # Set by run.py's runner: an operator_inbox.OperatorInbox shared with the
+        # page. None elsewhere, so run()/observe() behave as before when nothing
+        # is watching.
         self.inbox: OperatorInbox | None = None
         self.watcher = Watcher()
         # The last report rendered in step(), so the feasibility worker can
@@ -2358,47 +2355,6 @@ def manual(player: PlayerAI):
 
 
 # --------------------------------------------------------------------------
-# GUI mode — an operator console next to the terminal
-# --------------------------------------------------------------------------
-
-
-def runGui(player: PlayerAI, maxTurns: int | None):
-    """Play with a Tkinter console alongside it: pause, resume, and hand the
-    model a short-term request. All the usual THINK/ACTION/RESULT printing
-    still happens in the terminal - the window only owns pause and input.
-
-    Every submitted request is judged before the model ever sees it: a free
-    instant filter, then a separate model call that reviews it against the
-    current game state (see feasibility.py). That runs on its own thread too,
-    so a slow judgment never stalls a turn or freezes the window.
-
-    Tkinter needs the main thread, so the play loop runs on a background
-    thread instead; every side only ever touches the shared OperatorInbox.
-    """
-    from feasibility import FeasibilityWorker, Referee
-    from operator_gui import OperatorGui
-    from operator_inbox import OperatorInbox
-
-    inbox = OperatorInbox()
-    player.inbox = inbox
-
-    playThread = threading.Thread(target=lambda: player.run(maxTurns=maxTurns),
-                                  daemon=True)
-    playThread.start()
-
-    referee = Referee(player.cfg.model, ollamaHost=player.cfg.ollamaHost,
-                      timeout=player.cfg.modelTimeout)
-    worker = FeasibilityWorker(inbox, referee,
-                               getSituationReport=lambda: player.lastReport)
-    worker.start()
-
-    OperatorGui(inbox).run()   # blocks until the window is closed
-
-    inbox.stop()
-    playThread.join(timeout=5)
-
-
-# --------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------
 
@@ -2428,7 +2384,7 @@ def buildConfig(args) -> Config:
 def main():
     parser = argparse.ArgumentParser(description=(__doc__ or "\n").splitlines()[1])
     parser.add_argument("mode", nargs="?", default="play",
-                        choices=("play", "once", "manual", "dry-run", "gui"))
+                        choices=("play", "once", "manual", "dry-run"))
     parser.add_argument("--model", default=Config.model)
     parser.add_argument("--ollama-host", default=None,
                         help="e.g. http://192.168.1.20:11434")
@@ -2480,8 +2436,6 @@ def main():
             player.dryRun()
         elif args.mode == "once":
             player.step()
-        elif args.mode == "gui":
-            runGui(player, args.turns)
         else:
             player.run(maxTurns=args.turns)
     return 0

@@ -1,6 +1,6 @@
 """
 operator_inbox.py - the mailbox between whatever is asking player_ai for
-things (a manual GUI today, chat via the avatar later) and the turn loop.
+things (the dashboard's page today) and the turn loop.
 
 Requests flow through two stops: submit() drops a request in as `pending`;
 the feasibility worker (feasibility.py) claims it, judges it, and either
@@ -37,7 +37,7 @@ class Verdict:
 
 
 class OperatorInbox:
-    """Thread-safe. Writers: the GUI and the feasibility worker. Reader: the play loop."""
+    """Thread-safe. Writers: the page and the feasibility worker. Reader: the play loop."""
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -47,7 +47,7 @@ class OperatorInbox:
         self._active: OperatorRequest | None = None     # accepted, visible to the model
         self._verdict: Verdict | None = None             # about the most recent request
 
-    # ---- operator side (GUI thread) ------------------------------------
+    # ---- page side ------------------------------------------------------
 
     def submit(self, text: str):
         text = text.strip()
@@ -72,7 +72,7 @@ class OperatorInbox:
             self._paused = False
 
     def stop(self):
-        """The GUI window closed; tell the play loop and workers to wind down."""
+        """The page stopped; tell the play loop and workers to wind down."""
         with self._lock:
             self._stopped = True
 
@@ -95,7 +95,7 @@ class OperatorInbox:
             self._verdict = Verdict(accepted=False, reason=reason,
                                     reaction=reaction, easterEgg=easterEgg)
 
-    # ---- play loop / GUI readers -----------------------------------------
+    # ---- play loop / page readers ----------------------------------------
 
     @property
     def paused(self) -> bool:
@@ -112,11 +112,6 @@ class OperatorInbox:
         """The accepted request - what the model should see this turn, if any."""
         with self._lock:
             return self._active
-
-    @property
-    def pending(self) -> OperatorRequest | None:
-        with self._lock:
-            return self._pending
 
     @property
     def verdict(self) -> Verdict | None:
