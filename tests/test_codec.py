@@ -1,14 +1,14 @@
 """The Gen 3 text codec in harness/mGBA: letters encode to letter codes, a control code's arguments print
-nothing, and FINDTEXT finds ROM text.
+nothing, and FIND finds ROM text.
 
 Runs against a test box's emulator: deploy/test-box.sh run tests/test_codec.py
 """
 
-import json
 import sys
-from pathlib import Path
 
+sys.path.insert(0, "/app")
 sys.path.insert(0, "/app/mGBA")
+import game
 from mgba_client import MGBAClient, gen3_decode, gen3_decode_text, gen3_encode
 
 ROM = 0x08000000
@@ -37,16 +37,8 @@ def test_findtext_finds_rom_text_with_an_m():
         assert client.find_text("MOM", ROM, 0x400000)
 
 
-def test_the_server_and_the_client_decode_every_code_alike():
-    """The text table lives in mgba_server.lua and mgba_client.py: the accented letters decoded as "?" in both."""
-    addr = int(json.loads(Path("/app/mGBA/addresses.json").read_text())["gStringVar4"], 16)
-    every = bytes(range(0xFA)) + b"\xff"  # 0xFA-0xFE are layout codes, the readers' own branches
+def test_the_text_reader_and_the_plain_reader_decode_every_code_alike():
+    """game._dialog reads the box and gen3_decode_text reads plain text: one code must not read two ways."""
+    every = bytes(range(0xFA)) + bytes([0xFD, 0x00, 0xFC, 0x01, 0x02, 0xFB, 0xFE, 0xFF])
     assert "?" not in gen3_decode_text(bytes([0x01, 0x09, 0x0B, 0x17, 0x19, 0x1E, 0x20, 0x2B, 0xFF]))
-    with MGBAClient() as client:
-        client.set_addr("gStringVar4", addr)
-        saved = client.peek(addr, len(every))
-        client.send(f"POKE|{addr:08X}|{every.hex()}")
-        try:
-            assert client.dialog()["text"] == gen3_decode_text(every)
-        finally:
-            client.send(f"POKE|{addr:08X}|{saved.hex()}")
+    assert game._dialog(every).text == gen3_decode_text(every)

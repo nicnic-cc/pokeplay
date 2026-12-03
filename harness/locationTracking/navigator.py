@@ -251,11 +251,10 @@ class Navigator:
     # ── emulator I/O ──────────────────────────────────────────────────────
     def _rom(self) -> bytes:
         """The ROM game.py decodes names with; empty before rommaps has it, which only loses names."""
-        maps = rommaps.load()
-        return maps.rom if maps is not None else b""
+        return rommaps.rom()
 
     def _gameState(self):
-        """The legacy GAME_STATE shape, built by game.py from one snapshot, or None if unavailable."""
+        """The state dict shape, built by game.py from one snapshot, or None if unavailable."""
         if self.client is None:
             return None
         try:
@@ -324,7 +323,7 @@ class Navigator:
         st = state if state is not None else self._positionState()
         if not st:
             return None
-        # callers pass the flat position dict, or the full GAME_STATE shape with the fields under 'player'
+        # callers pass the flat position dict, or the full state dict shape with the fields under 'player'
         p = st.get('player', st)
         if p.get('x') is None or p.get('y') is None:
             return None
@@ -389,7 +388,7 @@ class Navigator:
     def inferCapabilities(self, gameState):
         """Field capabilities the game allows now: a party member knows the move and its badge is held.
 
-        gameState is the GAME_STATE shape or game.state_view's, so this needs no
+        gameState is the state dict shape or game.state_view's, so this needs no
         read of its own and works the same under every backend.
         """
         caps = set()

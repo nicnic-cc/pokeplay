@@ -41,7 +41,7 @@ NOT_NAMES = ("landmark", "pc")  # index categories that never name a person
 class Person:
     localId: int
     gfx: int
-    tile: tuple[int, int]    # RAM tiles, the same ones game_state()['player'] x/y use
+    tile: tuple[int, int]    # RAM tiles, the same ones the state dict's player x/y use
     prev: tuple[int, int]    # where they were a moment ago; the game blocks this tile too
     spawn: tuple[int, int]
     facing: str

@@ -3,6 +3,7 @@
 Live, on tests/states/pewter_mart (inside Pewter City Mart at its door, $5,624): deploy/test-box.sh run tests/test_buy.py
 """
 
+import game
 import menus
 import pytest
 from battle_ram import BAG_POCKETS, FIELD_SCREENS
@@ -16,16 +17,16 @@ def _buy(ai, *words: str) -> str:
 
 
 def _have(ai, item: int) -> int:
-    bag = ai.client.game_state()["bag"]
+    bag = game.state(ai.client, rom=ai.maps.rom)["bag"]
     return sum(int(e["quantity"]) for key, _ in BAG_POCKETS for e in bag.get(key) or [] if e["id"] == item)
 
 
 def _onMap(ai) -> bool:
-    return ai.client.screen().get("callback2") in FIELD_SCREENS and menus.read(ai.client) is None
+    return game.screen(ai.client).get("callback2") in FIELD_SCREENS and menus.read(ai.client) is None
 
 
 def _money(ai) -> int:
-    return int(ai.client.game_state()["player"]["money"])
+    return int(game.state(ai.client, rom=ai.maps.rom)["player"]["money"])
 
 
 @pytest.mark.parametrize("words, name, count", [

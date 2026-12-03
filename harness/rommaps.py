@@ -1289,6 +1289,12 @@ def load(romPath: str | None = None) -> RomMaps | None:
     return RomMaps(romPath) if romPath else None
 
 
+def rom() -> bytes:
+    """The loaded ROM's bytes, or b"" without one: what game.py needs for names."""
+    maps = load()
+    return maps.rom if maps is not None else b""
+
+
 def need() -> RomMaps:
     """load(), or stop: the planner only plans on the ROM's maps (no fallback, decided 2026-10-24)."""
     maps = load()

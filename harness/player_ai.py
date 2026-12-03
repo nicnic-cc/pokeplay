@@ -5,7 +5,7 @@ This is the top of the stack. Everything below it already works and is left
 alone; this file's whole job is to turn the three tool modules into something a
 small local model can drive:
 
-    mGBA/mgba_client.py        buttons, screenshots, GAME_STATE
+    mGBA/mgba_client.py        buttons, screenshots, RAM reads
     locationTracking/          where am I, and how do I walk to X
     battle/                    what will each of my moves actually do
     objectives.py              what am I supposed to be doing, and how far in
@@ -74,7 +74,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 HERE = Path(__file__).resolve().parent
 for _p in (HERE / "mGBA", HERE / "battle", HERE / "locationTracking"):
@@ -392,29 +392,11 @@ class Config:
 
     goal: str = ""
     logPath: Path | None = None
-    # legacy: Lua decodes. shadow: Lua drives and Python decodes beside it, parity.jsonl logging where they differ.
-    # new: Python drives once observe reads the snapshot; it needs every game.SECTIONS in MIGRATED.
-    gameBackend: str = "legacy"
 
 
 # --------------------------------------------------------------------------
 # Small helpers
 # --------------------------------------------------------------------------
-
-
-class _CachedState:
-    """Hands live_calc's Snapshot the GAME_STATE we already fetched this turn.
-
-    Snapshot.capture() wants a client so it can call game_state(); giving it one
-    that just replays a dict keeps the battle report free of a second round trip
-    without forking any of live_calc's reshaping logic.
-    """
-
-    def __init__(self, raw: dict):
-        self._raw = raw
-
-    def game_state(self) -> dict:
-        return self._raw
 
 
 def _captureText(fn, *args, **kwargs) -> str:
@@ -773,8 +755,6 @@ def lossBlock(losses: dict, party: list, verdicts: dict | None = None, checkable
 class PlayerAI:
     def __init__(self, cfg: Config):
         self.cfg = cfg
-        if cfg.gameBackend == "new":
-            game.require_migrated()
         print(f"Connecting to mGBA at {cfg.mgbaHost}:{cfg.mgbaPort} ...")
         self.client = MGBAClient(host=cfg.mgbaHost, port=cfg.mgbaPort)
         self.client.ping()
@@ -832,7 +812,6 @@ class PlayerAI:
             self.moveBook = None
             print(f"move-learn advice disabled: {exc}")
         self.actions.moveBook = self.moveBook
-        self._loadAddresses()
 
         # Set by main() when running in `gui` mode: an operator_inbox.OperatorInbox
         # shared with the Tkinter console. None everywhere else, so run()/observe()
@@ -843,7 +822,7 @@ class PlayerAI:
         # judge a request against real game state without touching the mGBA
         # socket from its own thread (that socket belongs to this one).
         self.lastReport = ""
-        # The snapshot observe() built this turn when Python drives; None under legacy, which reads GAME_STATE.
+        # The snapshot observe() built this turn.
         self._snapshot: game.GameSnapshot | None = None
         # The last observation's battle flag, so /status can hide stuck counts mid-fight.
         self.inBattle = False
@@ -858,36 +837,6 @@ class PlayerAI:
         self.close()
         return False
 
-    def _loadAddresses(self):
-        """Register gStringVar4/gTasks if discover.py has found them before.
-
-        Optional: without them SCREEN just omits dialog_text, and the box's
-        words come only from the page drawn in it (menus.boxText).
-        """
-        path = HERE / "mGBA" / "addresses.json"
-        if not path.exists():
-            print("No mGBA/addresses.json - dialog text won't be in the report. "
-                  "Run `python mGBA/discover.py` to add it.")
-            return
-        try:
-            self.client.load_addrs(json.loads(path.read_text(encoding="utf-8")))
-            print(f"Registered saved addresses from {path.name}")
-        except (ValueError, MGBAError, OSError) as exc:
-            print(f"Could not register saved addresses: {exc}")
-
-    # ---- observation ------------------------------------------------------
-
-    def _syncLegacyMap(self):
-        """Read the set flags and vars, then put the planner's grids in step with the game."""
-        try:
-            client = self.nav.client
-            flags = {int(f, 16) for f in client.flags(0, self._lastHideFlag).get("set", [])}
-            saveBlock = int.from_bytes(client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
-            raw = client.peek(saveBlock + rommaps.VARS_AT, 0x200)
-            self._syncMap(flags, {0x4000 + i: v for i, v in enumerate(struct.unpack("<256H", raw))}, saveBlock)
-        except (MGBAError, ConnectionError, ValueError, struct.error):
-            pass  # unread flags or vars: keep the last view, as the planner did before
-
     def _syncMap(self, flags: set, save: dict, saveBlock: int):
         """Keep _save and the planner's grids in step with the game's flags, vars and live map."""
         self._save = flags, save
@@ -899,25 +848,15 @@ class PlayerAI:
             pass  # unread live map: keep the last view, as the planner did before
 
     def observe(self) -> Observation:
-        """One snapshot (new) or the legacy reads, then every sensor and the report's blocks."""
+        """One snapshot, then every sensor and the report's blocks."""
         self.watcher.observing()
-        snapshot = None
-        if self.cfg.gameBackend == "new":
-            snapshot = game.read(self.client, rom=self.maps.rom)
-            saveBlock = int.from_bytes(self.client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
-            # once a turn, before places: hide flags change by script (a pickup, an event), not mid-walk
-            self._syncMap({flag for flag in snapshot.flags if flag <= self._lastHideFlag}, dict(snapshot.vars),
-                          saveBlock)
-            state = game.state_view(snapshot)
-            screen = game.screen_view(snapshot)
-        else:
-            self._syncLegacyMap()
-            state = self.client.game_state()
-            screen = {}
-            try:
-                screen = self.client.screen()
-            except MGBAError:
-                pass   # SCREEN needs a GBA game loaded; not worth failing a turn over
+        snapshot = game.read(self.client, rom=self.maps.rom)
+        saveBlock = int.from_bytes(self.client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
+        # once a turn, before places: hide flags change by script (a pickup, an event), not mid-walk
+        self._syncMap({flag for flag in snapshot.flags if flag <= self._lastHideFlag}, dict(snapshot.vars),
+                      saveBlock)
+        state = game.state_view(snapshot)
+        screen = game.screen_view(snapshot)
         self._snapshot = snapshot
         self.client.screenshot(str(self.cfg.screenshotPath))
 
@@ -1144,10 +1083,8 @@ class PlayerAI:
     # ---- what is on screen ------------------------------------------------
 
     def _callback2(self) -> str:
-        """What the screen shows now: a fresh snapshot in new mode, else SCREEN."""
-        if self.cfg.gameBackend == "new":
-            return game.read(self.client, rom=self.maps.rom).screen.callback2
-        return self.client.screen().get("callback2") or ""
+        """What the screen shows now, from a fresh snapshot."""
+        return game.read(self.client, rom=self.maps.rom).screen.callback2
 
     def _menuScreen(self, screen: dict, state: dict, inBattle: bool, naming: bool) -> str:
         """callback2 of a full screen over the map, "" on the map, in a battle or before the map.
@@ -1922,7 +1859,7 @@ class PlayerAI:
         if obs.doubleField:
             self._fillDouble(obs, state)
             return
-        snap = Snapshot.capture(cast(MGBAClient, _CachedState(state)))
+        snap = Snapshot.fromState(state)
         obs.battleReport = _captureText(print_matchup, self.battle, snap)
         you, foe = snap.you, snap.foe
         if you is None or foe is None:
@@ -2150,8 +2087,6 @@ class PlayerAI:
         self.actions.turn = self.turn
         obs = self.observe()
         self.actions.observation = obs
-        if self.cfg.gameBackend == "shadow":
-            self._shadowLog()
 
         report = obs.render(self.cfg, self.history)
         self.lastReport = report
@@ -2260,16 +2195,6 @@ class PlayerAI:
         match = re.search(r"^[\s>*\-]*think\s*[:\-]\s*(.+)$", reply or "",
                           re.IGNORECASE | re.MULTILINE)
         return match.group(1).strip().strip("*") if match else ""
-
-    def _shadowLog(self):
-        """One parity line a turn: the new snapshot beside the legacy reads, and every section they disagree on.
-
-        Shadow never fails a turn. A failed read prints why and writes no line."""
-        try:
-            snapshot, legacy = game.read_with_legacy(self.client, rom=self.maps.rom)
-            game.write_parity(self.cfg.logPath, game.parity_record(self.turn, snapshot, legacy))
-        except (MGBAError, OSError, ValueError, struct.error) as exc:
-            print(f"parity: no line this turn ({exc})")
 
     def _log(self, obs, report, reply, entry):
         if not self.cfg.logPath:
@@ -2491,7 +2416,6 @@ def buildConfig(args) -> Config:
     cfg.memoriesPath = Path(args.memories).resolve()
     cfg.useObjectives = not args.no_objectives
     cfg.think = args.think or False
-    cfg.gameBackend = getattr(args, "game_backend", Config.gameBackend)
     if args.think:
         cfg.numPredict = max(cfg.numPredict, 1024)   # room to think AND answer
     if getattr(args, "num_predict", None):

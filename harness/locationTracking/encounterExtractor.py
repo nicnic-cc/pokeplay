@@ -4,7 +4,7 @@ Wild-encounter extractor for Pokemon FireRed / LeafGreen ROMs.
 Reads the game's wild-encounter tables straight from the ROM, keyed by
 (map_bank, map_number).  It walks gWildMonHeaders, decoding the land / water /
 rock-smash / fishing mon lists per map, and decodes species names from the ROM
-name table (same scheme as mGBA/mgba_server.lua).
+name table (same scheme as GEN3_DECODE in mgba_client.py).
 
 IMPORTANT: WILD_HEADERS_ADDR below is version-specific and should be VERIFIED
 against your ROM (values here are the commonly-published ones).  The walker
@@ -20,7 +20,7 @@ import json
 import struct
 import sys
 
-# ── Gen 3 character decode (matches mgba_server.lua GEN3_CHARS) ───────────────
+# ── Gen 3 character decode (matches GEN3_DECODE in mgba_client.py) ───────────────
 _GEN3 = {0x00: " "}
 for _i in range(26):
     _GEN3[0xBB + _i] = chr(65 + _i)   # A-Z

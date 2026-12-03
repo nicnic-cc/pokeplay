@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import dialog
+import game
 import menus
 
 HERE = Path(__file__).resolve().parent
@@ -88,7 +89,7 @@ def ramBox(client, callback2, inBattle: bool) -> str | None:
 
 
 # The party menu in battle lists the party in battle order, the one out first,
-# while GAME_STATE's party keeps the save's order. gBattlePartyCurrentOrder
+# while the state dict's party keeps the save's order. gBattlePartyCurrentOrder
 # holds that order: 3 bytes, one party index per nibble, high nibble first
 # (01 23 45 at the start of a battle, 10 23 45 after slot 1 and 2 swap).
 BATTLE_PARTY_ORDER = 0x0203B0DC
@@ -96,7 +97,7 @@ BATTLE_PARTY_ORDER = 0x0203B0DC
 # brought up to date when the party menu opens (it still read 10 23 45 with slot 0 out, before the menu).
 BATTLER_PARTY_INDEX = 0x02023BCE
 # gBattleMons[0].status2, the player's battler: confusion and infatuation, which
-# GAME_STATE's status leaves out (pokefirered include/constants/battle.h).
+# the state dict's status leaves out (pokefirered include/constants/battle.h).
 BATTLER_STATUS2 = 0x02023BE4 + 0x50
 STATUS2_CONFUSION, STATUS2_INFATUATION = 0x7, 0xF0000
 # gStatuses3, u32 per battler (a single's foe is battler 1): Leech Seed is a volatile status kept here, not in the party's status byte.
@@ -236,7 +237,7 @@ def fieldSlots(client, state: dict) -> set:
 
 
 def fieldOrderParty(client, state: dict, menu: str | None):
-    """Put GAME_STATE's party back in the save's order: the party menu and its summary screen hold
+    """Put the state dict's party back in the save's order: the party menu and its summary screen hold
     it in battle order while they are open (pokefirered UpdatePartyToBattleOrder)."""
     party = state.get("party")
     if menu not in ("party menu", "summary screen") or not party:
@@ -374,7 +375,7 @@ def battleChoice(client) -> dict:
     The page outlives its answer: the party menu that YES opens is drawn over the same question."""
     # A learn-move YES/NO sits between screens, where battleMenu is None. Only a
     # named menu (bag, party, summary) covers the question.
-    if battleMenu(client.screen().get("callback2")):
+    if battleMenu(game.screen(client).get("callback2")):
         return {"open": False, "choice": None}
     _, shown = battlePages(client)
     if shown is None or not yesNoWaiting(client) or client.peek(dialog.PRINTER_IDLE, 1)[0]:
@@ -389,7 +390,7 @@ def battleChoice(client) -> dict:
 #
 # Leaf Green has exactly these three. TMs and berries look like pockets in other
 # games but here they live in the TM Case and the Berry Pouch, which are
-# themselves key items - GAME_STATE reports them separately for that reason, and
+# themselves key items - state dict reports them separately for that reason, and
 # neither is reachable from this row.
 #
 # That row is the menu the model cannot play. A cursor on a 240x160 screenshot
@@ -397,7 +398,7 @@ def battleChoice(client) -> dict:
 # aftermath, and a model that cannot see which pocket it is in oscillates
 # between two of them indefinitely - the exact failure the move cursor above
 # would have had if `use` made it press the directions itself. The fix is the
-# same one: the harness knows the pocket and the row from GAME_STATE, so it
+# same one: the harness knows the pocket and the row from state dict, so it
 # counts the taps and the model names the item (`bag poke ball`).
 BAG_POCKETS = (("items", "ITEMS"),
                ("key_items", "KEY ITEMS"),
@@ -405,7 +406,7 @@ BAG_POCKETS = (("items", "ITEMS"),
 
 # What a medicine does, from the ROM's item effect table (pokefirered
 # gItemEffectTable, src/data/pokemon/item_effects.h): one pointer per item from
-# POTION on, each to bytes whose bits say what it heals. GAME_STATE's
+# POTION on, each to bytes whose bits say what it heals. the state dict's
 # battle_usage says only "on a Pokemon", the same for a POTION and a REVIVE.
 # The data opens with POTION, ANTIDOTE and BURN HEAL, whose bytes occur once in
 # the ROM (POTION's alone occur 11 times), so they find it in every revision.
@@ -415,7 +416,7 @@ ITEM_EFFECT_COUNT = 163                    # POTION .. ENIGMA BERRY
 ITEM_EFFECT_SEARCH = (0x08240000, 0x20000)
 POTION_EFFECT = bytes([0, 0, 0, 0, 0x04, 0, 20])
 EFFECT_DATA_START = POTION_EFFECT + bytes([0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0x08, 0, 0])
-# The bits bag can judge from GAME_STATE, as PokemonUseItemEffects (pokemon.c)
+# The bits bag can judge from state dict, as PokemonUseItemEffects (pokemon.c)
 # reads them: byte 3 cures a status, byte 4 heals HP, and with REVIVE only from
 # 0 HP. Byte 5's friendship bits change nothing unless another effect landed.
 EFFECT_CURES = {0x20: "asleep", 0x10: "poisoned", 0x08: "burned",

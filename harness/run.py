@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import game
 import milestones
 import notes as notebook
 import offmap
@@ -107,9 +108,6 @@ def parseArgs(argv=None):
     p.add_argument("--think", choices=("low", "medium", "high"), help="let a thinking model reason, at this effort")
     p.add_argument("--num-predict", type=int, help="tokens per reply, thinking included")
     p.add_argument("--no-image", action="store_true", help="send the report without the screenshot")
-    p.add_argument("--game-backend", choices=("legacy", "new", "shadow"),
-                   default=os.environ.get("GAME_BACKEND", "legacy"),
-                   help="legacy decodes in Lua, shadow logs legacy vs Python each turn, new decodes in Python")
     args = p.parse_args(argv)
     # The rest of what player_ai.buildConfig reads, at upstream's defaults.
     C = player_ai.Config
@@ -363,7 +361,7 @@ class Runner(player_ai.Watcher):
         if not p.cfg.useObjectives or not len(p.book):
             return True
         try:
-            state = p.client.game_state()
+            state = game.state(p.client, rom=p.maps.rom)
             p.book.sync(state, p.memory, turn=p.turn, trainerReady=lambda tid: p._ready(state, tid),
                         setFlags=lambda: readSetFlags(p.client), setVars=lambda: readVars(p.client),
                         dexCaught=p.dexCaught)

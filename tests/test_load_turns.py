@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, "/app")
 sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
+import game
 import player_ai
 from run import Runner
 from test_screens import load
@@ -25,7 +26,7 @@ def ai(tmp_path):
 
 
 def remember(ai, objective: str, started: int):
-    ai.memory.data.update(trainer_id=ai.client.game_state()["player"]["trainer_id"], objective_index=0,
+    ai.memory.data.update(trainer_id=game.state(ai.client, rom=ai.maps.rom)["player"]["trainer_id"], objective_index=0,
                           objective_id=objective, objective_started_turn=started)
     ai.memory.save()
     ai.turn = 600

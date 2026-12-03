@@ -10,6 +10,7 @@ import struct
 import time
 from collections.abc import Sequence
 
+import game
 import naming_screen
 from mgba_client import gen3_decode
 from rommaps import RomReader
@@ -78,7 +79,7 @@ def throughScurry(actions, button: str) -> dict | None:
         state = scurryState(client)
         if state is None:
             # CB2_WhiteOut: black before the warp (a battle's or field poison's); the task starts ~0.1 s after it
-            black = black or client.screen().get("callback2") == WHITEOUT_CB2
+            black = black or game.screen(client).get("callback2") == WHITEOUT_CB2
             if not black or mark is not None:
                 return mark
         elif state == SCURRY_SETUP:

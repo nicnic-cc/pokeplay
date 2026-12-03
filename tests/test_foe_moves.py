@@ -11,6 +11,7 @@ from one_turn import loadState, newPlayer, play
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "harness/battle"))
+import game
 from damage_calc import GameData
 from matchup import ELITE_CHAIN, Combatant, Roster, assess, assessChain, bestAttack, openerNow, projectToLevel
 
@@ -20,7 +21,7 @@ AWAKENING = ("AWAKENING", 0x20, 5)
 def _lorelei():
     ai = newPlayer()
     loadState(ai, "safari_center_koga")
-    party = ai.client.game_state()["party"]
+    party = game.state(ai.client, rom=ai.maps.rom)["party"]
     lead = [projectToLevel(party[0], 90)] + party[1:]
     return ai, lead, Roster.load(), GameData.load()
 
@@ -61,7 +62,7 @@ def test_the_elite_four_chain_gives_a_verdict_and_a_line_per_fight():
 def test_the_run_line_reads_only_members_the_player_has_met():
     """The 2026-11-15 line named Agatha's Gengar before she was met: the run stops before the first unmet member."""
     ai, lead, roster, _ = _lorelei()
-    state = {**ai.client.game_state(), "party": lead}
+    state = {**game.state(ai.client, rom=ai.maps.rom), "party": lead}
     met = set()
     ai.actions._metTrainers = lambda: met
 
@@ -93,7 +94,7 @@ def test_the_pick_plays_the_opener_plan_and_drops_an_opener_tried_twice():
     roll, so each step checks the pick against what the game says happened."""
     ai = newPlayer()
     loadState(ai, "agatha_battle")
-    battle = ai.client.game_state()["battle"]
+    battle = game.state(ai.client, rom=ai.maps.rom)["battle"]
     for youHp, foeHp, first in [(None, None, "SLEEP POWDER"), (10, None, None), (None, 1, None)]:
         # live: a Venusaur on 10 HP was told to sleep a foe one RAZOR LEAF from fainting, and fainted
         you, foe = dict(battle["player_active"]), dict(battle["enemy_active"])
@@ -107,7 +108,7 @@ def test_the_pick_plays_the_opener_plan_and_drops_an_opener_tried_twice():
     assert pick() == "SLEEP POWDER"
     for _ in range(2):
         play(ai, ["use", "sleep", "powder"])
-        if ai.client.game_state()["battle"]["enemy_active"].get("status") == "SLP":
+        if game.state(ai.client, rom=ai.maps.rom)["battle"]["enemy_active"].get("status") == "SLP":
             break
     assert pick() == "LEECH SEED"  # asleep, or two tries spent
     for _ in range(2):

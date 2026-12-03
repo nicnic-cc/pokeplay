@@ -36,10 +36,12 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-for _p in (HERE, HERE.parent / "mGBA"):
+for _p in (HERE, HERE.parent, HERE.parent / "mGBA"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+import game
+import rommaps
 from damage_calc import (
     Context,
     DamageResult,
@@ -151,7 +153,12 @@ class Snapshot:
 
     @classmethod
     def capture(cls, client: MGBAClient) -> Snapshot:
-        raw = client.game_state()
+        maps = rommaps.load()
+        return cls.fromState(game.state(client, rom=maps.rom if maps is not None else b""))
+
+    @classmethod
+    def fromState(cls, raw: dict) -> Snapshot:
+        """A snapshot of a state dict already read, for a caller that took one this turn."""
         snap = cls(raw=raw, in_battle=bool(raw.get("in_battle")), taken_at=time.time())
         if not snap.in_battle:
             return snap

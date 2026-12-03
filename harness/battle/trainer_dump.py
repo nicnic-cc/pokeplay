@@ -23,7 +23,7 @@ from trainerExtractor import ROM_BASE, TRAINER_SIZE, TrainerRom, _decode
 
 TRAINER_FILE = HERE / "trainers.json"
 
-# LeafGreen (U) v1.1, as in rom_dump.py and mgba_server.lua. RomTables refuses another ROM.
+# LeafGreen (U) v1.1, as in rom_dump.py and addresses.py. RomTables refuses another ROM.
 SPECIES_NAMES = 0x08245F2C        # 11 bytes each
 MOVE_NAMES = 0x082470E0           # 13 bytes each
 BATTLE_MOVES = 0x08250C50         # 12 bytes each, pp at +4
@@ -46,7 +46,7 @@ NATURES = (
     (0, 0, 0, 0, 0),
 )
 
-# The ROM spells these as one word. The live reader (mgba_server.lua) and the calculator use two.
+# The ROM spells these as one word. The live reader (game.py) and the calculator use two.
 ABILITY_SPELLING = {"Compoundeyes": "Compound Eyes", "Lightningrod": "Lightning Rod"}
 
 FEMALE = 0x80      # top bit of a trainer's encounterMusic_gender
@@ -138,7 +138,7 @@ class RomTables:
         return self.trainers.trainersAddr + TRAINER_SIZE * trainerId
 
     def party(self, trainerId: int) -> list:
-        """The trainer's team as GAME_STATE-shaped Pokemon dicts."""
+        """The trainer's team as state-dict-shaped Pokemon dicts."""
         t, at = self.trainers, self._trainerAt(trainerId)
         flags = t.u8(at)
         size = 8 if flags in (0, HAS_ITEM) else 16

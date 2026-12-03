@@ -1,5 +1,4 @@
-"""READ batches ranges into one frame cut, and PARITY returns that blob with the legacy GAME_STATE
-from the same frame.
+"""READ batches ranges into one frame cut, and refuses malformed or oversized requests.
 
 Runs against a test box's emulator: deploy/test-box.sh run tests/test_read_protocol.py
 """
@@ -66,9 +65,3 @@ def test_read_rejects_more_than_the_cap(client):
 def test_read_rejects_a_long_request(client):
     with pytest.raises(MGBAError):
         client.read(["02000000:1"] * 200)  # over 1 KiB of spec line
-
-
-def test_parity_returns_the_blob_and_the_state(client):
-    blob, state = client.parity(["02000000:40"])
-    assert blob == client.peek(0x02000000, 0x40)
-    assert state["game"]

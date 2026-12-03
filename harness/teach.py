@@ -5,6 +5,7 @@ import functools
 import struct
 
 import evolve
+import game
 import gametime
 import tiles
 from move_learn import SUMMARY_CALLBACK, score
@@ -157,7 +158,7 @@ def block(book, state: dict, seen: dict, owned, reach) -> str:
 def run(actions, book, item: int, slot: int, forget: int | None) -> str:
     """Teach the TM or HM item to party slot (forgetting move slot forget, for a full one), from the map: START,
     BAG, KEY ITEMS, TM CASE, the item's USE, the party member. Back on the map after. Raises TeachError."""
-    client, state = actions.client, actions.client.game_state()
+    client, state = actions.client, game.state(actions.client, rom=_rom())
     bag = state.get("bag") or {}
     keys = [i.get("name") for i in bag.get("key_items") or []]
     if "TM CASE" not in keys:
@@ -189,7 +190,7 @@ def run(actions, book, item: int, slot: int, forget: int | None) -> str:
         raise TeachError(f"could not get the TM CASE's cursor onto {move}; nothing was taught")
     actions._menuTap("A")
     # "HM01 CUT is selected." names the move: a last check before a TM is spent
-    said = " ".join(str(client.screen().get("dialog_text") or "").split())
+    said = " ".join(str(game.screen(client).get("dialog_text") or "").split())
     if move.upper() not in said.upper() or not _pickLine(actions, "USE"):
         _close(actions)
         raise TeachError(f"the TM CASE's cursor did not land on {move}; nothing was taught")
@@ -224,7 +225,7 @@ def _await(actions, cb2: str) -> bool:
 
 def _waitScreen(actions, done) -> bool:
     expired = gametime.deadline(actions.client, SCREEN_WAIT)
-    while not done(actions.client.screen().get("callback2")):
+    while not done(game.screen(actions.client).get("callback2")):
         if expired():
             return False
         gametime.sleep(actions.client, 0.1)
@@ -278,7 +279,7 @@ def _aUntil(actions, cb2: str) -> bool:
     land on the screen coming up (an A on the move list picks a move)."""
     expired = gametime.deadline(actions.client, MESSAGES)
     while not expired():
-        if actions.client.screen().get("callback2") == cb2:
+        if game.screen(actions.client).get("callback2") == cb2:
             actions._gameSleep(FADE)
             return True
         mark = actions._inputMark()
@@ -291,13 +292,13 @@ def _aUntil(actions, cb2: str) -> bool:
 def _close(actions):
     """Back to the map from wherever the teach stopped. B on the move list asks "Stop trying to teach?": YES. The
     bag closes back to the START menu, which fades in after callback2 is back on the map."""
-    if actions.client.screen().get("callback2") == SUMMARY_CALLBACK:
+    if game.screen(actions.client).get("callback2") == SUMMARY_CALLBACK:
         actions._menuTap("B")
         _aUntil(actions, TM_CASE)
     for _ in range(CLOSE):
-        if actions.client.screen().get("callback2") not in (BAG, TM_CASE, PARTY):
+        if game.screen(actions.client).get("callback2") not in (BAG, TM_CASE, PARTY):
             break
-        was = actions.client.screen().get("callback2")
+        was = game.screen(actions.client).get("callback2")
         actions._menuTap("B")
         _waitScreen(actions, lambda now, was=was: now != was)
     if _menuWith(actions, "BAG") is None:

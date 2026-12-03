@@ -15,6 +15,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/mGBA")]
+import game
 import gametime
 import player_ai
 import rommaps
@@ -201,7 +202,7 @@ def test_theOpenedDoorIsOpen(ai):
     """After both switches (flag 0x264, set in this state), Lt. Surge is a place to walk to, goto plans to him
     from the gym and from the city, the screen is drawn on the door, and the beam beside the gap is still solid."""
     load(ai, "vermilion_gym_open")
-    assert ai.client.flags(BOTH_SWITCHES, BOTH_SWITCHES)["set"] == [hex(BOTH_SWITCHES)]
+    assert BOTH_SWITCHES in game.flags(ai.client)
     surge = _surge(ai)
     assert surge["found"], surge
     assert _fromCity(ai, surge)["found"]
@@ -213,7 +214,7 @@ def test_theOpenedDoorIsOpen(ai):
 def test_theShutDoorIsShut(ai):
     """Before the switches (flag 0x264 clear in this state) the beam is a wall from the gym and from the city."""
     load(ai, "vermilion_city_gym")
-    assert ai.client.flags(BOTH_SWITCHES, BOTH_SWITCHES)["set"] == []
+    assert BOTH_SWITCHES not in game.flags(ai.client)
     surge = _surge(ai)
     assert not surge["found"]
     assert not _fromCity(ai, surge)["found"]
@@ -225,7 +226,7 @@ def test_theLiveMapWinsOnTheCurrentMap(ai):
     """A tile changed in RAM on the player's map, with no flag behind it, reaches the screen and the planner next turn."""
     load(ai, "vermilion_city_gym")
     ai.observe()
-    pos = ai.client.position()
+    pos = vars(game.position(ai.client))
     ram = (*GYM, pos["x"], pos["y"])
     way = next(w for w in ("Up", "Down", "Left", "Right") if tiles.blockedBy(ram, w) is None)
     x, y = pos["x"] + tiles.STEP[way][0], pos["y"] + tiles.STEP[way][1]

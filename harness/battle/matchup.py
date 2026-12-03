@@ -32,7 +32,7 @@ Four fights in a row with no heal between, and rates RISKY at best a run with
 a foe that only one member beats one-on-one. Callers that pass no items and no
 move book get the plain calculator.
 
-Enemy teams live in trainers.json, in exactly the shape GAME_STATE reports a
+Enemy teams live in trainers.json, in exactly the shape state dict reports a
 Pokemon - so recording a new one is a copy, not a transcription:
 
     python battle/matchup.py capture brock --name "Leader BROCK"
@@ -68,7 +68,7 @@ from dataclasses import field as dc_field
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-for _p in (HERE, HERE.parent / "mGBA"):
+for _p in (HERE, HERE.parent, HERE.parent / "mGBA"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
@@ -483,7 +483,7 @@ def assess(data: GameData, party: list, team: list,
            healed: bool = True, heals=(), book=None, cures=(), foeItems=(), alone: bool = False) -> dict:
     """Verdict on a party against an enemy team.
 
-    `party` and `team` are lists of GAME_STATE-shaped Pokemon dicts. `healed`
+    `party` and `team` are lists of state dict-shaped Pokemon dicts. `healed`
     assumes a Pokemon Center visit first, which is the right assumption for
     "should I go and fight this" - the answer shouldn't flip because you're
     two potions down right now. `heals` (name, HP healed, count) and `book` (a
@@ -839,7 +839,7 @@ def wayText(way: dict) -> str:
 
 @dataclass
 class Roster:
-    """trainers.json: known enemy teams, in GAME_STATE shape."""
+    """trainers.json: known enemy teams, in state dict shape."""
 
     path: Path = TRAINER_FILE
     data: dict = dc_field(default_factory=dict)
@@ -1004,9 +1004,12 @@ def describe(report: dict, trainerName: str = "", levels=None, ways=None) -> str
 
 
 def _liveState(host: str, port: int):
+    import game
+    import rommaps
     from mgba_client import MGBAClient
     with MGBAClient(host=host, port=port) as client:
-        return client.game_state()
+        maps = rommaps.load()
+        return game.state(client, rom=maps.rom if maps is not None else b"")
 
 
 def _starterOf(party: list) -> str:

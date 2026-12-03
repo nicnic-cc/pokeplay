@@ -56,10 +56,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-for _p in (HERE, HERE.parent / "mGBA"):
+for _p in (HERE, HERE.parent, HERE.parent / "mGBA"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+import game
+import rommaps
 from mgba_client import MGBAClient, MGBAError, gen3_decode_text
 
 # --------------------------------------------------------------------------
@@ -329,6 +331,11 @@ def battleText(client: MGBAClient) -> str:
         raw = client.peek(BATTLE_TEXT, BATTLE_TEXT_LEN)
     except (MGBAError, ValueError):
         return ""
+    return battleTextAt(raw)
+
+
+def battleTextAt(raw: bytes) -> str:
+    """The battle text in a buffer the caller already read."""
     return " ".join(gen3_decode_text(raw).split())
 
 
@@ -337,9 +344,15 @@ def battlePages(client: MGBAClient) -> tuple[list[str], int | None]:
     No pages while the buffer holds the healthbox or the move menu: no message."""
     try:
         raw = client.peek(BATTLE_TEXT, BATTLE_TEXT_LEN)
-        at = int.from_bytes(client.peek(TEXT_PRINTER_CHAR, 4), "little") - BATTLE_TEXT
+        at = int.from_bytes(client.peek(TEXT_PRINTER_CHAR, 4), "little")
     except (MGBAError, ValueError):
         return [], None
+    return battlePagesAt(raw, at)
+
+
+def battlePagesAt(raw: bytes, printerAt: int) -> tuple[list[str], int | None]:
+    """battlePages from a buffer and printer pointer the caller already read."""
+    at = printerAt - BATTLE_TEXT
     end = raw.find(TEXT_END)
     end = len(raw) if end < 0 else end
     body = raw[:end].rstrip(bytes([PAGE_BREAK]))
@@ -671,10 +684,11 @@ def main() -> int:
     book = MoveBook.load()
     with MGBAClient() as client:
         try:
-            screen = client.screen()
+            screen = game.screen(client)
         except MGBAError:
             screen = {}
-        state = client.game_state()
+        maps = rommaps.load()
+        state = game.state(client, rom=maps.rom if maps is not None else b"")
         pending = pendingLearn(book, client, screen, state)
         if pending is None:
             moveId = int.from_bytes(client.peek(MOVE_TO_LEARN, 2), "little")

@@ -9,7 +9,7 @@ class LocationTracker:
     """
     Tracks the player's location in Pokemon Leaf Green from game RAM.
 
-    The map comes from GAME_STATE's map_bank/map_number, looked up in the ROM's
+    The map comes from the state dict's map_bank/map_number, looked up in the ROM's
     map list (rommaps.py), and the tile is RAM x, y.
     """
 
@@ -59,7 +59,7 @@ class LocationTracker:
 
     @staticmethod
     def _bankNumFromState(gameState):
-        """Extract (bank, number) from a GAME_STATE dict, or None."""
+        """Extract (bank, number) from a state dict, or None."""
         if not gameState:
             return None
         player = gameState.get('player', gameState)

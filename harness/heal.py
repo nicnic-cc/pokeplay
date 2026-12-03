@@ -25,7 +25,7 @@ HEAL_BENCH_HP_FRACTION = 0.25
 class PPWatcher:
     """The highest PP ever seen for each move, which is the only maximum we get.
 
-    GAME_STATE reports a move's current PP and its PP Up bonus, but never its
+    state dict reports a move's current PP and its PP Up bonus, but never its
     maximum - that lives in a ROM table the emulator script doesn't read. The
     high-water mark is a lower bound on the real maximum, and an exact one from
     the first Pokemon Center visit onward, since a nurse fills every move.

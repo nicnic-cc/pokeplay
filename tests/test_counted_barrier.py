@@ -15,6 +15,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/mGBA")]
+import game
 import gametime
 import offmap
 import rommaps
@@ -58,7 +59,7 @@ def _flagsAndVars(name: str) -> tuple[set, dict]:
     assert stateCommand(f"LOAD test_{name}") == "OK"
     with MGBAClient() as client:
         gametime.sleep(client, 0.5)
-        flags = {int(f, 16) for f in client.flags(0, 0x8FF).get("set", [])}
+        flags = set(game.flags(client))
         saveBlock = int.from_bytes(client.peek(offmap.SAVE_BLOCK1_PTR, 4), "little")
         raw = client.peek(saveBlock + rommaps.VARS_AT, 0x200)
     return flags, {0x4000 + i: v for i, v in enumerate(struct.unpack("<256H", raw))}

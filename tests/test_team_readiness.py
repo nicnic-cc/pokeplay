@@ -14,6 +14,7 @@ from one_turn import loadState, newPlayer
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "harness/battle"))
+import game
 from damage_calc import GameData
 from matchup import (
     ELITE_CHAIN,
@@ -34,7 +35,7 @@ from matchup import (
 def _cerulean():
     ai = newPlayer()
     loadState(ai, "cerulean_two_badges")
-    venusaur, zubat, sandshrew = ai.client.game_state()["party"]
+    venusaur, zubat, sandshrew = game.state(ai.client, rom=ai.maps.rom)["party"]
     return ai, venusaur, zubat, sandshrew, Roster.load(), GameData.load()
 
 
@@ -65,7 +66,7 @@ def test_levels_needed_names_a_member_for_a_fight_and_for_the_elite_four_run():
     assert found is not None and found[0] == 2 and 1 <= found[1] <= MAX_LEVEL_SEARCH, found
 
     loadState(ai, "safari_center_koga")
-    state = ai.client.game_state()
+    state = game.state(ai.client, rom=ai.maps.rom)
     lead = [projectToLevel(state["party"][0], 90)] + state["party"][1:]
     ai.actions._metTrainers = lambda: set(ELITE_CHAIN)
     line = ai._chainLine({**state, "party": lead}, "lorelei")
@@ -86,7 +87,7 @@ def test_a_run_with_a_foe_only_the_lead_beats_is_risky_and_names_whom_to_train_f
     no second answer. Raising NIDORINA backs the most, more than raising NIDORINO by the most levels searched."""
     ai = newPlayer()
     loadState(ai, "safari_center_koga")
-    state = ai.client.game_state()
+    state = game.state(ai.client, rom=ai.maps.rom)
     party = state["party"]
     roster, data, run, heal = Roster.load(), GameData.load(), ("lorelei", "bruno"), ai.actions.healAmounts()
     # the bag and the foes' items as the line reads them

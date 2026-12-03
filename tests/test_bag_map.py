@@ -6,6 +6,7 @@ POTION or an ETHER. A stone, live on tests/states/route13_moon_stones (the run's
 STONEs, NIBBLE the Nidorino in slot 4, NIDORINA in slot 5): deploy/test-box.sh run tests/test_bag_map.py
 """
 
+import game
 import menus
 import pytest
 from battle_ram import FIELD_SCREENS
@@ -31,11 +32,11 @@ def _bag(ai, *words: str) -> str:
 
 
 def _count(ai, name: str) -> int:
-    return sum(int(e["quantity"]) for e in ai.client.game_state()["bag"]["items"] if e["name"] == name)
+    return sum(int(e["quantity"]) for e in game.state(ai.client, rom=ai.maps.rom)["bag"]["items"] if e["name"] == name)
 
 
 def _onMap(ai) -> bool:
-    return ai.client.screen().get("callback2") in FIELD_SCREENS and menus.read(ai.client) is None
+    return game.screen(ai.client).get("callback2") in FIELD_SCREENS and menus.read(ai.client) is None
 
 
 def test_a_potion_on_the_map_heals_and_leaves_the_player_on_the_map():
@@ -44,7 +45,7 @@ def test_a_potion_on_the_map_heals_and_leaves_the_player_on_the_map():
     _give(ai, POTION)
     assert "BAG: POTION x1" in report(ai)
     result = _bag(ai, "potion")
-    assert ai.client.game_state()["party"][0]["hp"] == 116 and "HP 107/116 -> 116/116" in result, result
+    assert game.state(ai.client, rom=ai.maps.rom)["party"][0]["hp"] == 116 and "HP 107/116 -> 116/116" in result, result
     assert _count(ai, "POTION") == 0 and _onMap(ai), result
 
 
@@ -53,7 +54,7 @@ def test_a_max_ether_on_the_map_fills_the_move_named_and_is_spent_once():
     loadState(ai, "route6_underground_loop")
     _give(ai, MAX_ETHER, 2)
     result = _bag(ai, "max", "ether", "razor", "leaf")
-    moves = {m["name"]: m["pp"] for m in ai.client.game_state()["party"][0]["moves"]}
+    moves = {m["name"]: m["pp"] for m in game.state(ai.client, rom=ai.maps.rom)["party"][0]["moves"]}
     assert moves == {"RAZOR LEAF": 25, "SLEEP POWDER": 15, "LEECH SEED": 10, "VINE WHIP": 10}, (result, moves)
     assert "RAZOR LEAF PP 7 -> 25" in result and _count(ai, "MAX ETHER") == 1 and _onMap(ai), result
 
@@ -84,5 +85,5 @@ def test_a_moon_stone_names_whom_it_evolves_waits_for_a_name_and_evolves_the_one
     result = _bag(ai, "moon", "stone")
     assert "say who gets MOON STONE" in result and taps == [], (result, taps)
     result = _bag(ai, "moon", "stone", "4")
-    assert ai.client.game_state()["party"][3]["species"] == "NIDOKING" and "evolved into NIDOKING" in result, result
+    assert game.state(ai.client, rom=ai.maps.rom)["party"][3]["species"] == "NIDOKING" and "evolved into NIDOKING" in result, result
     assert _count(ai, "MOON STONE") == 1 and _onMap(ai), result

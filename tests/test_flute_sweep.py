@@ -1,6 +1,8 @@
 """C-1: `bag yellow flute` on a confused Pokemon works (the game never removes a flute from the bag), so the result
 must not say "none was used" just because the count did not drop."""
 
+import game
+import rommaps
 from one_turn import gametime, loadState, newPlayer
 from player_ai import BATTLER_STATUS2, STATUS2_CONFUSION
 
@@ -17,7 +19,7 @@ def _giveFlute(ai):
     slot = YELLOW_FLUTE.to_bytes(2, "little") + (1 ^ key).to_bytes(2, "little")
     c.send(f"POKE|{sb1 + SB1_ITEMS:08X}|{slot.hex()}")
     c.send(f"POKE|{BATTLER_STATUS2:08X}|{STATUS2_CONFUSION.to_bytes(4, 'little').hex()}")
-    assert [e["name"] for e in c.game_state()["bag"]["items"]] == ["YELLOW FLUTE"]
+    assert [e["name"] for e in game.state(c, rom=rommaps.rom())["bag"]["items"]] == ["YELLOW FLUTE"]
 
 
 def _confused(ai) -> bool:

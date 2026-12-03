@@ -1,7 +1,7 @@
 """Decode the player, party, bag, flags, vars, battle, screen, dialog and objects from golden READ blobs, no emulator.
 
-Each is compared with what the legacy readers report for the same state: GAME_STATE, FLAGS, readVars, SCREEN,
-DIALOG and the object table.
+Each is compared with the views captured from the same cut: the state dict, set flags, vars, screen, dialog and
+the object table.
 Capture or refresh the blobs in a test box: docker exec -w /repo pp-test-1 python3 tests/capture_blobs.py
 Then: deploy/test-box.sh run tests/test_game_snapshot.py
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path[:0] = ["/app", "/app/mGBA", str(Path(__file__).parent)]
+sys.path[:0] = ["/app", "/app/mGBA", str(Path(__file__).parent), str(Path(__file__).parent.parent / "harness"), str(Path(__file__).parent.parent / "harness" / "mGBA")]
 import addresses
 import game
 
@@ -110,7 +110,7 @@ def battlerOf(battler: game.Battler) -> dict:
 
 
 def battleOf(battle: game.Battle) -> dict:
-    """The battle as the legacy GAME_STATE writes it, which leaves out every field that has no value."""
+    """The battle in the state dict's shape, which leaves out every field that has no value."""
     out = {}
     if battle.player_active is not None:
         out["player_active"] = battleMonOf(battle.player_active)
@@ -127,7 +127,7 @@ def battleOf(battle: game.Battle) -> dict:
 @pytest.mark.parametrize("state", STATES)
 def test_player_matches_the_legacy_state(state, rom):
     blob, legacy = captured(state)
-    snapshot = game.decode(blob, addresses, rom, legacy)
+    snapshot = game.decode(blob, addresses, rom)
     assert snapshot.rom == legacy["game"]
     assert fieldsOf(snapshot.player) == {name: legacy["player"][name] for name in PLAYER_FIELDS}
     assert snapshot.player.facing in (None, *game.FACING_NAMES.values())
@@ -137,7 +137,7 @@ def test_player_matches_the_legacy_state(state, rom):
 @pytest.mark.parametrize("state", STATES)
 def test_party_matches_the_legacy_state(state, rom):
     blob, legacy = captured(state)
-    snapshot = game.decode(blob, addresses, rom, legacy)
+    snapshot = game.decode(blob, addresses, rom)
     assert [monOf(mon) for mon in snapshot.party] == legacy["party"]
 
 
@@ -145,7 +145,7 @@ def test_party_matches_the_legacy_state(state, rom):
 @pytest.mark.parametrize("state", STATES)
 def test_bag_matches_the_legacy_state(state, rom):
     blob, legacy = captured(state)
-    snapshot = game.decode(blob, addresses, rom, legacy)
+    snapshot = game.decode(blob, addresses, rom)
     assert bagOf(snapshot.bag) == legacy["bag"]
 
 
@@ -153,7 +153,7 @@ def test_bag_matches_the_legacy_state(state, rom):
 @pytest.mark.parametrize("state", STATES)
 def test_flags_match_the_legacy_state(state, rom):
     blob, legacy = captured(state)
-    snapshot = game.decode(blob, addresses, rom, legacy)
+    snapshot = game.decode(blob, addresses, rom)
     assert snapshot.flags == frozenset(legacy["set_flags"])
     named = {name: any(flag in snapshot.flags for flag in ids) for name, ids in SHORT_FLAGS.items()}
     assert named == legacy["flags"]
@@ -163,7 +163,7 @@ def test_flags_match_the_legacy_state(state, rom):
 @pytest.mark.parametrize("state", STATES)
 def test_vars_match_the_legacy_state(state, rom):
     blob, legacy = captured(state)
-    snapshot = game.decode(blob, addresses, rom, legacy)
+    snapshot = game.decode(blob, addresses, rom)
     assert snapshot.vars == {int(i): value for i, value in legacy["vars"].items()}
 
 
@@ -171,7 +171,7 @@ def test_vars_match_the_legacy_state(state, rom):
 @pytest.mark.parametrize("state", STATES)
 def test_battle_matches_the_legacy_state(state, rom):
     blob, legacy = captured(state)
-    snapshot = game.decode(blob, addresses, rom, legacy)
+    snapshot = game.decode(blob, addresses, rom)
     if not legacy["in_battle"]:
         assert snapshot.battle is None
         return
@@ -185,7 +185,7 @@ def test_battle_matches_the_legacy_state(state, rom):
 @pytest.mark.parametrize("state", STATES)
 def test_screen_matches_the_legacy_state(state, rom):
     blob, legacy = captured(state)
-    snapshot = game.decode(blob, addresses, rom, legacy)
+    snapshot = game.decode(blob, addresses, rom)
     assert screenOf(snapshot.screen) == {name: legacy["screen"][name] for name in SCREEN_FIELDS}
     assert snapshot.screen.task_fingerprint == legacy["screen"]["task_fingerprint"]
 
@@ -194,7 +194,7 @@ def test_screen_matches_the_legacy_state(state, rom):
 @pytest.mark.parametrize("state", STATES)
 def test_dialog_matches_the_legacy_state(state, rom):
     blob, legacy = captured(state)
-    snapshot = game.decode(blob, addresses, rom, legacy)
+    snapshot = game.decode(blob, addresses, rom)
     old = legacy["dialog"]
     assert snapshot.dialog is not None
     assert snapshot.dialog.text == old["text"]
@@ -207,18 +207,17 @@ def test_dialog_matches_the_legacy_state(state, rom):
 @pytest.mark.parametrize("state", STATES)
 def test_objects_match_the_legacy_state(state, rom):
     blob, legacy = captured(state)
-    snapshot = game.decode(blob, addresses, rom, legacy)
+    snapshot = game.decode(blob, addresses, rom)
     expected = [{**o, "facing": None if o["facing"] == "?" else o["facing"]} for o in legacy["objects"]]
     assert objectsOf(snapshot.objects) == expected
 
 
 @pytest.mark.noemu
-def test_snapshot_specs_cover_every_migrated_section():
+def test_snapshot_specs_cover_every_section():
     assert {"player", "trainer", "money", "security_key", "flags", "vars", "objects", "gmain", "gtasks",
             "dialog_text", "party_count", "party", "bag", "enemy_party", "battle_mons", "battle_type_flags",
             "battler_party_indexes", "absent_battlers", "battle_input", "chosen_moves",
             "battle_struct"} <= addresses.SNAPSHOT_SPECS.keys()
-    assert {"player", "party", "bag", "flags", "vars", "battle", "screen", "objects"} <= game.MIGRATED
     lengths = [int(spec.rsplit(":", 1)[1], 16) for spec in addresses.SNAPSHOT_SPECS.values()]
     assert sum(lengths) <= 64 * 1024
     assert len(",".join(addresses.specs())) <= 1024

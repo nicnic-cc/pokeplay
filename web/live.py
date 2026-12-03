@@ -66,8 +66,8 @@ FAVICON = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
            b'<rect x="6" y="6" width="4" height="4" fill="#142d14"/></svg>')
 MAP_NAMES = json.loads((HARNESS / "mapnames.json").read_text())
 OBJECTIVES = HARNESS / "objectives.json"
-SAVEBLOCK2 = 0x0300500C  # gSaveBlock2Ptr, as in mgba_server.lua; play time is a u16 of hours then minutes and seconds at +0x0E
-STATE_SECONDS = 2  # GAME_STATE walks the party and the bag inside mGBA's frame: one read serves every open dashboard
+SAVEBLOCK2 = 0x0300500C  # gSaveBlock2Ptr, as in harness/addresses.py; play time is a u16 of hours then minutes and seconds at +0x0E
+STATE_SECONDS = 2  # one READ and decode serves every open dashboard
 TEST_SAVE = re.compile(r"^(test_|pretest$)")  # saves made by tests/ stay off the page's games list
 
 frame = b""
@@ -233,19 +233,16 @@ def dashState() -> dict:
         if time.monotonic() - stateCache[0] < STATE_SECONDS:
             return stateCache[1]
         with MGBAClient() as c:
-            state = dashStateFor(c, os.environ.get("GAME_BACKEND", "legacy"))
+            state = dashStateFor(c)
         stateCache = (time.monotonic(), state)
         return state
 
 
-def dashStateFor(c: MGBAClient, backend: str) -> dict:
-    """One /state body from the game now: the legacy readers, or one snapshot under GAME_BACKEND=new."""
-    if backend == "new":
-        maps = rommaps.load()
-        snap = game.read(c, rom=maps.rom if maps else b"")
-        s, pos = game.state_view(snap), {"facing": snap.player.facing}
-    else:
-        s, pos = c.game_state(), c.position()
+def dashStateFor(c: MGBAClient) -> dict:
+    """One /state body from the game now: one snapshot, the same decoder the runner uses."""
+    maps = rommaps.load()
+    snap = game.read(c, rom=maps.rom if maps else b"")
+    s, pos = game.state_view(snap), {"facing": snap.player.facing}
     sb2 = int.from_bytes(c.peek(SAVEBLOCK2, 4), "little")
     played = c.peek(sb2 + 0x0E, 4) if sb2 else b"\0\0\0\0"
     p = s.get("player", {})

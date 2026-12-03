@@ -15,6 +15,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "harness"), str(REPO / "harness/locationTracking"), str(REPO / "harness/battle")]
+import game
 import player_ai
 import rommaps
 from matchup import Roster
@@ -58,7 +59,7 @@ def test_the_rival_on_7f_is_judged_as_the_party_is_now_on_the_giovanni_objective
 
     ai = newPlayer()
     loadState(ai, "live_silph_now")  # Venusaur Lv69 with Solar Beam at 0 PP and Razor Leaf at 8
-    state = ai.client.game_state()
+    state = game.state(ai.client, rom=ai.maps.rom)
     ai.memory.data["starter"] = "bulbasaur"
     objective = next(o for o in ai.book.objectives if o.id == "beat-giovanni-silph")
     lines = ai._foeLines(state, objective)
