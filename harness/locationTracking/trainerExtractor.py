@@ -110,23 +110,30 @@ def _decode(data, start, maxLen=13):
 
 
 class TrainerRom:
-    def __init__(self, romPath):
-        with open(romPath, 'rb') as f:
-            self.data = f.read()
+    def __init__(self, data):
+        self.data = data
         self.gameCode = self.data[0xAC:0xB0].decode('ascii', 'replace')
         self.version = self.data[0xBC]
         known = KNOWN_ADDRS.get((self.gameCode, self.version), {})
 
-        self.trainersAddr = known.get("trainers")
-        if self.trainersAddr is None or self._trainerRun(self.trainersAddr) < 300:
-            self.trainersAddr = self._scanTrainers()
-        self.trainerCount = self._trainerRun(self.trainersAddr) + 1  # + dummy 0
+        trainersAddr = known.get("trainers")
+        if trainersAddr is None or self._trainerRun(trainersAddr) < 300:
+            trainersAddr = self._scanTrainers()
+        self.trainersAddr = trainersAddr
+        self.trainerCount = self._trainerRun(trainersAddr) + 1  # + dummy 0
 
-        self.mapGroupsAddr = known.get("mapGroups")
-        if self.mapGroupsAddr is None or not self._looksLikeMapGroups(self.mapGroupsAddr):
-            self.mapGroupsAddr = self._scanMapGroups()
+        mapGroupsAddr = known.get("mapGroups")
+        if mapGroupsAddr is None or not self._looksLikeMapGroups(mapGroupsAddr):
+            mapGroupsAddr = self._scanMapGroups()
+        self.mapGroupsAddr = mapGroupsAddr
 
         self.classNamesAddr = self._findClassNames()
+
+    @classmethod
+    def fromPath(cls, path):
+        """For the CLI only: the app shares one bytes object through rom.py."""
+        with open(path, 'rb') as f:
+            return cls(f.read())
 
     # ── raw reads ──────────────────────────────────────────────────────────
     def u8(self, addr):
@@ -377,7 +384,7 @@ def main():
         romPath = args[i + 1]
         del args[i:i + 2]
 
-    rom = TrainerRom(romPath or _defaultRom())
+    rom = TrainerRom.fromPath(romPath or _defaultRom())
     print(f"ROM {rom.gameCode} v{rom.version}  gTrainers=0x{rom.trainersAddr:08X} "
           f"({rom.trainerCount})  gMapGroups=0x{rom.mapGroupsAddr:08X}  "
           f"classNames={f'0x{rom.classNamesAddr:08X}' if rom.classNamesAddr else 'not found'}")

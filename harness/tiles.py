@@ -6,11 +6,12 @@ changes in play (setChanged, readLive) are laid over the ROM's.
 
 import functools
 import json
-import os
 import struct
 from pathlib import Path
 
 from npcs import SEEN_DOWN, SEEN_UP, SEEN_X  # what the screen shows
+
+from rom import bytes as romBytes
 
 MAP_GROUPS = 0x083526F8  # gMapGroups in LeafGreen U v1.1
 ROM_BASE = 0x08000000
@@ -109,28 +110,11 @@ def attrOf(rom: bytes, bank: int, number: int, metatile: int) -> int:
     return _u32(rom, secondary + 4 * (metatile - PRIMARY_METATILES))
 
 
-@functools.cache
 def _rom() -> bytes:
-    path = os.environ.get("ROM")
-    return open(path, "rb").read() if path else b""
+    return romBytes()
 
 
-def _romCache(f):
-    """functools.cache, keyed on the ROM's hash instead of its bytes. A caller holding its own copy of the ROM
-    (a second RomMaps reads the file again) has equal bytes in another object, and a cache keyed on bytes
-    compares all 16 MB on every hit. Python keeps a bytes object's hash once computed, so this costs nothing."""
-    cache = {}
-
-    @functools.wraps(f)
-    def cached(rom: bytes, *args):
-        key = (hash(rom), len(rom), *args)
-        if key not in cache:
-            cache[key] = f(rom, *args)
-        return cache[key]
-    return cached
-
-
-@_romCache
+@functools.cache
 def _blockList(rom: bytes, bank: int, number: int) -> list:
     width, height, _, blocks = struct.unpack_from("<iiII", rom, _u32(rom, _header(rom, bank, number)) - ROM_BASE)
     out = []
@@ -146,24 +130,24 @@ def _tilesets(rom: bytes, bank: int, number: int) -> tuple:
     return struct.unpack_from("<II", rom, _u32(rom, _header(rom, bank, number)) - ROM_BASE + 16)
 
 
-@_romCache
+@functools.cache
 def _attrTables(rom: bytes, bank: int, number: int) -> tuple:
     primary, secondary = _tilesets(rom, bank, number)
     return _u32(rom, primary + 20), _u32(rom, secondary + 20)
 
 
-@_romCache
+@functools.cache
 def _layout(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): (collision, behaviour) for x, y, collision, behaviour in romTiles(rom, bank, number)}
 
 
-@_romCache
+@functools.cache
 def romBlocks(rom: bytes, bank: int, number: int) -> dict:
     """(x, y) -> the ROM layout's block, as _romBlocks yields it."""
     return {(x, y): block for x, y, block, _ in _romBlocks(rom, bank, number)}
 
 
-@_romCache
+@functools.cache
 def _heights(rom: bytes, bank: int, number: int) -> dict:
     return {(x, y): block >> 12 for x, y, block, _ in _romBlocks(rom, bank, number)}
 
@@ -216,14 +200,14 @@ def layoutNow(rom: bytes, bank: int, number: int) -> dict:
     return _layoutWith(rom, bank, number, changed(bank, number))
 
 
-@_romCache
+@functools.cache
 def _layoutWith(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
     layout = _layout(rom, bank, number)
     return {**layout, **{tile: ((block >> 10) & 3, attrOf(rom, bank, number, block & 0x3FF) & 0x1FF)
                          for tile, block in changes if tile in layout}}
 
 
-@_romCache
+@functools.cache
 def _heightsWith(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
     heights = _heights(rom, bank, number)
     return {**heights, **{tile: block >> 12 for tile, block in changes if tile in heights}}
@@ -294,7 +278,7 @@ HIDDEN_ITEM = 7  # BgEvent.kind; 1-4 can only be read facing north, south, east,
 FACING = {0: None, 1: "Up", 2: "Down", 3: "Right", 4: "Left"}
 
 
-@_romCache
+@functools.cache
 def mapEvents(rom: bytes, bank: int, number: int) -> dict:
     """The map's events from its ROM header, in RAM tiles: warps (doors, stairs), objects (people, trainers,
     item balls), signs, hidden items and step-on triggers (a script that runs on stepping onto the tile while var
@@ -332,7 +316,7 @@ _MAP_NAMES = json.loads(Path(__file__).with_name("mapnames.json").read_text())
 _SIGN_WORDS = json.loads(Path(__file__).with_name("sign_words.json").read_text())  # built by sign_words.py
 
 
-@_romCache
+@functools.cache
 def signWords(rom: bytes, bank: int, number: int) -> dict:
     """RAM tile -> a word for each of the map's sign events: sign_words.json's, else a CHECK metatile's word,
     else "something to check". The table wins, since metatiles mislead: Vermilion Gym's trash cans sit on plain
@@ -353,7 +337,7 @@ NORTH_ONLY = {0x86, 0x87, 0x88, 0x8D, 0x8E}  # TV, Center and mart signs, link m
 USED = {0x83, 0x8D, 0x8E, 0x8F}  # the PC, the link monitor, battle records, the questionnaire: not just read
 
 
-@_romCache
+@functools.cache
 def checkTiles(rom: bytes, bank: int, number: int) -> dict:
     """RAM tile -> (word, faces, lasting) for each ? no sign event covers, a metatile A reads on its own by its
     behaviour (GetInteractedMetatileScript): Silph Co's computers and phones. lasting as rommaps.lastingSigns."""
@@ -378,7 +362,7 @@ def refusedSteps(rom: bytes, bank: int, number: int) -> dict:
     return _refused(rom, bank, number, changed(bank, number))
 
 
-@_romCache
+@functools.cache
 def _refused(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
     layout, heights, out = _layoutWith(rom, bank, number, changes), _heightsWith(rom, bank, number, changes), {}
     for (x, y), here in layout.items():
@@ -405,7 +389,7 @@ def currentSteps(rom: bytes, bank: int, number: int) -> frozenset:
     return _currents(rom, bank, number, changed(bank, number))
 
 
-@_romCache
+@functools.cache
 def _currents(rom: bytes, bank: int, number: int, changes: frozenset) -> frozenset:
     layout, out = _layoutWith(rom, bank, number, changes), set()
     for (x, y), (collision, behaviour) in layout.items():
@@ -425,7 +409,7 @@ def fastWaterSteps(rom: bytes, bank: int, number: int) -> frozenset:
     return _fastWater(rom, bank, number, changed(bank, number))
 
 
-@_romCache
+@functools.cache
 def _fastWater(rom: bytes, bank: int, number: int, changes: frozenset) -> frozenset:
     layout, out = _layoutWith(rom, bank, number, changes), set()
     for (x, y), (_, behaviour) in layout.items():
@@ -448,7 +432,7 @@ def forcedTiles(rom: bytes, bank: int, number: int) -> dict:
     return _forced(rom, bank, number, changed(bank, number))
 
 
-@_romCache
+@functools.cache
 def _forced(rom: bytes, bank: int, number: int, changes: frozenset) -> dict:
     words = {**SPINS, ICE: "ice", STOP_SPIN: "stop", WATERFALL_FLOW: "Down"}
     return {tile: words[behaviour] for tile, (collision, behaviour) in _layoutWith(rom, bank, number, changes).items()

@@ -5,7 +5,6 @@ Map 0,0 is a link-battle room no single-player game can be in, so the test needs
 """
 
 import functools
-import os
 import struct
 import time
 from collections.abc import Sequence
@@ -14,6 +13,8 @@ import game
 import naming_screen
 from mgba_client import gen3_decode
 from rommaps import RomReader
+
+from rom import bytes as romBytes
 
 INTRO_RAM = (0, 0, 0, 0)
 
@@ -151,7 +152,7 @@ def respawnAndHeals(client) -> tuple | None:
 @functools.cache
 def speciesNames() -> frozenset:
     """Every species name, as a Pokemon nobody nicknamed is called."""
-    rom = RomReader(os.environ["ROM"])
+    rom = RomReader(romBytes())
     return frozenset(rom.speciesName(sid) for sid in range(1, 440))
 
 

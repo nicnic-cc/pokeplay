@@ -12,10 +12,22 @@ import pytest
 sys.path.insert(0, "/app")
 sys.path.insert(0, str(Path(__file__).parent.parent / "harness"))
 import run
+import tiles
+
+import rom
 
 
 def test_leafgreen_v11_plays():
     assert run.romProblem(os.environ["ROM"]) is None
+
+
+def test_header_reads_the_leafgreen_stamp():
+    assert rom.header() == (b"BPGE", b"\x01")
+
+
+def test_one_rom_object_for_the_process():
+    assert rom.bytes() is rom.bytes()
+    assert tiles._rom() is rom.bytes()
 
 
 @pytest.mark.parametrize("offset,patch", [(0xBC, b"\x00"), (0xAC, b"BPRE")], ids=["v1.0", "firered"])

@@ -63,7 +63,7 @@ class RomTables:
     """gTrainers and the species, move, ability and item tables, read from the ROM file."""
 
     def __init__(self, romPath: str):
-        self.trainers = TrainerRom(romPath)
+        self.trainers = TrainerRom.fromPath(romPath)
         self.data = self.trainers.data
         if (self.trainers.gameCode, self.trainers.version) != ("BPGE", 1):
             raise ValueError("trainer_dump.py reads LeafGreen (U) v1.1 only")

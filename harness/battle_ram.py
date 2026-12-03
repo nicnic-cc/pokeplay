@@ -4,7 +4,6 @@ Safari counts, and what each medicine does."""
 from __future__ import annotations
 
 import functools
-import os
 import re
 import struct
 import sys
@@ -23,6 +22,8 @@ from mgba_client import MGBAError
 from move_learn import SUMMARY_CALLBACK, battlePages
 from offmap import SAVE_BLOCK1_PTR, SAVE_BLOCK2_PTR, WHITEOUT_CB2
 from rommaps import RomReader
+
+from rom import bytes as romBytes
 
 # a result that quotes the battle keeps all its words in the history: the model reads every page the harness passed
 BATTLE_SAID = "the battle said: "
@@ -174,7 +175,7 @@ NATIONAL_RUN, SPECIES_COUNT = struct.pack("<251H", *range(1, 252)), 411
 @functools.cache
 def _dexTable() -> tuple:
     """(species id, national dex number, name) for every species, from the ROM. Empty if the table is not found."""
-    rom = RomReader(os.environ["ROM"])
+    rom = RomReader(romBytes())
     at = rom.data.find(NATIONAL_RUN)
     if at < 0:
         return ()
