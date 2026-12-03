@@ -22,6 +22,7 @@ import milestones
 import notes as notebook
 import offmap
 import player_ai
+import stuck
 from feasibility import FeasibilityWorker, Referee
 from objectives import Memory, after, readSetFlags, readVars
 from operator_inbox import OperatorInbox
@@ -68,24 +69,10 @@ def newestState(states: Path):
 
 def stuckCounts(player) -> dict:
     """Trailing repeat loop and back-and-forth loop beside the warning threshold. Zero in battle."""
-    history = list(getattr(player, "history", ()) or ())
-    threshold = getattr(getattr(player, "cfg", None), "repeatAlert", 3)
-    if getattr(player, "inBattle", False):
-        return {"repeat": 0, "oscillation": 0, "alert": threshold}
-
-    same = 0
-    if history:
-        last = (history[-1].get("action"), history[-1].get("result"))
-        for entry in reversed(history):
-            if (entry.get("action"), entry.get("result")) != last:
-                break
-            same += 1
-
-    recent = [entry for entry in history if not entry.get("inBattle")][-(2 * threshold):]
-    swings = sum(recent[i].get("action") != recent[i - 1].get("action") for i in range(1, len(recent)))
-    oscillation = len(recent) if len(recent) >= 4 and len({e.get("action") for e in recent}) == 2 \
-        and swings >= threshold else 0
-    return {"repeat": same, "oscillation": oscillation, "alert": threshold}
+    f = stuck.facts(list(getattr(player, "history", ()) or ()), getattr(player, "cfg", None),
+                    getattr(player, "inBattle", False))
+    return {"repeat": f.repeat, "oscillation": f.oscillation.turns if f.oscillation else 0,
+            "alert": f.threshold}
 
 
 def parseArgs(argv=None):
