@@ -34,6 +34,8 @@ from trainerExtractor import (
     _decode,
 )
 
+from rom import load as romLoad
+
 ITEMS, ITEM_SIZE = 0x083DAED4, 44  # gItems in LeafGreen U v1.1; an entry starts with its name
 FIND_ITEM = bytes([0x1A, 0x00, 0x80])  # setorcopyvar VAR_0x8000, item: how an item ball's finditem starts
 DYNAMIC = 127  # MAP_DYNAMIC: the warp leads back to wherever you came from
@@ -727,10 +729,11 @@ class RomMaps:
     """Every map's grid, objects, items and connections, read once from the ROM at romPath."""
 
     def __init__(self, romPath: str):
-        self.trainers = TrainerRom(romPath)
-        self.rom = self.trainers.data
+        data = romLoad(romPath)
+        self.trainers = TrainerRom(data)
+        self.rom = data
         self.names = defaultNames(self.rom)
-        self.species = RomReader(romPath)
+        self.species = RomReader(data)
         self.flagged = []  # (hide flag, map, grid tile, ground, painted, place tile): see show()
         self.walls = []  # (map, grid tile, ground, label): each object painted as a wall, for blockers()
         self.guards = []  # (when, map, grid tile, ground): a person placements() stands there

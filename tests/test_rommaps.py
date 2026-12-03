@@ -47,6 +47,12 @@ def planner(maps) -> Pathfinder:
     return pf
 
 
+def test_rommaps_shares_one_rom_object(maps):
+    assert maps.rom is maps.trainers.data
+    assert maps.rom is maps.species.data
+    assert tiles._rom() is maps.rom
+
+
 def test_everyCrossingPressesIntoItsWarp(maps):
     """A door or step-on warp's fromTile plus its press is the warp tile; arrows and stairs press from on the warp.
     fromTile is walkable, or an object stands on walkable ground there (Mt Ember's grunts, a boulder)."""

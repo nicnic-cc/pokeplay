@@ -52,9 +52,8 @@ def _toOffset(busAddr):
 
 
 class RomReader:
-    def __init__(self, romPath):
-        with open(romPath, 'rb') as f:
-            self.data = f.read()
+    def __init__(self, data):
+        self.data = data
         self.gameCode = self.data[0xAC:0xB0].decode('ascii', 'replace')
         self.version = self.data[0xBC]
         key = (self.gameCode, self.version)
@@ -62,6 +61,12 @@ class RomReader:
             raise ValueError(f"Unsupported ROM {self.gameCode} v{self.version}")
         self.wildAddr = WILD_HEADERS_ADDR[key]
         self.namesAddr = _NAMES_BASE + _NAME_SHIFT[key]
+
+    @classmethod
+    def fromPath(cls, path):
+        """For the CLI only: the app shares one bytes object through rom.py."""
+        with open(path, 'rb') as f:
+            return cls(f.read())
 
     def u8(self, off):
         return self.data[off]
@@ -144,7 +149,7 @@ def main():
     if len(sys.argv) < 2:
         print(__doc__)
         return
-    reader = RomReader(sys.argv[1])
+    reader = RomReader.fromPath(sys.argv[1])
     print(f"ROM {reader.gameCode} v{reader.version}  "
           f"wildAddr=0x{reader.wildAddr:08X}")
     allEnc = reader.extractAll()
