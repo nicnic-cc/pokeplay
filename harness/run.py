@@ -108,13 +108,22 @@ def parseArgs(argv=None):
     p.add_argument("--think", choices=("low", "medium", "high"), help="let a thinking model reason, at this effort")
     p.add_argument("--num-predict", type=int, help="tokens per reply, thinking included")
     p.add_argument("--no-image", action="store_true", help="send the report without the screenshot")
-    args = p.parse_args(argv)
-    # The rest of what player_ai.buildConfig reads, at upstream's defaults.
-    C = player_ai.Config
-    args.__dict__.update(host=C.mgbaHost, mgba_port=C.mgbaPort, goal=None, temperature=C.temperature,
-                         no_places=False, objectives=C.objectivesPath,
-                         no_objectives=False)
-    return args
+    return p.parse_args(argv)
+
+
+def configFor(args) -> player_ai.Config:
+    """Production's Config from its flags: the rest of Config keeps its defaults, mGBA port included."""
+    cfg = player_ai.Config(model=args.model, ollamaHost=args.ollama_host,
+                           modelTimeout=args.model_timeout, turnDelay=args.delay,
+                           sendImage=not args.no_image, logPath=args.log,
+                           memoriesPath=args.memories.resolve(),
+                           screenshotPath=Path(args.screenshot).resolve())
+    cfg.think = args.think or False
+    if args.think:
+        cfg.numPredict = max(cfg.numPredict, 1024)   # room to think AND answer
+    if args.num_predict:
+        cfg.numPredict = args.num_predict
+    return cfg
 
 
 class Runner(player_ai.Watcher):
@@ -512,7 +521,7 @@ def main(argv=None) -> int:
     if problem := romProblem(os.environ.get("ROM")):
         print(f"refusing to play: {problem}")
         return ROM_REFUSED
-    cfg = player_ai.buildConfig(argparse.Namespace(**{**vars(args), "port": args.mgba_port}))
+    cfg = configFor(args)
     try:
         player = player_ai.PlayerAI(cfg)
     except OSError as exc:
