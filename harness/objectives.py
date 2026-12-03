@@ -770,6 +770,26 @@ class Memory:
         "pp_seen": {},
         "completed": [], "notes": [], "updated": None,
         "met_wild": {},
+        # Bookkeeping other modules used to add on first write. Here so the file's
+        # every key has one default, and a load never depends on who wrote first.
+        "visited": [], "arrived": {}, "talked": {}, "losses": {},
+        "turns_played": 0, "last_action": None, "last_heal": None,
+        "fight_start": None, "failed": {},
+    }
+
+    # Every key above and what a Load does with it: identity keeps, rebuild is
+    # cleared and resynced from the game, keep survives, reset is dropped, cut
+    # keeps entries up to the save, set comes from the load path. Runner.loaded.
+    SCHEMA: ClassVar[dict[str, str]] = {
+        "trainer_id": "identity", "player": "identity",
+        "objective_index": "rebuild", "objective_id": "rebuild", "objective_title": "rebuild",
+        "objective_started_turn": "rebuild", "completed": "rebuild", "starter": "rebuild",
+        "pp_seen": "keep", "visited": "keep", "arrived": "keep", "talked": "keep",
+        "updated": "keep", "last_action": "keep",
+        "pursuit": "reset", "fight_start": "reset", "last_heal": "reset",
+        "met_wild": "reset", "failed": "reset",
+        "notes": "cut", "losses": "cut",
+        "turns_played": "set",
     }
 
     @classmethod
@@ -936,8 +956,8 @@ class Memory:
         return count
 
     def visit(self, mapNames) -> None:
-        """Record the maps stood on, by planner name (bank-number-Name), as "bank-number". Outside DEFAULTS and
-        PROGRESS like "talked": kept across a restart and a Load, dropped with a new save."""
+        """Record the maps stood on, by planner name (bank-number-Name), as "bank-number". Kept like "talked" across
+        a restart and a Load, dropped with a new save."""
         seen = self.data.setdefault("visited", [])
         new = [k for k in dict.fromkeys(mapKey(n) for n in mapNames) if k not in seen]
         if new:
