@@ -39,7 +39,7 @@ def objectiveBlock(mem, turn: int) -> str:
     """PlayerAI._objectiveBlock, on the objective after LANTERN."""
     mem.index = 1
     ai = SimpleNamespace(cfg=SimpleNamespace(useObjectives=True, noteLimit=6), book=ObjectiveBook(objectives=[LANTERN, BRIDGE]),
-                         memory=mem, turn=turn, dexCaught=None, _foeLines=lambda _s, _o: [])
+                         memory=mem, turn=turn, dexCaught=None, _snapshot=None, _foeLines=lambda _s, _o: [])
     return PATCHED.PlayerAI._objectiveBlock(ai, {"player": {}})
 
 
