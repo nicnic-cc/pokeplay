@@ -67,7 +67,6 @@ import struct
 import subprocess
 import sys
 import time
-from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -87,6 +86,7 @@ import npcs
 import offmap
 import ollama
 import rommaps
+import stuck
 import teach as teaching
 import tiles
 from actions import (
@@ -322,6 +322,9 @@ from pursuit import (
     _moveKey,
 )
 
+# Imported back so player_ai.sameAnswer and player_ai.sameRefusal keep their callers and tests.
+from stuck import _mostRepeated, sameAnswer, sameRefusal  # noqa: F401
+
 if TYPE_CHECKING:
     from operator_inbox import OperatorInbox
 
@@ -511,24 +514,6 @@ class Watcher:
 
 
 
-# The game's words in a result: a box up now, or pages a press read. Not battle text: a battle repeats its lines.
-_ANSWER = re.compile(f'(?:{re.escape(dialog.SAYS)}|{re.escape(dialog.SAID)})("[^"]*"(?: / "[^"]*")*)')
-
-
-def sameAnswer(history: list, window: int, repeats: int) -> str:
-    """The fact that the game gave the same words repeats times or more in the last window turns, out of battle.
-
-    The other alerts need the same command again, but each can in Vermilion Gym was a different command with the
-    same answer, for 228 turns. Fact only, never what to do: fair information."""
-    recent = history[-window:]
-    said = [(e["action"], m.group(1)) for e in recent
-            if not e.get("inBattle") and (m := _ANSWER.search(e.get("result") or ""))]
-    words, count, by = _mostRepeated(said)
-    if count < repeats:
-        return ""
-    return f"The game has answered {words} {count} times in your last {len(recent)} turns, to {by}."
-
-
 def waysOff(destinations: list, limit: int = 3) -> str:
     """The nearest exits of this map as a fact, so a loop alert also says where the model can walk instead.
 
@@ -539,40 +524,29 @@ def waysOff(destinations: list, limit: int = 3) -> str:
             + ".") if exits else ""
 
 
-def sameRefusal(history: list, window: int, repeats: int) -> str:
-    """The fact that one step was refused repeats times or more in the last window turns, whatever the commands.
-
-    In the Game Corner `move right 1`, `move right 4`... bumped one slot machine 136 times: no two commands matched."""
-    recent = history[-window:]
-    refused = [(e["action"], e["refused"]) for e in recent if e.get("refused")]
-    step, count, by = _mostRepeated(refused)
-    if count < repeats:
-        return ""
-    mapName, tile, direction = step
-    return (f"A step {direction.lower()} from tile {tile} on {mapName} has been refused {count} times "
-            f"in your last {len(recent)} turns, to {by}.")
-
-
-def _mostRepeated(pairs: list) -> tuple:
-    """Of (command, outcome) pairs: the commonest outcome, its count, and how many commands gave it, as words."""
-    if not pairs:
-        return None, 0, ""
-    outcome, count = Counter(o for _, o in pairs).most_common(1)[0]
-    commands = len({a for a, o in pairs if o == outcome})
-    return outcome, count, "the same command" if commands == 1 else f"{commands} different commands"
-
-
-def loopAlert(history: list, cfg, oscillation: str = "") -> str:
+def loopAlert(history: list, cfg, facts: stuck.StuckFacts | None = None) -> str:
     """The overworld loop facts both the report and the open-ground guard read, in one place."""
-    recent = history[-cfg.repeatAlert:]
-    if len(recent) >= cfg.repeatAlert and all(
-            e["action"] == recent[0]["action"] and e["result"] == recent[0]["result"] for e in recent):
+    f = facts or stuck.facts(history, cfg)
+    if f.kind == "repeat":
+        recent = history[-f.threshold:]
         return (f"you have done `{recent[0]['action']}` {len(recent)} times in a "
                 f"row and nothing changed. Do something different - a "
                 f"different direction, a different command, or `note` what "
                 f"is blocking you.")
-    return (oscillation or sameAnswer(history, cfg.answerWindow, cfg.answerRepeats)
-            or sameRefusal(history, cfg.answerWindow, cfg.answerRepeats))
+    if f.kind == "oscillation":
+        return _oscillationSentence(f.oscillation)
+    return f.answer or f.refusal
+
+
+def _oscillationSentence(oscillation: stuck.Oscillation | None) -> str:
+    """Two commands undoing each other, as the report says it; no fact means no sentence."""
+    if not oscillation:
+        return ""
+    return (f"you have been switching between `{oscillation.first}` and `{oscillation.second}` for "
+            f"{oscillation.turns} turns - they are undoing each other. Whatever you are trying "
+            f"to reach, these two commands are not getting you there: pick "
+            f"a different one, `move` the last stretch yourself, or `note` "
+            f"what is going wrong.")
 
 
 _WALK_WORDS = {"up": "north", "down": "south", "left": "west", "right": "east"}
@@ -593,20 +567,19 @@ def _commandHeading(action: str) -> str:
     return _walkHeading(match.group(1)) if match else ""
 
 
-def loopDirections(history: list, cfg, oscillation: str = "") -> set[str]:
+def loopDirections(history: list, cfg, facts: stuck.StuckFacts | None = None) -> set[str]:
     """Headings the current loop warns about; '' means no heading can be told apart from it."""
-    if not loopAlert(history, cfg, oscillation):
+    f = facts or stuck.facts(history, cfg)
+    if not f.kind:
         return set()
-    recent = history[-cfg.repeatAlert:]
-    if len(recent) >= cfg.repeatAlert and all(
-            e["action"] == recent[0]["action"] and e["result"] == recent[0]["result"] for e in recent):
-        head = _commandHeading(recent[0]["action"])
+    if f.kind == "repeat":
+        head = _commandHeading(history[-f.threshold:][0]["action"])
         return {head} if head else {""}
-    if oscillation:
-        steps = [e for e in history if not e.get("inBattle")][-(2 * cfg.repeatAlert):]
+    if f.kind == "oscillation":
+        steps = [e for e in history if not e.get("inBattle")][-(2 * f.threshold):]
         headings = {_commandHeading(e["action"]) for e in steps}
         return {""} if "" in headings else headings
-    if sameAnswer(history, cfg.answerWindow, cfg.answerRepeats):
+    if f.kind == "answer":
         return {""}
     refused = [(e["action"], e["refused"]) for e in history[-cfg.answerWindow:] if e.get("refused")]
     step, _count, _by = _mostRepeated(refused)
@@ -1307,9 +1280,9 @@ class PlayerAI:
         """One PLACES line for fresh ground, by direction only.
 
         The on-screen patch goes in by steps. When the screen has none, a patch past it keeps a fair choice."""
-        oscillation = self._oscillationAlert()
-        alert = loopAlert(self.history, self.cfg, oscillation)
-        avoid = loopDirections(self.history, self.cfg, oscillation) if alert else set()
+        facts = stuck.facts(self.history, self.cfg)
+        alert = loopAlert(self.history, self.cfg, facts)
+        avoid = loopDirections(self.history, self.cfg, facts) if alert else set()
         pf, name, tile = self.nav.pf, fix["mapName"], tuple(fix["tile"])
         caps = self.nav.inferCapabilities(state)
         warps = {(x, y) for n, x, y in self.maps.warpTiles if n == name}  # a step onto one would leave the ground
@@ -1607,40 +1580,14 @@ class PlayerAI:
         """Call out a loop out of battle, since the model can't feel itself repeating."""
         if obs.inBattle:
             return ""
-        if alert := loopAlert(self.history, self.cfg, self._oscillationAlert()):
+        facts = stuck.facts(self.history, self.cfg, obs.inBattle)
+        if alert := loopAlert(self.history, self.cfg, facts):
             return f"{alert} {waysOff(obs.destinations)}".strip()
         return ""
 
     def _oscillationAlert(self) -> str:
-        """Call out two commands undoing each other, turn after turn.
-
-        The plain repeat check cannot see this: every turn has a different
-        action from the one before it, and every turn *succeeds*. A model
-        walking to Route 22 and then walking back to Route 2 is told "arrived"
-        both times, and nothing in the report contradicts it - so it can spend
-        a hundred turns crossing the same town, which is exactly what it did.
-
-        Two distinct actions switching back and forth is the whole signal. It does not say
-        which one is wrong, because the harness does not know - only that the
-        pair is going nowhere and the model should break the tie itself.
-        Battle turns are left out: a wild fight between every two walks hid the loop, and a repeat
-        of one command inside it (heal, heal, collect) is still the same two goals pulling apart.
-        """
-        recent = [e for e in self.history if not e.get("inBattle")][-(2 * self.cfg.repeatAlert):]
-        if len(recent) < 4:
-            return ""
-        steps = [(e["action"], e["result"]) for e in recent]
-        distinct = {a for a, _r in steps}
-        if len(distinct) != 2:
-            return ""
-        if sum(steps[i][0] != steps[i - 1][0] for i in range(1, len(steps))) < self.cfg.repeatAlert:
-            return ""
-        two, one = dict.fromkeys(a for a, _r in reversed(steps))
-        return (f"you have been switching between `{one}` and `{two}` for "
-                f"{len(steps)} turns - they are undoing each other. Whatever you are trying "
-                f"to reach, these two commands are not getting you there: pick "
-                f"a different one, `move` the last stretch yourself, or `note` "
-                f"what is going wrong.")
+        """Two commands undoing each other, as the report says it; the check and its why: stuck._oscillation."""
+        return _oscillationSentence(stuck.facts(self.history, self.cfg).oscillation)
 
     # ---- the goal you walked here for -------------------------------------
 
