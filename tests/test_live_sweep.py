@@ -121,3 +121,22 @@ def test_a_second_still_does_not_send_while_the_runner_is_unpaused(monkeypatch):
 
     sends = [e for e in events if isinstance(e, tuple)]
     assert sends and all(paused for _, _, paused in sends), events
+
+
+def test_a_request_with_no_verdict_is_still_pending_not_accepted(monkeypatch):
+    """The referee did not answer in SETTLE_SECONDS: the request stays pending, so the page must not say accepted."""
+    monkeypatch.setattr(live, "SETTLE_SECONDS", 0)
+    monkeypatch.setattr(live, "runner", lambda *a, **k: (200, {"text": "walk to Route 3"}))
+    h = handler()
+    h.submit(b'{"text": "walk to Route 3"}')
+    (code, body), = h.sent
+    assert code == 504
+    assert "still pending" in body["error"]
+
+
+def test_a_request_with_a_verdict_comes_back_as_the_runner_sent_it(monkeypatch):
+    verdict = {"verdict": {"accepted": True}}
+    monkeypatch.setattr(live, "runner", lambda *a, **k: (200, verdict))
+    h = handler()
+    h.submit(b'{"text": "walk to Route 3"}')
+    assert h.sent == [(200, verdict)]
