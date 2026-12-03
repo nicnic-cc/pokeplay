@@ -7,7 +7,6 @@ import copy
 import sys
 from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -19,7 +18,6 @@ for p in (HARNESS, HARNESS / "locationTracking", "/app"):
 import notes
 import player_ai
 from objectives import Objective
-from run import Runner
 
 pytestmark = pytest.mark.noemu
 
@@ -71,9 +69,7 @@ def test_a_rewritten_note_does_not_carry_a_place_the_save_never_saw(tmp_path):
     savedAt = datetime.fromisoformat("2026-03-14T09:30:00")  # T1
     mem.place = notes.where("Rope Pier", PIER)
     mem.note("the gate sticks in the rain", turn=40)  # upstream refresh: new turn, same time, our stamp: place B
-    runner = SimpleNamespace(player=SimpleNamespace(memory=mem))
-
-    Runner.cutNotes(runner, savedAt)  # type: ignore[arg-type]
+    mem.cutNotes(savedAt)
 
     for n in mem.data["notes"]:
         assert n.get("map") != "Rope Pier" and n.get("goal") != PIER.title, n

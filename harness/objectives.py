@@ -745,6 +745,15 @@ class ObjectiveBook:
 # --------------------------------------------------------------------------
 
 
+def after(item, savedAt: datetime):
+    """(strictly later than savedAt, the parsed entry) for a note or a loss; no parseable time is not later."""
+    try:
+        entry = json.loads(item) if isinstance(item, str) else item
+        return datetime.fromisoformat(entry["time"]) > savedAt, entry
+    except (ValueError, TypeError, KeyError):
+        return False, None
+
+
 @dataclass
 class Memory:
     """memories.json - the harness's writable half of the pair."""
@@ -814,6 +823,40 @@ class Memory:
             if path.exists():  # persist the ids so the next load keeps them
                 memory.save()
         return memory
+
+    def resetForLoad(self, savedAt: datetime | None, turn: int) -> list[str]:
+        """Apply SCHEMA to a Load: clear what the game puts back, cut entries after the save, set the turn.
+
+        savedAt None (an unreadable state file) skips the cuts. Returns what they dropped, for the load line.
+        Rebuild keys stay for Runner.rebuildProgress, which reads the objective's turn before it clears them."""
+        done = []
+        cutters = {"notes": self.cutNotes, "losses": self.cutLosses}
+        for key, lifetime in self.SCHEMA.items():
+            if lifetime == "reset":
+                self.data.pop(key, None)
+            elif lifetime == "cut" and savedAt is not None:
+                done.append(cutters[key](savedAt))
+            elif lifetime == "set":
+                self.data[key] = turn
+        return done
+
+    def cutNotes(self, savedAt: datetime) -> str:
+        notes = self.data.get("notes") or []
+        # A person's notes are kept whatever their time: the model cannot undo them by loading.
+        keep = [n for n in notes if n.get("by") == "user" or not after(n, savedAt)[0]]
+        dropped = len(notes) - len(keep)
+        self.data["notes"] = keep
+        return f"{dropped} later notes dropped"
+
+    def cutLosses(self, savedAt: datetime) -> str:
+        """Drop the trainers whose last loss was after the save: the loaded game never had it.
+
+        An entry that also counts a loss from before the save goes whole, since its older losses are not kept apart."""
+        losses = self.data.get("losses") or {}
+        later = [name for name, e in losses.items() if after(e, savedAt)[0]]
+        for name in later:
+            del losses[name]
+        return f"{len(later)} later losses dropped"
 
     # ---- accessors --------------------------------------------------------
 
