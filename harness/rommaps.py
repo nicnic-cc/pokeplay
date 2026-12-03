@@ -282,7 +282,7 @@ def _signLasts(rom: bytes, script: int) -> bool:
     return True
 
 
-@tiles._romCache
+@functools.cache
 def lastingSigns(rom: bytes, bank: int, number: int) -> set:
     """The tiles of the map's sign events whose read stands (_signLasts)."""
     return {sign["tile"] for sign in tiles.mapEvents(rom, bank, number)["signs"] if _signLasts(rom, sign["script"])}
@@ -293,7 +293,7 @@ LOAD_WORD, MESSAGE = 0x0F, 0x67  # loadword 0, text: how msgbox and its kinds pu
 MAX_CHALLENGE_STATES = 4000
 
 
-@tiles._romCache
+@functools.cache
 def challenges(rom: bytes, bank: int, number: int) -> dict:
     """Trainer id -> the words of each box that leads into its fight on this map: its trainerbattle's intro, or with
     none (the Elite Four, a rival's scene) each box its script shows on the way there. Every object, step trigger and
