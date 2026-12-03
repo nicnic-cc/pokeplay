@@ -10,9 +10,8 @@ could speak. Keeping pending and active separate means a request that's
 still being judged doesn't blank out whatever the model was already working
 on.
 
-One object, shared by reference, same pattern as avatar_controller.Avatar:
-construct it once, hand the same instance to every side, and only ever talk
-to each other through it.
+One object, shared by reference: construct it once, hand the same instance to
+every side, and only ever talk to each other through it.
 """
 
 from __future__ import annotations
