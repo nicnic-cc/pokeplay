@@ -6,11 +6,12 @@ changes in play (setChanged, readLive) are laid over the ROM's.
 
 import functools
 import json
-import os
 import struct
 from pathlib import Path
 
 from npcs import SEEN_DOWN, SEEN_UP, SEEN_X  # what the screen shows
+
+from rom import bytes as romBytes
 
 MAP_GROUPS = 0x083526F8  # gMapGroups in LeafGreen U v1.1
 ROM_BASE = 0x08000000
@@ -109,10 +110,8 @@ def attrOf(rom: bytes, bank: int, number: int, metatile: int) -> int:
     return _u32(rom, secondary + 4 * (metatile - PRIMARY_METATILES))
 
 
-@functools.cache
 def _rom() -> bytes:
-    path = os.environ.get("ROM")
-    return open(path, "rb").read() if path else b""
+    return romBytes()
 
 
 def _romCache(f):
