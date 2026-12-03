@@ -326,45 +326,6 @@ class MGBAClient:
 
 
 # -------------------------------------------------------------------------
-# Backwards-compatible module-level helpers (take a raw socket)
-# -------------------------------------------------------------------------
-
-def _wrap(sock: socket.socket) -> MGBAClient:
-    client = MGBAClient(auto_connect=False)
-    client.sock = sock
-    return client
-
-
-def send_command(sock: socket.socket, command: str) -> tuple:
-    """Send a newline-terminated command and return (header, leftover_bytes)."""
-    return _wrap(sock).send_raw(command)
-
-
-def tap(sock: socket.socket, button: str, frames: int | None = None):
-    try:
-        _wrap(sock).tap(button, frames)
-        print(f"TAP {button}: OK")
-    except MGBAError as e:
-        print(f"TAP {button}: ERR|{e}")
-
-
-def screenshot(sock: socket.socket, output_path: str = "screenshot.png"):
-    try:
-        data = _wrap(sock).screenshot(output_path)
-        print(f"Screenshot saved to {output_path} ({len(data)} bytes)")
-    except MGBAError as e:
-        print(f"Screenshot failed: {e}")
-
-
-def ping(sock: socket.socket):
-    try:
-        _wrap(sock).ping()
-        print("PING: OK")
-    except MGBAError as e:
-        print(f"PING: ERR|{e}")
-
-
-# -------------------------------------------------------------------------
 # Formatting helpers
 # -------------------------------------------------------------------------
 
