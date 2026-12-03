@@ -339,6 +339,7 @@ class Config:
 
     model: str = "gemma4:12b"
     ollamaHost: str | None = None       # None = ollama's own default
+    modelApi: str = "ollama"            # "ollama" or "llama-server" (OpenAI API at ollamaHost, prefix cacheable)
     modelTimeout: float = MODEL_TIMEOUT   # seconds before an unanswered call ends the run
     mgbaHost: str = "127.0.0.1"
     mgbaPort: int = 54321

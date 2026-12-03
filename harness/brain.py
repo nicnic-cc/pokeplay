@@ -1,8 +1,16 @@
-"""The model client: the system prompt and one ollama call per turn, with the retries that get a parseable answer."""
+"""The model client: the system prompt and one call per turn, with the retries that get a parseable answer.
+
+Two backends: ollama's chat API, or llama-server's OpenAI API when MODEL_API=llama-server. The direct
+server keeps the prompt prefix cached across turns, which ollama drops for Gemma 4's sliding-window layers.
+"""
 
 from __future__ import annotations
 
+import base64
+import json
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -100,6 +108,27 @@ ACTION: forget growl
 """
 
 
+ASK_KEYS = ("done_reason", "prompt_eval_count", "eval_count",
+            "total_duration", "load_duration", "prompt_eval_duration", "eval_duration")
+
+
+class _ApiError(RuntimeError):
+    """A non-200 answer from llama-server, with its status so a refused think setting can be told apart."""
+
+    def __init__(self, code: int, detail: str):
+        super().__init__(f"llama-server answered {code}: {detail[:300]}")
+        self.code = code
+
+
+def _millis(timings: dict, *keys: str) -> int:
+    """Ollama reports nanoseconds and llama-server milliseconds: the run log keeps nanoseconds."""
+    return int(sum(timings.get(k) or 0 for k in keys) * 1_000_000)
+
+
+def _dataUrl(image: Path) -> str:
+    return "data:image/png;base64," + base64.b64encode(image.read_bytes()).decode()
+
+
 class Brain:
     """One model call per turn, plus the retries that get a parseable answer."""
 
@@ -107,7 +136,7 @@ class Brain:
         self.cfg = cfg
         self.client = modelClient(cfg.ollamaHost, cfg.modelTimeout)
         self.lastReply = ""
-        self.asks = []  # what Ollama said about each ask of this turn's decide, for the run log
+        self.asks = []  # what the server said about each ask of this turn's decide, for the run log
         # Cleared the first time the server rejects `think` - not every model
         # accepts the parameter, and the harness is meant to be model-agnostic.
         self._supportsThink = True
@@ -132,13 +161,11 @@ class Brain:
         """
         user: dict[str, object] = {"role": "user",
                                    "content": report + "\n\nWhat is your next action?"}
-        if imagePath is not None and self.cfg.sendImage and imagePath.exists():
-            user["images"] = [str(imagePath)]
-
+        image = imagePath if imagePath is not None and self.cfg.sendImage and imagePath.exists() else None
         messages = [{"role": "system", "content": SYSTEM_PROMPT}, user]
         self.asks = []
         for attempt in range(self.cfg.parseRetries + 1):
-            reply = self._chat(messages)
+            reply = self._chat(messages, image)
             self.lastReply = reply
             parsed = parseCommand(reply)
             if parsed is not None and (not legal or parsed[0] in legal):
@@ -164,10 +191,19 @@ class Brain:
                 ]
         return None, [], self.lastReply
 
-    def _chat(self, messages: list) -> str:
+    def _chat(self, messages: list, image: Path | None = None) -> str:
+        if self.cfg.modelApi == "llama-server":
+            return self._llamaChat(messages, image)
+        return self._ollamaChat(messages, image)
+
+    def _ollamaChat(self, messages: list, image: Path | None) -> str:
+        msgs = [dict(m) for m in messages]
+        if image is not None:
+            firstUser = next(m for m in msgs if m["role"] == "user")
+            firstUser["images"] = [str(image)]
         kwargs = {
             "model": self.cfg.model,
-            "messages": messages,
+            "messages": msgs,
             "keep_alive": self.cfg.keepAlive,
             "options": {"temperature": self.cfg.temperature,
                         "num_predict": self.cfg.numPredict},
@@ -189,9 +225,8 @@ class Brain:
             kwargs.pop("think")
             response = self.client.chat(**kwargs)
         # a think-fallback calls client.chat twice: one ask, the last answer
-        self.asks.append({key: response.get(key) for key in (
-            "done_reason", "prompt_eval_count", "eval_count",
-            "total_duration", "load_duration", "prompt_eval_duration", "eval_duration")})
+        # ollama reports no reused tokens, so the log's shape stays the same as llama-server's.
+        self.asks.append({**{key: response.get(key) for key in ASK_KEYS}, "cache_n": None})
         message = response["message"]
 
         content = (message.get("content") or "").strip()
@@ -199,3 +234,52 @@ class Brain:
         # empty content field. The command is usually sitting in the reasoning
         # anyway, so read that rather than throw the turn away.
         return content or (message.get("thinking") or "")
+
+    def _llamaChat(self, messages: list, image: Path | None) -> str:
+        msgs = [dict(m) for m in messages]
+        if image is not None:
+            firstUser = next(m for m in msgs if m["role"] == "user")
+            firstUser["content"] = [{"type": "text", "text": firstUser["content"]},
+                                    {"type": "image_url", "image_url": {"url": _dataUrl(image)}}]
+        body = {"model": self.cfg.model, "messages": msgs, "stream": False,
+                "temperature": self.cfg.temperature, "max_tokens": self.cfg.numPredict}
+        if self.cfg.think and self._supportsThink:
+            body["chat_template_kwargs"] = {"enable_thinking": True}
+        try:
+            response = self._post("/v1/chat/completions", body)
+        except _ApiError as exc:
+            if "chat_template_kwargs" not in body or exc.code != 400:
+                raise
+            print("  (this model doesn't take a `think` setting; continuing without it)")
+            self._supportsThink = False
+            body.pop("chat_template_kwargs")
+            response = self._post("/v1/chat/completions", body)
+        choice = response["choices"][0]
+        timings = response.get("timings") or {}
+        # prompt_n is what this ask evaluated, cache_n what the server had kept.
+        self.asks.append({
+            "done_reason": choice.get("finish_reason"),
+            "prompt_eval_count": timings.get("prompt_n"),
+            "eval_count": timings.get("predicted_n"),
+            "total_duration": _millis(timings, "prompt_ms", "predicted_ms"),
+            "load_duration": 0,
+            "prompt_eval_duration": _millis(timings, "prompt_ms"),
+            "eval_duration": _millis(timings, "predicted_ms"),
+            "cache_n": timings.get("cache_n"),
+        })
+        message = choice.get("message") or {}
+        content = (message.get("content") or "").strip()
+        return content or (message.get("reasoning_content") or "")
+
+    def _post(self, path: str, body: dict) -> dict:
+        url = (self.cfg.ollamaHost or "http://127.0.0.1:11435").rstrip("/") + path
+        req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=self.cfg.modelTimeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as exc:
+            raise _ApiError(exc.code, exc.read().decode("utf-8", "replace")) from exc
+        except (TimeoutError, urllib.error.URLError) as exc:
+            print(f"  model call failed after {self.cfg.modelTimeout}s: {exc}")
+            raise

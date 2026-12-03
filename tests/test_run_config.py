@@ -33,6 +33,7 @@ def production(**changes):
     (["--think", "low"], {"think": "low", "numPredict": 1024}),  # room to think and answer
     (["--no-image"], {"sendImage": False}),
     (["--model-timeout", "7"], {"modelTimeout": 7}),
+    (["--model-api", "llama-server"], {"modelApi": "llama-server"}),
 ])
 def test_configForMatchesTheGoldenConfig(flags, changes):
     args = run.parseArgs(["--model", "m", "--ollama-host", "h", *flags])

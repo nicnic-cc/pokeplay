@@ -32,3 +32,12 @@ def test_modelTimeoutFlagReachesTheConfig():
     args = run.parseArgs(["--model", "m", "--ollama-host", "h", "--model-timeout", "7"])
     cfg = run.configFor(args)
     assert cfg.modelTimeout == 7
+
+
+@pytest.mark.parametrize("flags, expected", [
+    ([], "ollama"),
+    (["--model-api", "llama-server"], "llama-server"),
+])
+def test_modelApiFlagReachesTheConfig(flags, expected):
+    args = run.parseArgs(["--model", "m", "--ollama-host", "h", *flags])
+    assert run.configFor(args).modelApi == expected

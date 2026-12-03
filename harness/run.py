@@ -55,7 +55,10 @@ def stuckCounts(player) -> dict:
 def parseArgs(argv=None):
     p = argparse.ArgumentParser(description="pokeplay play runner")
     p.add_argument("--model", required=True)
-    p.add_argument("--ollama-host", required=True)
+    p.add_argument("--ollama-host", required=True,
+                   help="ollama's URL, or the base URL of a llama-server when --model-api is llama-server")
+    p.add_argument("--model-api", choices=("ollama", "llama-server"), default=player_ai.Config.modelApi,
+                   help="ollama's chat API, or llama-server's OpenAI API at --ollama-host")
     p.add_argument("--model-timeout", type=float, default=player_ai.Config.modelTimeout,
                    help="seconds before an unanswered model call ends the run")
     p.add_argument("--delay", type=float, default=1.5)
@@ -77,6 +80,7 @@ def parseArgs(argv=None):
 def configFor(args) -> player_ai.Config:
     """Production's Config from its flags: the rest of Config keeps its defaults, mGBA port included."""
     cfg = player_ai.Config(model=args.model, ollamaHost=args.ollama_host,
+                           modelApi=args.model_api,
                            modelTimeout=args.model_timeout, turnDelay=args.delay,
                            sendImage=not args.no_image, logPath=args.log,
                            memoriesPath=args.memories.resolve(),
