@@ -22,13 +22,13 @@ import milestones
 import notes as notebook
 import offmap
 import player_ai
+import stuck
 from feasibility import FeasibilityWorker, Referee
-from objectives import readSetFlags, readVars
+from objectives import Memory, after, readSetFlags, readVars
 from operator_inbox import OperatorInbox
 
-# The memory keys a loaded save rebuilds from the game's RAM.
-PROGRESS = ("objective_index", "objective_id", "objective_title",
-            "objective_started_turn", "completed", "pursuit", "starter")
+# The memory keys a loaded save rebuilds from the game's RAM, plus the pursuit a Load drops.
+PROGRESS = tuple(k for k, lifetime in Memory.SCHEMA.items() if lifetime == "rebuild") + ("pursuit",)
 
 
 PORT = 8091
@@ -69,24 +69,10 @@ def newestState(states: Path):
 
 def stuckCounts(player) -> dict:
     """Trailing repeat loop and back-and-forth loop beside the warning threshold. Zero in battle."""
-    history = list(getattr(player, "history", ()) or ())
-    threshold = getattr(getattr(player, "cfg", None), "repeatAlert", 3)
-    if getattr(player, "inBattle", False):
-        return {"repeat": 0, "oscillation": 0, "alert": threshold}
-
-    same = 0
-    if history:
-        last = (history[-1].get("action"), history[-1].get("result"))
-        for entry in reversed(history):
-            if (entry.get("action"), entry.get("result")) != last:
-                break
-            same += 1
-
-    recent = [entry for entry in history if not entry.get("inBattle")][-(2 * threshold):]
-    swings = sum(recent[i].get("action") != recent[i - 1].get("action") for i in range(1, len(recent)))
-    oscillation = len(recent) if len(recent) >= 4 and len({e.get("action") for e in recent}) == 2 \
-        and swings >= threshold else 0
-    return {"repeat": same, "oscillation": oscillation, "alert": threshold}
+    f = stuck.facts(list(getattr(player, "history", ()) or ()), getattr(player, "cfg", None),
+                    getattr(player, "inBattle", False))
+    return {"repeat": f.repeat, "oscillation": f.oscillation.turns if f.oscillation else 0,
+            "alert": f.threshold, "answer": f.answer, "refusal": f.refusal}
 
 
 def parseArgs(argv=None):
@@ -281,10 +267,6 @@ class Runner(player_ai.Watcher):
             p.actions.names.given.clear()  # a load can go back to before a keyboard
             p.actions.looked.reset()
             p._failNote = ""
-            p.memory.data.pop("failed", None)  # walks that failed after the save, or a world the save puts back
-            p.memory.data.pop("fight_start", None)  # the fight before the save: setdefault would keep it into the next one
-            p.memory.data.pop("last_heal", None)  # may be a heal after the save
-            p.memory.data.pop("met_wild", None)  # levels met after the save
             p._nurseHeals = None  # the save's count differs: a rise from it is no heal
             p._pendingMove = p._pendingForget = None
             p._clearPursuit()  # an unfinished goto from after the save
@@ -298,8 +280,8 @@ class Runner(player_ai.Watcher):
                 done.append(f"log and notes left as they are ({exc})")
             if savedAt is not None:
                 done.append(self.cutLog(savedAt))
-                done.append(self.cutNotes(savedAt))
-                done.append(self.cutLosses(savedAt))
+            done.extend(p.memory.resetForLoad(savedAt, p.turn))
+            if savedAt is not None:
                 done.append(self.milestones.cut(savedAt))
             synced = self.rebuildProgress()  # after the turn counter: sync stamps completed objectives with it
             try:
@@ -333,26 +315,8 @@ class Runner(player_ai.Watcher):
                 temp.replace(log)
         except (OSError, UnicodeDecodeError) as exc:  # a torn write: leave the log whole rather than rewrite it
             return f"run log not cut ({exc})"
-        p.turn = p.memory.data["turns_played"] = turn
+        p.turn = turn
         return f"{len(moved)} log lines moved, turn counter {turn}"
-
-    def cutNotes(self, savedAt: datetime) -> str:
-        notes = self.player.memory.data.get("notes") or []
-        # A person's notes are kept whatever their time: the model cannot undo them by loading.
-        keep = [n for n in notes if n.get("by") == "user" or not after(n, savedAt)[0]]
-        dropped = len(notes) - len(keep)
-        self.player.memory.data["notes"] = keep
-        return f"{dropped} later notes dropped"
-
-    def cutLosses(self, savedAt: datetime) -> str:
-        """Drop the trainers whose last loss was after the save: the loaded game never had it.
-
-        An entry that also counts a loss from before the save goes whole, since its older losses are not kept apart."""
-        losses = self.player.memory.data.get("losses") or {}
-        later = [name for name, e in losses.items() if after(e, savedAt)[0]]
-        for name in later:
-            del losses[name]
-        return f"{len(later)} later losses dropped"
 
     def rebuildProgress(self) -> bool:
         """Objective and completed list from the loaded game's RAM; False when the sync failed and the next turn's must catch up."""
@@ -387,15 +351,6 @@ class Runner(player_ai.Watcher):
                 "verdict": verdict.__dict__ if verdict else None, "notice": self.notice,
                 "request_turns_left": self.requestTurns - shown if req else None,
                 "stuck": stuckCounts(self.player)}
-
-
-def after(item, savedAt: datetime):
-    """(strictly later than savedAt, the parsed entry) for a log line or a note; no parseable time is not later."""
-    try:
-        entry = json.loads(item) if isinstance(item, str) else item
-        return datetime.fromisoformat(entry["time"]) > savedAt, entry
-    except (ValueError, TypeError, KeyError):
-        return False, None
 
 
 def handlerFor(runner: Runner):

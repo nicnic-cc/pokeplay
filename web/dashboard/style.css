@@ -467,6 +467,7 @@ body::before {
 .stuck-row { display: flex; justify-content: space-between; align-items: baseline; }
 .stuck-k { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; color: var(--paper-faint); }
 .stuck-v { font-family: var(--mono); font-size: 11px; color: var(--paper); font-variant-numeric: tabular-nums; }
+.stuck-v.alert { color: var(--signal); }
 .stuck-track { height: 4px; background: var(--ink); border-radius: var(--r); overflow: hidden; }
 .stuck-fill { height: 100%; width: 0; background: var(--dmg-bright); transition: width .3s steps(8); }
 .stuck-fill.alert { background: var(--signal); }

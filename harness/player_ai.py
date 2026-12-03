@@ -2073,7 +2073,7 @@ class PlayerAI:
         self._setPursuit(verb, args, result, obs.state)
         self._recordMove(verb, args, result, obs.state)
         self._countTry(result)
-        if self.memory is not None:  # outside Memory.DEFAULTS: kept across a restart, dropped with a new save
+        if self.memory is not None:  # kept across a restart, dropped with a new save
             recordLosses(self.memory.data.setdefault("losses", {}), result, self.turn, obs.state.get("party") or [],
                          self.memory.data.get("fight_start"))
 

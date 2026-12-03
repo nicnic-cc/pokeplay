@@ -78,6 +78,17 @@
         var hot=(repeat>=alert||swings>=alert);
         $('stuckRepeatFill').classList.toggle('alert',hot);
         $('stuckOscillationFill').classList.toggle('alert',hot);
+        var answer=String(stuck.answer||''), refusal=String(stuck.refusal||'');
+        $('stuckAnswer').textContent=answer?'ALERT':'—';
+        $('stuckRefusal').textContent=refusal?'ALERT':'—';
+        $('stuckAnswer').title=answer;
+        $('stuckRefusal').title=refusal;
+        $('stuckAnswer').classList.toggle('alert',!!answer);
+        $('stuckRefusal').classList.toggle('alert',!!refusal);
+        $('stuckAnswerFill').style.width=answer?'100%':'0%';
+        $('stuckRefusalFill').style.width=refusal?'100%':'0%';
+        $('stuckAnswerFill').classList.toggle('alert',!!answer);
+        $('stuckRefusalFill').classList.toggle('alert',!!refusal);
     }
     function pollStatus(){
         fetch(baseURL+'/status',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })

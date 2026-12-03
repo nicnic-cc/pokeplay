@@ -156,7 +156,7 @@ def test_load_keeps_a_user_note_but_cuts_a_later_model_note(tmp_path):
         {"turn": 6, "text": "the north ferry", "time": "2026-03-14T10:10:00", "by": "user"},
     ]
 
-    dropped = noteRunner(tmp_path, mem).cutNotes(datetime.fromisoformat("2026-03-14T09:30:00"))
+    dropped = mem.cutNotes(datetime.fromisoformat("2026-03-14T09:30:00"))
 
     assert dropped == "1 later notes dropped"
     assert [n["text"] for n in mem.data["notes"]] == ["the early gate", "the north ferry"]

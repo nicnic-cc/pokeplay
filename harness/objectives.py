@@ -745,6 +745,15 @@ class ObjectiveBook:
 # --------------------------------------------------------------------------
 
 
+def after(item, savedAt: datetime):
+    """(strictly later than savedAt, the parsed entry) for a note or a loss; no parseable time is not later."""
+    try:
+        entry = json.loads(item) if isinstance(item, str) else item
+        return datetime.fromisoformat(entry["time"]) > savedAt, entry
+    except (ValueError, TypeError, KeyError):
+        return False, None
+
+
 @dataclass
 class Memory:
     """memories.json - the harness's writable half of the pair."""
@@ -770,6 +779,26 @@ class Memory:
         "pp_seen": {},
         "completed": [], "notes": [], "updated": None,
         "met_wild": {},
+        # Bookkeeping other modules used to add on first write. Here so the file's
+        # every key has one default, and a load never depends on who wrote first.
+        "visited": [], "arrived": {}, "talked": {}, "losses": {},
+        "turns_played": 0, "last_action": None, "last_heal": None,
+        "fight_start": None, "failed": {},
+    }
+
+    # Every key above and what a Load does with it: identity keeps, rebuild is
+    # cleared and resynced from the game, keep survives, reset is dropped, cut
+    # keeps entries up to the save, set comes from the load path. Runner.loaded.
+    SCHEMA: ClassVar[dict[str, str]] = {
+        "trainer_id": "identity", "player": "identity",
+        "objective_index": "rebuild", "objective_id": "rebuild", "objective_title": "rebuild",
+        "objective_started_turn": "rebuild", "completed": "rebuild", "starter": "rebuild",
+        "pp_seen": "keep", "visited": "keep", "arrived": "keep", "talked": "keep",
+        "updated": "keep", "last_action": "keep",
+        "pursuit": "reset", "fight_start": "reset", "last_heal": "reset",
+        "met_wild": "reset", "failed": "reset",
+        "notes": "cut", "losses": "cut",
+        "turns_played": "set",
     }
 
     @classmethod
@@ -794,6 +823,40 @@ class Memory:
             if path.exists():  # persist the ids so the next load keeps them
                 memory.save()
         return memory
+
+    def resetForLoad(self, savedAt: datetime | None, turn: int) -> list[str]:
+        """Apply SCHEMA to a Load: clear what the game puts back, cut entries after the save, set the turn.
+
+        savedAt None (an unreadable state file) skips the cuts. Returns what they dropped, for the load line.
+        Rebuild keys stay for Runner.rebuildProgress, which reads the objective's turn before it clears them."""
+        done = []
+        cutters = {"notes": self.cutNotes, "losses": self.cutLosses}
+        for key, lifetime in self.SCHEMA.items():
+            if lifetime == "reset":
+                self.data.pop(key, None)
+            elif lifetime == "cut" and savedAt is not None:
+                done.append(cutters[key](savedAt))
+            elif lifetime == "set":
+                self.data[key] = turn
+        return done
+
+    def cutNotes(self, savedAt: datetime) -> str:
+        notes = self.data.get("notes") or []
+        # A person's notes are kept whatever their time: the model cannot undo them by loading.
+        keep = [n for n in notes if n.get("by") == "user" or not after(n, savedAt)[0]]
+        dropped = len(notes) - len(keep)
+        self.data["notes"] = keep
+        return f"{dropped} later notes dropped"
+
+    def cutLosses(self, savedAt: datetime) -> str:
+        """Drop the trainers whose last loss was after the save: the loaded game never had it.
+
+        An entry that also counts a loss from before the save goes whole, since its older losses are not kept apart."""
+        losses = self.data.get("losses") or {}
+        later = [name for name, e in losses.items() if after(e, savedAt)[0]]
+        for name in later:
+            del losses[name]
+        return f"{len(later)} later losses dropped"
 
     # ---- accessors --------------------------------------------------------
 
@@ -936,8 +999,8 @@ class Memory:
         return count
 
     def visit(self, mapNames) -> None:
-        """Record the maps stood on, by planner name (bank-number-Name), as "bank-number". Outside DEFAULTS and
-        PROGRESS like "talked": kept across a restart and a Load, dropped with a new save."""
+        """Record the maps stood on, by planner name (bank-number-Name), as "bank-number". Kept like "talked" across
+        a restart and a Load, dropped with a new save."""
         seen = self.data.setdefault("visited", [])
         new = [k for k in dict.fromkeys(mapKey(n) for n in mapNames) if k not in seen]
         if new:
