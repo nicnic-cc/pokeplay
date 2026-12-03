@@ -322,7 +322,7 @@ class Runner(player_ai.Watcher):
         """Objective and completed list from the loaded game's RAM; False when the sync failed and the next turn's must catch up."""
         p = self.player
         before = p.memory.data.get("objective_id"), p.memory.data.get("objective_started_turn")
-        # After _clearPursuit: a save drops the fresh mark. Who the player is, PP seen and notes stay.
+        # After _clearPursuit: a save drops the fresh mark.
         for key in PROGRESS:
             p.memory.data[key] = copy.deepcopy(p.memory.DEFAULTS[key])
         p.memory.data["fresh"] = True

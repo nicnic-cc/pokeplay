@@ -39,7 +39,7 @@ Walks are planned on the ROM's map data, with no hand-made maps. The story flags
 
 The model has no chat history. Each turn is a fresh request, so everything it remembers reaches it as text in the report.
 
-- `memories.json` (in `.data/`) is saved every turn. It holds the trainer id, the starter, the current objective and the finished ones. It also holds the notes, an unfinished walk, and who the model talked to on each map.
+- `memories.json` (in `.data/`) is saved every turn. It holds who the trainer is, how far the objective has got, the notes, the maps walked and the harness's bookkeeping. Every key and what a Load does with it: `Memory.SCHEMA` in `harness/objectives.py`.
 - The model writes notes with `note` and drops them with `unnote`. Each note has a stable id, its time, map and the objective it was written under, and stays in the report until newer ones push it out. The report shows the last 6.
 - You can add, edit and drop notes in the MEMORY panel's NOTES tab, or through the control API: `GET /notes` and `POST /notes/add`, `/notes/edit`, `/notes/drop`.
 - [`objectives.json`](harness/objectives.json) is a hand-written, ordered list of story goals. Each has a title, detail, hint, a done condition checked in RAM, and places to hide from the model.
@@ -48,6 +48,7 @@ The model has no chat history. Each turn is a fresh request, so everything it re
 
 What survives what:
 
+- `Memory.SCHEMA` is the one per-key rule for a Load.
 - A runner restart keeps `memories.json`. It loses the recent moves and any request from the page.
 - A box restart boots the ROM and loads the newest savestate.
 - A Load on the page clears the recent moves and the fight start, cuts the log and lost battles back to the save's time, drops the model's later notes, and rebuilds progress from RAM. The model gets a one-time NOTE about it.
