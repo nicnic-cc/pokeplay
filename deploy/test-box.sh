@@ -40,7 +40,7 @@ start() {
   for i in $(seq 1 "$n"); do
     # PYTHONDONTWRITEBYTECODE: the box is root on a bind mount, so its __pycache__ files would be root-owned in the
     # worktree and `git worktree remove` could not delete them.
-    docker run -d --name "pp-test-$i" --cpus "$CPUS" -v "$PWD:/repo" -e ROM="/repo/rom/$rom" -e LP_NUM_THREADS=1 -e PYTHONDONTWRITEBYTECODE=1 pokeplay-test \
+    docker run -d --name "pp-test-$i" --cpus "$CPUS" -v "$PWD:/repo" -e ROM="/repo/rom/$rom" -e LP_NUM_THREADS=1 -e PYTHONDONTWRITEBYTECODE=1 pokeplay \
       sh -c 'sh /repo/deploy/start.sh & exec python3 -c "$1" "$2"' watch "$WATCH" "$IDLE" >/dev/null
   done
   # The emulator answers on 54322 once mGBA has loaded savestate.lua; capped, since a box that fails to boot never does.
@@ -100,7 +100,7 @@ run() {
   # The watchdog, a safety net in case a freeze comes back: if the live game's emulator stalls, remove the boxes at once.
   # A test box's frozen emulator never comes back either: stop its pytest, so the run ends instead of timing out test by test.
   (while [ ! -f "$out/done" ]; do
-     if docker ps --format '{{.Names}}' | grep -qx pp && stalled pp; then
+     if grep -qx pp < <(docker ps --format '{{.Names}}') && stalled pp; then
        echo "pp's emulator stalled: test boxes removed" > "$out/stall"; docker rm -f "${names[@]}" >/dev/null; exit
      fi
      for i in $(seq 0 $((n - 1))); do

@@ -34,25 +34,27 @@ Why llama-server: Ollama drops the cached prompt for Gemma 4's sliding-window la
 
 ## Start the box
 
-Build the image from the repo root:
+Make a file named `.env` in the repo root. Put your ROM's path, the model and the model host in it:
 
 ```
-docker build -t pokeplay-test deploy
+ROM=rom/<file>.gba
+MODEL=<model>
+MODEL_HOST=http://<host>:11434
 ```
 
-The build compiles mGBA from source, so the first one takes several minutes.
-
-Then start the box. Replace `<file>` with your ROM's file name, `<model>` with the model tag, and `<host>` with the model host:
+Then build the image and start the box from the repo root:
 
 ```
-docker run -d --name pp -p 8090:8090 -v "$PWD":/repo -v "$PWD/.data":/data \
-  -e ROM="/repo/rom/<file>.gba" -e MODEL=<model> \
-  -e MODEL_HOST=http://<host>:11434 -e LP_NUM_THREADS=1 pokeplay-test
+docker compose up -d --build
 ```
 
-Open http://localhost:8090 for the dashboard. Without `MODEL` and `MODEL_HOST`, only the emulator and the page run. You can play by hand and save states, but not load them.
+The first build compiles mGBA from source, so it takes several minutes. Later starts use the built image.
 
-If the model host runs on the same Linux machine as Docker, add `--add-host=host.docker.internal:host-gateway` and use `http://host.docker.internal:11434`. Docker Desktop on macOS and Windows knows that name without the flag.
+Open http://localhost:8090 for the dashboard. To use another port, add `PORT=<port>` to `.env`.
+
+Without `MODEL` and `MODEL_HOST`, only the emulator and the page run. You can then play by hand and save states, but you can't load them.
+
+If the model host runs on the same machine as Docker, use `MODEL_HOST=http://host.docker.internal:11434`.
 
 ### The first run
 
@@ -60,11 +62,12 @@ With no saved state, the game starts from the title screen. The model then plays
 
 ## Settings
 
-`deploy/start.sh` reads these. Only `ROM` is required.
+Put these in `.env`. Only `ROM` is required. `compose.yaml` passes them to `deploy/start.sh`.
 
 | Variable | What it does |
 |---|---|
-| `ROM` | Path of the `.gba` file inside the box, such as `/repo/rom/<file>.gba`. Quote it if the name has spaces. |
+| `ROM` | Path of the `.gba` file from the repo root, such as `rom/<file>.gba`. Don't quote it, even if the name has spaces. |
+| `PORT` | The host port for the dashboard. The default is 8090. |
 | `MODEL` | The model's name on the host. With `MODEL_HOST`, it starts the runner. |
 | `MODEL_HOST` | The model host's URL. |
 | `MODEL_API` | `ollama` (the default) or `llama-server`. |
@@ -83,7 +86,7 @@ Thinking models can run out of tokens. Qwen with `THINK=medium` and `NUM_PREDICT
 
 | Port | Who listens | Reachable from |
 |---|---|---|
-| 8090 | `web/live.py`: the dashboard and the game screen | outside, through `-p` |
+| 8090 | `web/live.py`: the dashboard and the game screen | outside, on `PORT` |
 | 8091 | `harness/run.py`: the control API | inside the box only |
 | 54321 | `harness/mGBA/mgba_server.lua`: RAM reads, writes and button taps | inside the box only |
 | 54322 | `harness/mGBA/savestate.lua`: save and load states | inside the box only |
@@ -106,19 +109,20 @@ The box mounts `.data/` as `/data`. The runner and the page write here.
 | `screenshot.png` | The last screenshot sent to the model |
 | `*.sav` | The game's own save file |
 | `run-abandoned-*.jsonl` | Turns cut from `run.jsonl` by a Load. Nothing reads them, so delete them when you like. |
-| `old-<time>/` | The memory a fresh run moved aside |
 
 Each model call's durations are in nanoseconds. llama-server's milliseconds are converted. A slowdown shows in `prompt_eval_duration` (reading the prompt), `eval_duration` (writing the reply) or `load_duration` (loading the model).
 
 ## Start over
 
-To start the model over from the bedroom with an empty memory, run this from the repo root:
+To start a new game from the title screen with an empty memory, move `.data/` aside and start the box again. Run this from the repo root:
 
 ```
-deploy/fresh-run.sh
+docker compose down
+mv .data .data-old
+docker compose up -d
 ```
 
-It loads the bedroom state and moves the old memory to `.data/old-<time>/`. It needs `tests/states/bedroom.ss0`, which `tests/make_states.py` makes: [testing.md](testing.md).
+With no saved state, the box boots to the title screen, as on [the first run](#the-first-run). `.data-old/` keeps the old run log, memory and states. Delete it when you no longer need it.
 
 ## Restart
 
@@ -138,13 +142,11 @@ What to restart depends on what changed:
 
   The emulator boots the ROM fresh. If a model is set, the runner then loads the newest state in `.data/states/`.
 
-- If you rebuilt the image, recreate the box, because `docker restart pp` keeps the old image. `docker rm` deletes the box's settings, so print them first:
+- If you changed `deploy/Dockerfile` or `.env`, rebuild and recreate the box. `docker restart pp` keeps the old image and settings.
 
   ```
-  docker inspect pp --format '{{range .Config.Env}}{{println .}}{{end}}'
+  docker compose up -d --build
   ```
-
-  Then run `docker rm -f pp` and the `docker run` line above with the same settings.
 
 After a restart with a model, check that a new turn comes in:
 

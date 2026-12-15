@@ -1,0 +1,24 @@
+# The box: docs/running.md. Settings come from .env in the repo root.
+services:
+  pp:
+    build: deploy
+    image: pokeplay
+    container_name: pp
+    ports:
+      - "${PORT:-8090}:8090"
+    volumes:
+      - .:/repo
+      - ./.data:/data
+    environment:
+      ROM: /repo/${ROM:?set ROM in .env to the ROM's path, such as rom/<file>.gba}
+      MODEL: ${MODEL:-}
+      MODEL_HOST: ${MODEL_HOST:-}
+      MODEL_API: ${MODEL_API:-}
+      THINK: ${THINK:-}
+      NUM_PREDICT: ${NUM_PREDICT:-}
+      NO_IMAGE: ${NO_IMAGE:-}
+      SCRIPT: ${SCRIPT:-}
+      LP_NUM_THREADS: 1
+    # Why: a model host on the same Linux machine is reached as host.docker.internal.
+    extra_hosts:
+      - host.docker.internal:host-gateway

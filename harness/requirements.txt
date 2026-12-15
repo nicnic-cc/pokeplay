@@ -1,3 +1,5 @@
+# What deploy/Dockerfile installs. Why: the image takes numpy and OpenCV from Debian, so opencv-python-headless stands in here.
 ollama
-opencv-python
 numpy
+opencv-python-headless
+pytest

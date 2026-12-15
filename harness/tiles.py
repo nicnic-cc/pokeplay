@@ -213,7 +213,7 @@ def _heightsWith(rom: bytes, bank: int, number: int, changes: frozenset) -> dict
     return {**heights, **{tile: block >> 12 for tile, block in changes if tile in heights}}
 
 
-LIVE_MAP = 0x03005040  # gBackupMapLayout in LeafGreen U v1.1: width, height, pointer to the blocks (EWRAM)
+LIVE_MAP = 0x03005040  # gBackupMapLayout in LeafGreen U v1.1, in IWRAM: width, height, pointer to the blocks in EWRAM
 SAVE_LOCATION = 4  # SaveBlock1.location: map group and number, one byte each
 
 

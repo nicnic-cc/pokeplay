@@ -55,6 +55,23 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "noemu: needs no emulator, so the live game is not paused for it")
 
 
+STATES = Path(__file__).resolve().parent / "states"
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A clone has only the intro states that make_states.py makes: a test that opens any other state skips, naming it.
+    One rule here, so a new test that reads a state needs no skip of its own."""
+    report = yield
+    error = call.excinfo.value if call.excinfo else None
+    if isinstance(error, FileNotFoundError) and error.filename and Path(error.filename).resolve().parent == STATES:
+        name = Path(error.filename).name
+        report.outcome = "skipped"
+        report.longrepr = (str(item.path), item.location[1] or 0,
+                           f"Skipped: no tests/states/{name}: a state from a played game, tests/make_states.py makes only the intro states")
+    return report
+
+
 @pytest.fixture(scope="session", autouse=True)
 def liveGame(request):
     if all(item.get_closest_marker("noemu") for item in request.session.items):

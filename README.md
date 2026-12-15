@@ -69,8 +69,9 @@ Each turn the harness reads the game and writes a text report. The model gets th
 You need Docker, a LeafGreen (U) v1.1 ROM you own, and an Ollama or llama-server host.
 
 1. Put the ROM in `rom/`. The runner refuses any version but v1.1.
-2. Build the image and start the box with your model: the two commands in [docs/running.md](docs/running.md#start-the-box).
-3. Open http://localhost:8090.
+2. Make the `.env` file that [docs/running.md](docs/running.md#start-the-box) shows.
+3. Run `docker compose up -d --build`.
+4. Open http://localhost:8090.
 
 ## The docs
 

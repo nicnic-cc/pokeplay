@@ -29,7 +29,7 @@ docker exec pp python /repo/tests/make_states.py
 mv .data/states/{intro_oak,intro_naming,bedroom}.ss0 tests/states/
 ```
 
-Many tests need no state at all. They test logic with a fake game, or read only the ROM, often every map in it. A test that loads a state names it in its docstring. If that state was captured in a played game, you cannot run the test without it.
+Many tests need no state at all. They test logic with a fake game, or read only the ROM, often every map in it. A test that loads a state names it in its docstring. If that state is missing from `tests/states/`, the test skips and names the state.
 
 `tests/test_page.py` needs the model's runner, so it runs in `pp`:
 
