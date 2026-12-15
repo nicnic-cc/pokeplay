@@ -15,7 +15,6 @@ The Python side:
 | `mgba_client.py` | The client for `mgba_server.lua`. The harness imports it. Run it alone to send one command or to type commands by hand. |
 | `discover.py` | Tools to read, search and compare RAM. Use them to measure an address again. |
 | `screens.json` | A name for each screen id the game shows. `discover.py` reads and adds to it. |
-| `addresses.json` | One measured address. No code reads it. The harness keeps its addresses in `harness/addresses.py`. |
 
 To check that the server answers, run this inside the box:
 

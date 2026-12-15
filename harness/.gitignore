@@ -215,9 +215,8 @@ __marimo__/
 !/mGBA/discover.py
 !/mGBA/README.md
 
-# Discovered addresses and screen labels: worth tracking, since they cost a
-# manual session to rebuild. Memory snapshots are throwaway 288KB dumps.
-!/mGBA/addresses.json
+# Screen labels: worth tracking, since they cost a manual session to rebuild.
+# Memory snapshots are throwaway 288KB dumps.
 !/mGBA/screens.json
 /mGBA/.snapshots/
 

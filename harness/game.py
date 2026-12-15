@@ -916,7 +916,6 @@ def screen_view(snapshot: GameSnapshot) -> dict:
 def _screen_out(screen: Screen, dialog: Dialog | None) -> dict:
     out = _screen_view(screen)
     out["dialog_text"] = dialog.text if dialog is not None else ""
-    out["dialog_active"] = bool(dialog.text) if dialog is not None else False
     if screen.task_fingerprint is not None:
         out["task_fingerprint"] = screen.task_fingerprint
     return out

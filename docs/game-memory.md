@@ -32,7 +32,7 @@ Waits in the harness count the game's frames, not seconds. So a slow machine giv
 
 pokeplay plays only LeafGreen (U) v1.1, and the runner checks the ROM before it starts: [running.md](running.md#the-rom-check). Another version keeps its data at other addresses.
 
-To port pokeplay to another version, every address must be measured again. They sit in `harness/mGBA/addresses.json`, `harness/mGBA/screens.json` and the modules that read them.
+To port pokeplay to another version, every address must be measured again. They sit in `harness/addresses.py`, `harness/mGBA/screens.json` and the modules that read them.
 
 ## Names from the decomp
 

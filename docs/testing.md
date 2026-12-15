@@ -22,12 +22,17 @@ deploy/test-box.sh 0                    # remove them
 
 ## Which tests run on the intro states alone
 
-`tests/states/` is git-ignored, because a savestate is game memory from the ROM. `tests/make_states.py` remakes only `intro_oak`, `intro_naming` and `bedroom` from a new game. Every other state was captured in a played game and cannot be remade. Run it in the live box, with no in-game save in `/data`:
+`tests/states/` is git-ignored, because a savestate is game memory from the ROM. `tests/make_states.py` remakes only `intro_oak`, `intro_naming` and `bedroom` from a new game. Every other state was captured in a played game and cannot be remade.
+
+Run it in a test box, from the repo root. A test box boots a new game, and no model presses buttons in it:
 
 ```
-docker exec pp python /repo/tests/make_states.py
-mv .data/states/{intro_oak,intro_naming,bedroom}.ss0 tests/states/
+deploy/test-box.sh 1
+docker exec pp-test-1 python /repo/tests/make_states.py
+deploy/test-box.sh 0
 ```
+
+Success is `saved: ['bedroom', 'intro_naming', 'intro_oak']`. The script copies the three files into `tests/states/` and replaces any older copies there.
 
 Many tests need no state at all. They test logic with a fake game, or read only the ROM, often every map in it. A test that loads a state names it in its docstring. If that state is missing from `tests/states/`, the test skips and names the state.
 
