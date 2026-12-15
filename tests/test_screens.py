@@ -561,7 +561,7 @@ def test_a_walk_surfs_across_water(ai):
             result = ai.nav.goToTile("3-5-VermilionCity", tile, maxSteps=80)
             if result.get("reason") != "in battle":
                 break
-            while ai.client.in_battle():
+            while game.in_battle(ai.client):
                 ai.actions.observation = ai.observe()
                 if "run" in ai.actions.observation.legalVerbs():
                     ai.actions.execute("run", [])
@@ -586,7 +586,7 @@ def test_a_walk_smashes_a_rock_on_its_path(ai):
         result = ai.nav.goToTile("1-82-RockTunnel_B1F", (40, 26), maxSteps=40)
         if result.get("reason") != "in battle":
             break
-        while ai.client.in_battle():
+        while game.in_battle(ai.client):
             ai.actions.observation = ai.observe()
             if "run" in ai.actions.observation.legalVerbs():
                 ai.actions.execute("run", [])
