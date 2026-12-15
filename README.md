@@ -1,110 +1,96 @@
 # pokeplay
 
-A local model (30B or smaller, through Ollama) plays Pokémon LeafGreen from your own ROM. A web page shows the live game screen, the model's thinking, the command it chose and its result. You can pause it, ask it for something, save and load states, or play by hand. The model keeps what it learned across runs.
+A 12B model running on a home machine played Pokémon LeafGreen from the title screen to the Hall of Fame. Nobody fine-tuned it for the game. The run took 45,747 turns and about 28 days of game time, and the model only got stuck in the post-game.
 
-## How a turn works
+pokeplay is the harness around the model. Each turn it reads the game from the emulator's memory, writes the model a short report and runs the one command the model sends back. A web page shows the game screen, the model's thinking, its command and the result as they happen.
 
-1. The harness reads the game from the emulator's memory and from the ROM, and takes a screenshot.
-2. It writes a text report of what the model needs this turn.
-3. It sends the model a fresh request: the system prompt, the report and the screenshot.
-4. The model answers with one `THINK:` line and one `ACTION:` line.
-5. If the reply has no usable command, or one the report did not offer, the harness asks again, up to 2 times.
-6. The harness runs the command. A walk goes one tile at a time, and each step is checked against the position in RAM.
-7. The harness records the turn: the model's memory file, and one line in the run log that the page reads.
-8. It waits 1.5 s and starts the next turn.
+![The dashboard during a battle](docs/images/dashboard.png)
 
-Safety nets keep a stuck run moving. When a full-screen menu such as the party, bag or Pokédex stays up for more than 5 turns, the harness presses B itself. A crashed runner is restarted by `deploy/start.sh`.
+## What it does
 
-## The game is read from memory, not pixels
+- **A live dashboard.** The page shows the game screen and the model's thinking, command and result for each turn. It also shows the party, badges, objectives, milestones and a stuck meter that fills when the model repeats itself.
+- **Hands on the game.** You can pause the model, play by hand with the arrows and A and B, and save or load a state.
+- **Requests.** Type a request such as "catch a Pidgey". The same model first checks that it can be done. Then the request goes into the model's report.
+- **The model's notes.** The MEMORY panel lists the notes the model wrote to itself. You can add, edit and drop them there.
+- **A world atlas.** The MAP button opens the outdoor world, drawn from the ROM, with the player on it.
+- **Commands that do the taps.** The model walks with `goto`, fights with `use`, and has commands to heal, train, catch, buy, teach a move and use an item. Each is offered only where it works.
+- **Memory across restarts.** The model's memory and the game's autosaves survive a restart of the runner or the whole box.
+- **Two model servers.** It talks to Ollama or to llama.cpp's `llama-server`, with or without the screenshot, and with an optional thinking effort.
+- **A control API.** Every button on the page is also an HTTP call: [docs/control-api.md](docs/control-api.md).
 
-The model gets the screenshot as an image every turn. The harness never reads game state from it.
+## One run, with a moving harness
 
-From RAM, each turn:
+This was one run, not a benchmark. Gemma 4 12B played it on Ollama from 2026-10-22 to 2026-11-27. The harness changed all the way through. Whenever the model started to loop, I found the cause and changed the harness: 545 commits in five weeks. Saves were sometimes loaded from the page, and 273 turns carried a request someone typed there.
 
-- the party, bag, money, badges, map, position and battle Pokémon
-- the game's story flags and variables
-- whether a text box is up, what it says, and whether it waits on a YES/NO question
-- any list menu's lines and the cursor's line, matched against the game's font from the ROM
-- the people and things on screen, with the tile each stands on and the way it faces
-- whether the game is on the title, intro or blackout screen rather than a map
+## What the model did well, and what it did badly
 
-From the ROM:
+It played the whole story in order and beat every gym leader, the Elite Four and the Champion. Its replies were almost always usable: the harness had to ask again on 1,339 of 56,059 turns.
 
-- every map's walls, ledges, water, barriers, warps, signs, items, people and connections
-- wild-encounter tables, moves and learnsets
+Its weak spots were the ones a person would notice first:
 
-Walks are planned on the ROM's map data, with no hand-made maps. The story flags from RAM decide which people and barriers are there. Battle advice comes from a damage calculator fed by RAM. An objective is marked done when RAM says so, never because the model says so.
+- It loops. It examined Vermilion Gym's trash cans for 228 turns and got "Nope!" each time. It bumped into the same slot machine in the Game Corner 136 times.
+- It forgets. With no chat history it sees only its last 6 moves. Until the harness started asking for notes, it had written 2 of them in thousands of turns.
+- It retries a lost fight as it is. After losing to Erika it healed and walked straight back at the same levels.
+- It reads its objective word for word. A hint that went out of date once kept it searching for 200 turns.
+- It barely catches anything. At the Hall of Fame it had 19 kinds of Pokémon, and one level 100 Venusaur carried a team mostly under level 40. The Elite Four took 11 days and 93 lost battles.
 
-## What the model keeps across turns and runs
+## What the harness does well, and what it does badly
 
-The model has no chat history. Each turn is a fresh request, so everything it remembers reaches it as text in the report.
+The harness is good at what a program can know for sure. It reads the game's memory exactly, plans walks over all 425 maps of the ROM, and rates each move with a damage calculator. It tells the model when it repeats itself, and it decides from memory when an objective is done.
 
-- `memories.json` (in `.data/`) is saved every turn. It holds who the trainer is, how far the objective has got, the notes, the maps walked and the harness's bookkeeping. Every key and what a Load does with it: `Memory.SCHEMA` in `harness/objectives.py`.
-- The model writes notes with `note` and drops them with `unnote`. Each note has a stable id, its time, map and the objective it was written under, and stays in the report until newer ones push it out. The report shows the last 6.
-- You can add, edit and drop notes in the MEMORY panel's NOTES tab, or through the control API: `GET /notes` and `POST /notes/add`, `/notes/edit`, `/notes/drop`.
-- [`objectives.json`](harness/objectives.json) is a hand-written, ordered list of story goals. Each has a title, detail, hint, a done condition checked in RAM, and places to hide from the model.
-- Savestates go to `.data/states/`: an autosave every 25 turns and on a trainer battle's first turn, plus Save on the page.
-- The recent moves (actions and their results) live only in the runner's memory.
+Its weak spots:
 
-What survives what:
+- The objectives are hand-written: 80 story goals with hints, in `harness/objectives.json`. The model leans on them hard, and the post-game ones are thin, which is where it stalled.
+- Many of its rules came from cases met in play. A new screen, map or kind of battle can still trip it.
+- A turn takes about 30 s, so a run takes weeks.
+- It plays only LeafGreen (U) v1.1.
 
-- `Memory.SCHEMA` is the one per-key rule for a Load.
-- A runner restart keeps `memories.json`. It loses the recent moves and any request from the page.
-- A box restart boots the ROM and loads the newest savestate.
-- A Load on the page clears the recent moves and the fight start, cuts the log and lost battles back to the save's time, drops the model's later notes, and rebuilds progress from RAM. The model gets a one-time NOTE about it.
-- A different trainer id in the game wipes the memory.
-- `deploy/fresh-run.sh` loads the bedroom state and moves the old memory to `.data/old-<time>/`.
+## Problems I had to solve
 
-## What the model is shown each turn
+- **The picture lies.** A small model misreads screenshots, and a harness that reads the same picture makes the same mistakes. A screen also changes only after its fade, text prints a letter at a time, and a press during some text is dropped. So the harness reads every fact from memory and the ROM, and only the model sees the screenshot: [docs/game-memory.md](docs/game-memory.md).
+- **The maps.** Hand-made maps broke doors and counters, so walks are planned on the ROM's maps. Those maps change in play, with cut trees, boulders, lifts and people who move with the story: [docs/maps.md](docs/maps.md).
+- **Loops.** The harness counts repeated commands, two commands that undo each other, the same answer from the game and the same blocked step. It states the fact and leaves the next move to the model.
+- **Memory.** After 40 turns on one goal with no new map, the report asks the model to note what it has tried. A lost fight leaves a block that compares the levels then and now.
 
-The system prompt says it plays LeafGreen from a screenshot and a report. It should prefer the tools, work toward the objective and answer as `THINK:` then `ACTION:`.
+## What the model is not told
 
-The report's blocks, in order. A block shows only when it has something to say.
+If the harness walked the game for the model, the run would measure the harness. So each hint had to pass one test: could a player know this? The report sticks to what a player could see or remember, and the commands only spare the model the button presses.
 
-1. The turn number.
-2. A request from the person watching, for 10 turns, after a referee model checks that it can be done.
-3. The objective: what to do, a hint, when it counts as done, what comes after, recent finished goals, then the notes.
-4. What covers the screen, if anything: the naming keyboard, a full-screen menu, a text box quoted word for word, a YES/NO question or a list menu.
-5. What the last closed text box said, for 5 turns.
-6. Where you are: map, tile, money and badges, or the battle. Standing on a warp, which the grid's `@` hides: what it is, where it leads and the step that takes it. In the Safari Zone, its steps and balls left.
-7. In battle: a damage table for each move, the calculator's pick, whether the foe is one to catch or a species already caught, the party and the bag. When a new move is offered, a block for that replaces the table. A Safari battle shows its own menu instead.
-8. On the map: the screen as a text grid of tiles, the people and things near you, and the party. Then the bag's medicines and PP items, healing advice, the nearest places to walk to, and an unfinished walk.
-9. NOTE: the harness's warnings, such as a repeated action, a stuck model or a loaded save.
-10. The last 6 actions of this context with their results. In battle, also the last 3 from the map.
-11. The commands that work in this context, and only those.
+`goto` walks to any place the model names, but the places it offers never point at the objective. When a step is blocked, the report says so and leaves the way round to the model. Each turn is a fresh request, so the model remembers only what the report carries: the objective, its own notes and its last moves. [docs/harness.md](docs/harness.md#what-the-model-is-not-told) lists the rest of what it is not told.
 
-The commands, by context:
+## How it plays
 
-- Anywhere: `press <button> [times]`, `note`, `unnote`, `check <trainer>`, `wait`.
-- On the map: `move`, `goto <place>`, `talk [person]`, `examine [thing]`, `heal`, `train [member]` (the lead from before goes back after the battle), `train team <level>` (levels each member under it in turn), `catch <species>`, `collect <item>`, `bag <item> [pokemon]` (a medicine, a PP item or an evolution stone, `bag <item> [move]` for an ETHER).
-- In battle: `use <move>`, `switch <pokemon>`, `bag [item] [move]` (the move for an ETHER), `run`. In a Safari battle only `bag` (`bag safari ball`, `bag bait`, `bag rock`) and `run`.
-- On a prompt: `forget <move>` or `keep` for a new move, `name <text>` on the keyboard, `yes` or `no`, `pick <line>` in a list menu.
+Each turn the harness reads the game and writes a text report. The model gets the report and a screenshot, and answers with one `THINK:` line and one `ACTION:` line, such as `goto Viridian City` or `use Vine Whip`. The harness runs the command, logs the turn and starts the next one. On a home machine a turn took about 30 s.
 
-## What it is deliberately not told
+[docs/architecture.md](docs/architecture.md#a-turn) walks through a turn step by step.
 
-- Where the objective is. The places list is the nearest by steps, so `goto` cannot walk the game for the model. The objective's trainer keeps a slot, untagged.
-- The way round a blocked step.
-- Places an objective hides, because a place the story has not opened would be a dead end.
-- Harness words dressed as game text. "It says:" quotes only the game, and the harness's own sentences go to NOTE.
-- Commands outside the context. A battle command on a keyboard screen would type into the keyboard, so it is not listed and is refused.
-- Whether an objective is done. The model is never asked, because the harness reads it from RAM.
+## Quickstart
 
-## Running it
+You need Docker, a LeafGreen (U) v1.1 ROM you own, and an Ollama or llama-server host.
 
-1. Put your own LeafGreen (U) v1.1 ROM in `rom/`. It is git-ignored: never commit one. The runner refuses any other version, since the RAM addresses were measured on v1.1.
-2. Build the box from the repo root: `docker build -t pokeplay-test deploy`.
-3. Run it with your ROM and an Ollama host. Ollama runs outside the box.
+1. Put the ROM in `rom/`. The runner refuses any version but v1.1.
+2. Build the image and start the box with your model: the two commands in [docs/running.md](docs/running.md#start-the-box).
+3. Open http://localhost:8090.
 
-   ```
-   docker run -d --name pp -p 8090:8090 -v $PWD:/repo -v $PWD/.data:/data \
-     -e ROM="/repo/rom/<file>.gba" -e MODEL=<model> \
-     -e MODEL_HOST=http://<host>:11434 -e LP_NUM_THREADS=1 pokeplay-test
-   ```
+## The docs
 
-4. Open http://localhost:8090 for the dashboard.
+| Doc | What it covers |
+|---|---|
+| [docs/running.md](docs/running.md) | What you need, the settings, ports, `.data/`, restarts, troubleshooting |
+| [docs/architecture.md](docs/architecture.md) | The box's processes, a turn's path through the code, what restarts what |
+| [docs/harness.md](docs/harness.md) | The modules, the report, the commands, the safety nets, the objectives, the memory |
+| [docs/control-api.md](docs/control-api.md) | Every route of the runner and the page, with a call each |
+| [docs/game-memory.md](docs/game-memory.md) | What the harness reads from the game, and why not from the picture |
+| [docs/maps.md](docs/maps.md) | How walks are planned and what the model hears when one stops |
+| [docs/testing.md](docs/testing.md) | The test boxes, `one_turn.py` and `hold.py` |
 
-Without `MODEL` and `MODEL_HOST` only the emulator runs.
+Issues and questions: [github.com/nicnic-cc/pokeplay/issues](https://github.com/nicnic-cc/pokeplay/issues).
 
 ## Credit
 
-The harness began as a fork of [zeetwii/aiPlaysPokemon](https://github.com/zeetwii/aiPlaysPokemon), from the AI Village. Its license stays in [harness/LICENSE](harness/LICENSE). The page under `web/dashboard/` comes from [NousResearch/pokemon-agent](https://github.com/NousResearch/pokemon-agent), MIT, with its license in [web/dashboard/LICENSE](web/dashboard/LICENSE).
+The harness began as a fork of [zeetwii/aiPlaysPokemon](https://github.com/zeetwii/aiPlaysPokemon), from the AI Village. Its license stays in [harness/LICENSE](harness/LICENSE). The dashboard under `web/dashboard/` began as the page of [NousResearch/pokemon-agent](https://github.com/NousResearch/pokemon-agent), and pokeplay rebuilt most of it. The original is MIT, and its license is in [web/dashboard/LICENSE](web/dashboard/LICENSE). The map names, flag names and sign words come from [pret/pokefirered](https://github.com/pret/pokefirered).
+
+pokeplay's own code is MIT: [LICENSE](LICENSE).
+
+> [!NOTE]
+> **Built with AI help.** Coding agents wrote most of pokeplay's code and docs. I reviewed each change, watched it in the live run, and kept it or threw it out. It's a personal experiment, not a polished product or a benchmark. The AI in the game is the point: a local model plays it, and this repo is the harness around that model.
