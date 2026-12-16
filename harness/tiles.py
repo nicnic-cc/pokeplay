@@ -555,7 +555,7 @@ def _mark(collision: int, behaviour: int, sign: bool = False) -> str:
 def openRuns(ram: tuple, people=(), rom: bytes | None = None) -> dict:
     """How many open tiles (. and " on the screen map) run straight from the player each way, within what the
     screen shows; empty if the position can't be trusted. A person ends a run. A model that can't read a route
-    off the screen map still reads "left 5" (decided 2026-10-28, user)."""
+    off the screen map still reads "left 5"."""
     layout = _trusted(ram, rom)
     if not layout:
         return {}

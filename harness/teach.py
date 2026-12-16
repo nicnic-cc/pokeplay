@@ -93,7 +93,7 @@ def candidates(book, party: list, item: int) -> list:
 
 def hunt(item: int, seen: dict, owned, reach) -> list:
     """Lines for an HM nobody in the party can learn. Only seen kinds, split by what `catch` can do, since it fails on
-    any it can't reach and bag refuses a ball at an owned foe (decided 2026-10-30, user). reach: name -> map or None."""
+    any it can't reach and bag refuses a ball at an owned foe. reach: name -> map or None."""
     kinds: dict = {}
     for species, name in seen.items():
         if canLearn(species, item):

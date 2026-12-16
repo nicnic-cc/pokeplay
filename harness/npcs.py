@@ -210,7 +210,7 @@ class Met:
 class Looked:
     """The things a box opened on during this visit to a map: ("sign", RAM tile) or ("object", local id). Never in
     Memory, and cleared on leaving the map and on a Load: Vermilion Gym re-shuffles its switches on every entry, so a
-    kept mark would steer the model off a can that may now hold one (decided 2026-10-26, user).
+    kept mark would steer the model off a can that may now hold one.
 
     A sign whose read stands (follow.signs) is also held in kept by map, past leaving, until the objective changes or
     a Load: Silph Co 5F's pad is reached only through 9F, and its door drew the model off it every time. An objective
@@ -319,7 +319,7 @@ def report(people, ram, names=None, talked=None, signs=(), looked=None, hidden=(
     """People on screen (the callers pass only those), nearest first, each by names[localId] and marked by whether in
     talked (local ids), then things (item balls, signs) in a block of their own, since talk skips them, each marked
     by whether in looked (Looked keys), less those in hidden (Looked keys, follow.stranded); empty when there are none. A beaten trainer was talked to. The things block's only hint is its header's examine
-    line: no line names a map or a fossil, or says a thing can be taken or opens a way (decided 2026-10-24, user)."""
+    line: no line names a map or a fossil, or says a thing can be taken or opens a way."""
     names = names or {}
     lines, things = [], []
     for label, tile, _, _, lasting in signs:  # follow.signs: no object there

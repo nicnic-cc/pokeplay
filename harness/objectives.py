@@ -122,7 +122,7 @@ ITEM_MATCH_RATIO = 0.82
 # fill the prompt with a year of trivia.
 MAX_NOTES = 40
 
-# Memory.recordFail: a failed walk command per map. Age and cap decided 2026-10-27 (user).
+# Memory.recordFail: a failed walk command per map.
 FAIL_TURNS = 100   # turns after its last failure that a record holds
 FAIL_CAP = 8       # records per map, the oldest dropped
 FAIL_WHY = 120     # characters of the result kept

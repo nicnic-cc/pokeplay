@@ -4,7 +4,7 @@ Every list menu the game draws with Menu_InitCursor (PC, START, shops, YES/NO, s
 cursor in pokefirered's sMenu. The lines' words are not in RAM as text: the game draws them into the menu's
 window from ROM tables. So the words are read back from the window's pixels, matched against the font's own
 glyphs from the ROM. The game copies a glyph into the window unchanged, so the match is exact, and one rule
-reads every menu (decided 2026-10-25, user: no per-menu table).
+reads every menu (no per-menu table).
 
 sMenu is not cleared when a menu closes. The menu counts as up only while its window is still allocated and
 the cursor's arrow ▶ is drawn on the cursor's line and on no other.

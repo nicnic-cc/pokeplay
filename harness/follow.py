@@ -135,7 +135,7 @@ def signs(ram) -> list[tuple[str, tuple[int, int], tuple | None, tuple, bool]]:
     """(label, RAM tile, faces, tiles, lasting) for each thing on screen A reads with no object there: the map's sign
     events (signs, bookshelves, a PC), named by tiles.signWords, hidden items left out, and tiles.checkTiles. A door,
     or metatiles of one word, drawn over several tiles is one thing a player sees, at its nearest tile. Not signs:
-    Vermilion Gym's cans are each their own (2026-10-26, user). lasting: a read stands (rommaps.lastingSigns)."""
+    Vermilion Gym's cans are each their own. lasting: a read stands (rommaps.lastingSigns)."""
     maps = rommaps.load()
     if maps is None or ram is None:
         return []
@@ -165,7 +165,7 @@ def _withArticle(word: str) -> str:
 def stranded(nav, ram, fix, caps) -> set:
     """Looked's keys of the things and people on screen with no free side a walk from the player reaches: Silph Co's
     blinking lights sit behind a wall, and `examine` answered no_route to them, turn after turn, while THINGS listed
-    them (2026-11-01, user). A person shut in a room answers `talk` the same way. The same plan the command runs,
+    them. A person shut in a room answers `talk` the same way. The same plan the command runs,
     so the list and the command agree."""
     if fix is None:
         return set()

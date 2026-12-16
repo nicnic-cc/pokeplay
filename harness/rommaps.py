@@ -1299,7 +1299,7 @@ def rom() -> bytes:
 
 
 def need() -> RomMaps:
-    """load(), or stop: the planner only plans on the ROM's maps (no fallback, decided 2026-10-24)."""
+    """load(), or stop: the planner only plans on the ROM's maps (no fallback)."""
     maps = load()
     if maps is None:
         raise RuntimeError("rommaps: set $ROM to the LeafGreen .gba path; the planner only plans on the ROM's maps")

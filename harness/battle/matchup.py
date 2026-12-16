@@ -17,9 +17,9 @@ Both are decided on expected damage per turn (accuracy- and crit-weighted, from
 damage_calc.expected_damage), turned into turns-to-KO, and compared with speed
 breaking the tie. Nothing here is a simulation of the real battle: it assumes
 best move every turn and no switching mid-fight. It counts what a careful
-player does with what the party has (decided 2026-10-29, user): healing items
+player does with what the party has: healing items
 from the bag, and a sleep move or LEECH SEED when it shortens the duel or saves
-HP. The foe is not a plain damage dealer either (decided 2026-11-15, user): a
+HP. The foe is not a plain damage dealer either: a
 foe holding a sleep, confuse or paralyse move spends a turn on it, once, and
 the lead loses turns to it unless the bag holds a cure (one turn to use it).
 A charge move (SOLARBEAM, SKY ATTACK, RAZOR WIND, FLY, DIG) deals half per

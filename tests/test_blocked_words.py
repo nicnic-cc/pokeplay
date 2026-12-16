@@ -1,4 +1,4 @@
-"""What goto's refusal names as blocking the way: only what the screen shows, no tile (decided 2026-11-04, user).
+"""What goto's refusal names as blocking the way: only what the screen shows, no tile.
 
 Reads only the ROM: deploy/test-box.sh run tests/test_blocked_words.py
 """

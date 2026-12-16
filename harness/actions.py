@@ -230,8 +230,8 @@ def _blockers(nav, fix: dict, state, entry: dict) -> list:
 
 def blockedWords(nav, fix: dict, state, entry: dict) -> str:
     """"the way is blocked by a fossil at (13, 7)" when only object walls or drawn tiles shut the way from fix to
-    entry (RomMaps.blockers), else "". Tiles and other maps included: only the objective's trainer line uses it
-    (decided 2026-10-28, user). States the fact only, never what to do about it (decided 2026-10-24)."""
+    entry (RomMaps.blockers), else "". Tiles and other maps included: only the objective's trainer line uses it.
+    States the fact only, never what to do about it."""
     found = _blockers(nav, fix, state, entry)
     return "the way is blocked by " + " and ".join(
         f"{label} at {tile}" + ("" if m == fix["mapName"] else f" on {friendlyMapName(m)}")
@@ -240,7 +240,7 @@ def blockedWords(nav, fix: dict, state, entry: dict) -> str:
 
 def blockedOnScreen(nav, fix: dict, state, entry: dict) -> str:
     """"the way is blocked by a Snorlax" for the blockers inside the screen's box on the player's map, no tiles:
-    a player names what they see, and an off-screen one would give the way round away (decided 2026-11-04, user)."""
+    a player names what they see, and an off-screen one would give the way round away."""
     x, y = fix["tile"]
     seen = list(dict.fromkeys(
         label for m, (c, r), label in _blockers(nav, fix, state, entry)
@@ -1230,7 +1230,7 @@ class Actions:
         known = [(s, s) for s in self.nav.species()]
         hit = _bestMatch(" ".join(args), known)
         if hit is None:
-            # Only the seen ones: an unseen name would tell the model what the routes hold (decided 2026-10-30, user).
+            # Only the seen ones: an unseen name would tell the model what the routes hold.
             seen = {_norm(name) for name in seenSpecies(self.client).values()}
             listed = [s for s, _ in known if _norm(s) in seen][:20]
             raise ActionError(f"no grass is tagged with {' '.join(args)!r}. "

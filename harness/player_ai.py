@@ -1361,7 +1361,7 @@ class PlayerAI:
 
     def _readDex(self, obs: Observation) -> tuple:
         """obs.dexCounts, the Pokedex's Kanto caught and seen, and obs.wildHere: this map's wild species, the seen
-        ones by name, caught or not, and a count of the rest, never named (decided 2026-10-30, user). Returns the
+        ones by name, caught or not, and a count of the rest, never named. Returns the
         (seen, owned) species, empty before the Pokedex."""
         try:
             if not hasPokedex(self.client):
