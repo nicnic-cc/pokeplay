@@ -2,7 +2,7 @@
 
 The ROM holds only each sign's script pointer, so the word comes from pokefirered's script labels (its maps'
 bg_events), grouped by what the label calls the thing. The word says what the thing looks like, never what it
-does or holds (things-decisions.md). A label this table has no word for stops the build.
+does or holds, since a player sees only its look. A label this table has no word for stops the build.
 Run from the repo root, with pokefirered cloned in .research/repos: python3 harness/sign_words.py
 """
 
