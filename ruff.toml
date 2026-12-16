@@ -14,3 +14,7 @@ extend-select = ["TID251"]
 "harness/**" = ["TID251"]
 "web/**" = ["TID251"]
 "deploy/**" = ["TID251"]
+
+[lint.isort]
+# harness/rom.py, named like the git-ignored rom/ folder: without this, the import groups change with whether rom/ exists.
+known-first-party = ["rom"]
