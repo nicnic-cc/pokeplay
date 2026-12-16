@@ -9,3 +9,8 @@ tests/states/
 
 .venv/
 .env
+
+# bd's settings are tracked, its runtime files are not
+.beads/*
+!.beads/metadata.json
+.beads.gate.lock
